@@ -3,117 +3,227 @@ import { createGameLoop } from '../_shared/loop.js';
 import { sfx } from '../_shared/sfx.js';
 
 /**
- * 2. 復古彈珠檯 (Retro Pinball)
- * 雙側擋板物理彈射、高分保險桿連擊、加倍通道與 3 顆生命球機制
+ * 2. 紅白機經典彈珠檯 (1984 FC / NES Pinball 重製版)
+ * - 上下雙層連通舞台（平滑鏡頭跟隨）：上層雙擋板＋3 保險桿＋5 撲克牌＋3 孵化目標；
+ *   下層雙擋板＋3 格拉霸機＋防漏中央護柱＋右側 3 靶＋左側 BONUS 獎勵關（頂球救公主！）
+ * - 支援 3 顆生命球、蓄力彈簧發射、倍率系統與 8-bit 合成音效
  */
 export function createRetroPinballGame(context) {
   const { container, onScore, onGameOver } = context;
 
-  const WIDTH = 360;
-  const HEIGHT = 520;
-  const BALL_R = 8;
-  const GRAVITY = 560;
-  const LANE_X = WIDTH - 32;
+  const VIEW_W = 360;
+  const VIEW_H = 520;
+  const WORLD_H = 780;
+  const BALL_R = 7.5;
+  const GRAVITY = 520;
 
-  const { canvas, ctx, toLocalCoords } = createRetroCanvas(container, WIDTH, HEIGHT);
+  const { canvas, ctx, toLocalCoords } = createRetroCanvas(container, VIEW_W, VIEW_H);
 
+  // Upper & Lower static wall segments
+  const WALLS = [
+    // Outer frame & top arch
+    { x1: 12, y1: 92, x2: 68, y2: 26 },
+    { x1: 68, y1: 26, x2: 274, y2: 26 },
+    { x1: 274, y1: 26, x2: 348, y2: 92 },
+    { x1: 348, y1: 92, x2: 348, y2: 760 },
+    { x1: 12, y1: 92, x2: 12, y2: 740 },
+    // Plunger lane divider (runs all the way from upper arch to bottom)
+    { x1: 318, y1: 128, x2: 318, y2: 760 },
+    // Upper funnels to upper flippers
+    { x1: 12, y1: 278, x2: 88, y2: 332 },
+    { x1: 318, y1: 278, x2: 242, y2: 332 },
+    // Lower funnels to lower flippers
+    { x1: 12, y1: 646, x2: 92, y2: 704 },
+    { x1: 318, y1: 646, x2: 238, y2: 704 },
+    // Lower slingshots (high bounce!)
+    { x1: 44, y1: 565, x2: 84, y2: 635, sling: true },
+    { x1: 286, y1: 565, x2: 246, y2: 635, sling: true }
+  ];
+
+  // Upper 3 classic FC bumpers
   const bumpers = [
-    { x: 135, y: 150, r: 22, pts: 100, flash: 0, color: '#f43f5e' },
-    { x: 215, y: 150, r: 22, pts: 100, flash: 0, color: '#38bdf8' },
-    { x: 175, y: 215, r: 20, pts: 150, flash: 0, color: '#facc15' }
+    { x: 125, y: 158, r: 20, flash: 0, state: 0 },
+    { x: 205, y: 158, r: 20, flash: 0, state: 0 },
+    { x: 165, y: 218, r: 19, flash: 0, state: 0 }
   ];
 
+  // Top 3 multiplier lanes
   const topLanes = [
-    { x: 105, y: 72, lit: false },
-    { x: 165, y: 72, lit: false },
-    { x: 225, y: 72, lit: false }
+    { x: 108, y: 66, lit: false, label: 'A' },
+    { x: 165, y: 66, lit: false, label: 'B' },
+    { x: 222, y: 66, lit: false, label: 'C' }
   ];
 
-  // Static walls (segments)
-  const walls = [
-    // Left outer & top arch
-    { x1: 16, y1: 100, x2: 16, y2: 430 },
-    { x1: 16, y1: 100, x2: 75, y2: 34 },
-    { x1: 75, y1: 34, x2: 265, y2: 34 },
-    { x1: 265, y1: 34, x2: 344, y2: 100 },
-    { x1: 344, y1: 100, x2: 344, y2: 495 },
-    // Plunger lane divider
-    { x1: 312, y1: 135, x2: 312, y2: 495 },
-    // Funnel slopes to flippers
-    { x1: 16, y1: 400, x2: 96, y2: 452 },
-    { x1: 312, y1: 400, x2: 232, y2: 452 },
-    // Slingshots
-    { x1: 46, y1: 320, x2: 88, y2: 392 },
-    { x1: 282, y1: 320, x2: 240, y2: 392 }
-  ];
+  // Upper-left 5 poker cards (10, J, Q, K, A)
+  const cards = ['10', 'J', 'Q', 'K', 'A'].map((label, i) => ({
+    x: 34,
+    y: 128 + i * 28,
+    label,
+    lit: false
+  }));
 
+  // Upper-right 3 egg/chick targets
+  const chicks = [0, 1, 2].map((i) => ({
+    x: 294,
+    y: 148 + i * 36,
+    hatched: false
+  }));
+
+  // Lower-right 3 drop targets
+  const dropTargets = [0, 1, 2].map((i) => ({
+    x: 296,
+    y: 455 + i * 32,
+    down: false
+  }));
+
+  const SLOT_SYMS = ['7', '🍒', '⭐', '🔔'];
+  let slotReels = [0, 1, 2];
+  let slotSpinTimer = 0;
+
+  let mode = 'table'; // 'table' | 'bonus'
+  let camY = 260;
   let ball = null;
   let ballsLeft = 3;
   let score = 0;
-  let combo = 0;
   let multiplier = 1;
-  let multTimer = 0;
+  let stopperTimer = 0; // Center post protection!
   let plungerCharge = 0;
   let charging = false;
   let leftPressed = false;
   let rightPressed = false;
   let leftAngle = 0.42;
   let rightAngle = Math.PI - 0.42;
+  let floatTexts = [];
+  let bonusCooldown = 0;
+
+  // ===== Classic NES Bonus Stage (Mario rescues Princess by bouncing ball!) =====
+  let bonus = null;
+
+  function startBonusStage() {
+    mode = 'bonus';
+    sfx.powerup();
+    const bBricks = [];
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 6; c++) {
+        bBricks.push({ x: 36 + c * 48, y: 120 + r * 22, w: 42, h: 16, alive: true, color: r === 0 ? '#f43f5e' : r === 1 ? '#facc15' : '#38bdf8' });
+      }
+    }
+    bonus = {
+      px: VIEW_W / 2 - 28,
+      pw: 56,
+      py: VIEW_H - 54,
+      bx: VIEW_W / 2,
+      by: VIEW_H - 90,
+      vx: 150,
+      vy: -240,
+      bricks: bBricks,
+      princessY: 72,
+      princessFalling: false,
+      rescued: false,
+      timer: 18
+    };
+  }
+
+  function exitBonusStage(msg = '') {
+    mode = 'table';
+    bonus = null;
+    bonusCooldown = 4;
+    if (msg) addFloat(msg, 165, 450, '#facc15');
+    // Eject ball from bonus hole back into lower table
+    ball.x = 76;
+    ball.y = 485;
+    ball.vx = 180;
+    ball.vy = -120;
+  }
+
+  function addFloat(text, x, y, color = '#facc15') {
+    floatTexts.push({ text, x, y, color, life: 0.95 });
+  }
+
+  function addPoints(pts, x = null, y = null) {
+    const gained = pts * multiplier;
+    score += gained;
+    onScore(score);
+    if (x !== null && y !== null) addFloat(`+${gained}`, x, y);
+  }
 
   function spawnBall() {
-    ball = { x: 328, y: 455, vx: 0, vy: 0, inLane: true };
+    ball = { x: 333, y: 722, vx: 0, vy: 0, inLane: true };
     plungerCharge = 0;
     charging = false;
-    combo = 0;
+    camY = WORLD_H - VIEW_H;
   }
 
   function resetGame() {
+    mode = 'table';
+    bonus = null;
     score = 0;
     ballsLeft = 3;
     multiplier = 1;
-    multTimer = 0;
+    stopperTimer = 0;
+    bonusCooldown = 0;
+    floatTexts = [];
     topLanes.forEach((l) => (l.lit = false));
+    cards.forEach((c) => (c.lit = false));
+    chicks.forEach((c) => (c.hatched = false));
+    dropTargets.forEach((d) => (d.down = false));
+    bumpers.forEach((b) => { b.flash = 0; b.state = 0; });
     leftPressed = false;
     rightPressed = false;
     spawnBall();
     onScore(0);
   }
 
-  function addPoints(pts) {
-    score += pts * multiplier;
-    onScore(score);
-  }
-
   function launchPlunger() {
     if (!ball || !ball.inLane) return;
-    const power = Math.max(520, 520 + plungerCharge * 420);
+    const power = 720 + plungerCharge * 380;
     ball.vy = -power;
-    ball.vx = -15;
+    ball.vx = -12;
     plungerCharge = 0;
     charging = false;
     sfx.jump();
   }
 
+  function spinSlots() {
+    if (slotSpinTimer > 0) return;
+    slotSpinTimer = 0.7;
+    sfx.blip();
+  }
+
   const onPointerDown = (e) => {
     if (!loop.isRunning() || loop.isPaused()) return;
     const { x } = toLocalCoords(e.clientX, e.clientY);
+    if (mode === 'bonus') {
+      if (bonus) bonus.px = Math.max(12, Math.min(VIEW_W - 12 - bonus.pw, x - bonus.pw / 2));
+      return;
+    }
+    if (ball?.inLane && x > 280) {
+      charging = true;
+      return;
+    }
     if (ball?.inLane) {
       charging = true;
       return;
     }
-    if (x < WIDTH / 2) leftPressed = true;
+    if (x < VIEW_W / 2) leftPressed = true;
     else rightPressed = true;
   };
 
-  const onPointerUp = () => {
-    if (charging && ball?.inLane) {
-      launchPlunger();
+  const onPointerMove = (e) => {
+    if (mode === 'bonus' && bonus && (e.buttons > 0 || e.pointerType === 'touch')) {
+      const { x } = toLocalCoords(e.clientX, e.clientY);
+      bonus.px = Math.max(12, Math.min(VIEW_W - 12 - bonus.pw, x - bonus.pw / 2));
     }
+  };
+
+  const onPointerUp = () => {
+    if (charging && ball?.inLane) launchPlunger();
     leftPressed = false;
     rightPressed = false;
   };
 
   canvas.addEventListener('pointerdown', onPointerDown);
+  canvas.addEventListener('pointermove', onPointerMove);
   window.addEventListener('pointerup', onPointerUp);
 
   function collideSegment(x1, y1, x2, y2, restitution = 0.72, extraKick = 0) {
@@ -146,37 +256,133 @@ export function createRetroPinballGame(context) {
     return false;
   }
 
+  function updateBonus(dt) {
+    bonus.timer -= dt;
+    if (leftPressed) bonus.px -= 260 * dt;
+    if (rightPressed) bonus.px += 260 * dt;
+    bonus.px = Math.max(12, Math.min(VIEW_W - 12 - bonus.pw, bonus.px));
+
+    bonus.bx += bonus.vx * dt;
+    bonus.by += bonus.vy * dt;
+
+    if (bonus.bx < 18) { bonus.bx = 18; bonus.vx = Math.abs(bonus.vx); sfx.hit(); }
+    if (bonus.bx > VIEW_W - 18) { bonus.bx = VIEW_W - 18; bonus.vx = -Math.abs(bonus.vx); sfx.hit(); }
+    if (bonus.by < 44) { bonus.by = 44; bonus.vy = Math.abs(bonus.vy); sfx.hit(); }
+
+    // Paddle bounce
+    if (
+      bonus.vy > 0 &&
+      bonus.by + 7 >= bonus.py &&
+      bonus.by - 7 <= bonus.py + 14 &&
+      bonus.bx >= bonus.px - 6 &&
+      bonus.bx <= bonus.px + bonus.pw + 6
+    ) {
+      const ratio = (bonus.bx - (bonus.px + bonus.pw / 2)) / (bonus.pw / 2);
+      bonus.vx = ratio * 230;
+      bonus.vy = -270;
+      sfx.blip();
+    }
+
+    // Bricks
+    let aliveCount = 0;
+    for (const br of bonus.bricks) {
+      if (!br.alive) continue;
+      aliveCount++;
+      if (bonus.bx + 7 > br.x && bonus.bx - 7 < br.x + br.w && bonus.by + 7 > br.y && bonus.by - 7 < br.y + br.h) {
+        br.alive = false;
+        aliveCount--;
+        bonus.vy = -bonus.vy;
+        addPoints(200);
+        sfx.coin();
+        break;
+      }
+    }
+
+    if (aliveCount <= 10 && !bonus.princessFalling) {
+      bonus.princessFalling = true;
+      sfx.powerup();
+    }
+    if (bonus.princessFalling) {
+      bonus.princessY += 95 * dt;
+      if (
+        bonus.princessY >= bonus.py - 12 &&
+        Math.abs(VIEW_W / 2 - (bonus.px + bonus.pw / 2)) < 42
+      ) {
+        addPoints(3000);
+        sfx.win();
+        exitBonusStage('救出公主 +3000!');
+        return;
+      }
+      if (bonus.princessY > VIEW_H) {
+        exitBonusStage('BONUS 結束');
+        return;
+      }
+    }
+
+    if (bonus.by > VIEW_H + 16 || bonus.timer <= 0) {
+      exitBonusStage('回到主檯');
+    }
+  }
+
   function update(dt) {
-    if (multTimer > 0) {
-      multTimer -= dt;
-      if (multTimer <= 0) multiplier = 1;
+    if (mode === 'bonus') {
+      updateBonus(dt);
+      return;
+    }
+
+    if (stopperTimer > 0) stopperTimer = Math.max(0, stopperTimer - dt);
+    if (bonusCooldown > 0) bonusCooldown = Math.max(0, bonusCooldown - dt);
+
+    for (let i = floatTexts.length - 1; i >= 0; i--) {
+      floatTexts[i].y -= 28 * dt;
+      floatTexts[i].life -= dt;
+      if (floatTexts[i].life <= 0) floatTexts.splice(i, 1);
+    }
+
+    if (slotSpinTimer > 0) {
+      slotSpinTimer -= dt;
+      slotReels = [
+        Math.floor(Math.random() * SLOT_SYMS.length),
+        Math.floor(Math.random() * SLOT_SYMS.length),
+        Math.floor(Math.random() * SLOT_SYMS.length)
+      ];
+      if (slotSpinTimer <= 0) {
+        // Generous match odds (35% guaranteed 3-of-a-kind)
+        if (Math.random() < 0.35) {
+          const sym = Math.floor(Math.random() * SLOT_SYMS.length);
+          slotReels = [sym, sym, sym];
+        }
+        if (slotReels[0] === slotReels[1] && slotReels[1] === slotReels[2]) {
+          addPoints(2000, 165, 510);
+          stopperTimer = 18;
+          sfx.win();
+          addFloat('護柱升起!', 165, 535, '#22c55e');
+        }
+      }
     }
 
     if (charging && ball?.inLane) {
-      plungerCharge = Math.min(1, plungerCharge + dt * 1.3);
+      plungerCharge = Math.min(1, plungerCharge + dt * 1.35);
     }
 
-    // Flippers animation
     const targetL = leftPressed ? -0.52 : 0.42;
     const targetR = rightPressed ? Math.PI + 0.52 : Math.PI - 0.42;
     const prevL = leftAngle;
     const prevR = rightAngle;
-    leftAngle += (targetL - leftAngle) * Math.min(1, dt * 24);
-    rightAngle += (targetR - rightAngle) * Math.min(1, dt * 24);
-    const lMovingUp = leftAngle < prevL - 0.01;
-    const rMovingUp = rightAngle > prevR + 0.01;
+    leftAngle += (targetL - leftAngle) * Math.min(1, dt * 26);
+    rightAngle += (targetR - rightAngle) * Math.min(1, dt * 26);
+    const lUp = leftAngle < prevL - 0.01;
+    const rUp = rightAngle > prevR + 0.01;
 
-    bumpers.forEach((b) => {
-      if (b.flash > 0) b.flash = Math.max(0, b.flash - dt * 4);
-    });
+    bumpers.forEach((b) => { if (b.flash > 0) b.flash = Math.max(0, b.flash - dt * 4); });
 
     if (!ball) return;
 
     const steps = 4;
     const subDt = dt / steps;
     for (let s = 0; s < steps; s++) {
-      if (ball.inLane && ball.y >= 454 && ball.vy >= 0) {
-        ball.y = 454;
+      if (ball.inLane && ball.y >= 722 && ball.vy >= 0) {
+        ball.y = 722;
         ball.vy = 0;
         ball.vx = 0;
       } else {
@@ -185,25 +391,24 @@ export function createRetroPinballGame(context) {
         ball.y += ball.vy * subDt;
       }
 
-      if (ball.inLane && ball.x < 306 && ball.y < 140) {
+      if (ball.inLane && ball.x < 312 && ball.y < 130) {
         ball.inLane = false;
       }
 
       // Walls
-      for (let i = 0; i < walls.length; i++) {
-        const w = walls[i];
-        // One-way gate at top of lane
-        if (i === 5 && ball.y < 140) continue;
-        const isSling = i >= 8;
-        if (collideSegment(w.x1, w.y1, w.x2, w.y2, isSling ? 1.15 : 0.68, isSling ? 160 : 0)) {
-          if (isSling) {
-            addPoints(50);
+      for (let i = 0; i < WALLS.length; i++) {
+        const w = WALLS[i];
+        if (i === 5 && ball.y < 130) continue; // One-way gate at top of plunger lane
+        if (collideSegment(w.x1, w.y1, w.x2, w.y2, w.sling ? 1.15 : 0.68, w.sling ? 170 : 0)) {
+          if (w.sling) {
+            addPoints(50, ball.x, ball.y);
+            spinSlots();
             sfx.hit();
           }
         }
       }
 
-      // Bumpers
+      // Upper 3 Bumpers
       for (const b of bumpers) {
         const dx = ball.x - b.x;
         const dy = ball.y - b.y;
@@ -213,60 +418,131 @@ export function createRetroPinballGame(context) {
           const ny = dy / dist;
           ball.x = b.x + nx * (BALL_R + b.r + 1);
           ball.y = b.y + ny * (BALL_R + b.r + 1);
-          const speed = Math.max(340, Math.hypot(ball.vx, ball.vy));
-          ball.vx = nx * speed;
-          ball.vy = ny * speed;
+          const spd = Math.max(360, Math.hypot(ball.vx, ball.vy));
+          ball.vx = nx * spd;
+          ball.vy = ny * spd;
           b.flash = 1;
-          combo++;
-          addPoints(b.pts + Math.min(200, combo * 25));
+          b.state = (b.state + 1) % 3;
+          addPoints(100 + b.state * 50, b.x, b.y - 18);
           sfx.coin();
         }
       }
 
-      // Top multiplier lanes
-      for (const lane of topLanes) {
-        if (!lane.lit && Math.hypot(ball.x - lane.x, ball.y - lane.y) < 16) {
-          lane.lit = true;
-          addPoints(150);
+      // Top 3 lanes -> multiplier
+      for (const l of topLanes) {
+        if (!l.lit && Math.hypot(ball.x - l.x, ball.y - l.y) < 16) {
+          l.lit = true;
+          addPoints(100, l.x, l.y);
           sfx.blip();
-          if (topLanes.every((l) => l.lit)) {
-            multiplier = 2;
-            multTimer = 15;
-            addPoints(500);
+          if (topLanes.every((x) => x.lit)) {
+            multiplier = Math.min(5, multiplier + 1);
+            addPoints(500, 165, 86);
+            addFloat(`${multiplier}X 倍率!`, 165, 108, '#38bdf8');
             sfx.powerup();
-            topLanes.forEach((l) => (l.lit = false));
+            topLanes.forEach((x) => (x.lit = false));
           }
         }
       }
 
-      // Flippers
-      const fLen = 54;
-      const lx1 = 96;
-      const ly1 = 452;
-      const lx2 = lx1 + Math.cos(leftAngle) * fLen;
-      const ly2 = ly1 + Math.sin(leftAngle) * fLen;
-      if (collideSegment(lx1, ly1, lx2, ly2, lMovingUp ? 1.25 : 0.55, lMovingUp ? 360 : 0)) {
-        if (lMovingUp) sfx.hit();
+      // Upper-left 5 poker cards
+      for (const c of cards) {
+        if (!c.lit && Math.hypot(ball.x - c.x, ball.y - c.y) < 14) {
+          c.lit = true;
+          addPoints(150, c.x + 18, c.y);
+          sfx.blip();
+          if (cards.every((x) => x.lit)) {
+            addPoints(1500, 165, 180);
+            stopperTimer = 20;
+            addFloat('同花順! 護柱啟動', 165, 200, '#22c55e');
+            sfx.win();
+            cards.forEach((x) => (x.lit = false));
+          }
+        }
       }
 
-      const rx1 = 232;
-      const ry1 = 452;
-      const rx2 = rx1 + Math.cos(rightAngle) * fLen;
-      const ry2 = ry1 + Math.sin(rightAngle) * fLen;
-      if (collideSegment(rx1, ry1, rx2, ry2, rMovingUp ? 1.25 : 0.55, rMovingUp ? 360 : 0)) {
-        if (rMovingUp) sfx.hit();
+      // Upper-right 3 chicks
+      for (const ch of chicks) {
+        if (!ch.hatched && Math.hypot(ball.x - ch.x, ball.y - ch.y) < 15) {
+          ch.hatched = true;
+          addPoints(200, ch.x - 16, ch.y);
+          sfx.coin();
+          if (chicks.every((x) => x.hatched)) {
+            addPoints(1000, 260, 180);
+            sfx.powerup();
+            chicks.forEach((x) => (x.hatched = false));
+          }
+        }
       }
 
-      // Cap max speed
+      // Lower-right 3 drop targets
+      for (const dtg of dropTargets) {
+        if (!dtg.down && Math.hypot(ball.x - dtg.x, ball.y - dtg.y) < 15) {
+          dtg.down = true;
+          ball.vx = -Math.abs(ball.vx) - 80;
+          addPoints(250, dtg.x - 20, dtg.y);
+          spinSlots();
+          sfx.coin();
+          if (dropTargets.every((x) => x.down)) {
+            addPoints(1000, 240, 480);
+            stopperTimer = 18;
+            addFloat('全倒! 護柱啟動', 220, 500, '#22c55e');
+            sfx.powerup();
+            dropTargets.forEach((x) => (x.down = false));
+          }
+        }
+      }
+
+      // Lower-left BONUS HOLE -> Mario Bonus Stage!
+      if (bonusCooldown <= 0 && !ball.inLane && Math.hypot(ball.x - 46, ball.y - 470) < 16) {
+        startBonusStage();
+        return;
+      }
+
+      // Center Stopper Post (when active!)
+      if (stopperTimer > 0) {
+        const dx = ball.x - 165;
+        const dy = ball.y - 728;
+        const dist = Math.hypot(dx, dy);
+        if (dist < BALL_R + 14 && dist > 0.01) {
+          const nx = dx / dist;
+          const ny = dy / dist;
+          ball.x = 165 + nx * (BALL_R + 15);
+          ball.y = 728 + ny * (BALL_R + 15);
+          ball.vx = nx * 280;
+          ball.vy = -340;
+          sfx.blip();
+        }
+      }
+
+      // Both Upper Flippers (y=332) AND Lower Flippers (y=704)
+      const flipperPairs = [
+        { lx: 88, rx: 242, y: 332, len: 50 },
+        { lx: 92, rx: 238, y: 704, len: 54 }
+      ];
+      for (const fp of flipperPairs) {
+        const lx2 = fp.lx + Math.cos(leftAngle) * fp.len;
+        const ly2 = fp.y + Math.sin(leftAngle) * fp.len;
+        if (collideSegment(fp.lx, fp.y, lx2, ly2, lUp ? 1.25 : 0.55, lUp ? 420 : 0)) {
+          if (lUp) sfx.hit();
+        }
+        const rx2 = fp.rx + Math.cos(rightAngle) * fp.len;
+        const ry2 = fp.y + Math.sin(rightAngle) * fp.len;
+        if (collideSegment(fp.rx, fp.y, rx2, ry2, rUp ? 1.25 : 0.55, rUp ? 420 : 0)) {
+          if (rUp) sfx.hit();
+        }
+      }
+
+      // Speed cap
       const spd = Math.hypot(ball.vx, ball.vy);
-      if (spd > 820) {
-        ball.vx = (ball.vx / spd) * 820;
-        ball.vy = (ball.vy / spd) * 820;
+      if (spd > 920) {
+        ball.vx = (ball.vx / spd) * 920;
+        ball.vy = (ball.vy / spd) * 920;
       }
 
       // Drain
-      if (ball.y > HEIGHT + 20) {
+      if (ball.y > WORLD_H + 18) {
         ballsLeft--;
+        multiplier = 1;
         sfx.hurt();
         if (ballsLeft <= 0) {
           loop.stop();
@@ -278,76 +554,176 @@ export function createRetroPinballGame(context) {
         return;
       }
     }
+
+    // Smooth camera follow between Upper (0) and Lower (260) screen
+    const targetCam = Math.max(0, Math.min(WORLD_H - VIEW_H, ball.y - VIEW_H * 0.48));
+    camY += (targetCam - camY) * Math.min(1, dt * 8);
+  }
+
+  function renderBonus() {
+    ctx.fillStyle = '#000028';
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+
+    ctx.fillStyle = '#facc15';
+    ctx.font = 'bold 14px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(`★ BONUS STAGE ★  ${Math.ceil(bonus.timer)}s`, VIEW_W / 2, 26);
+
+    // Princess at top
+    ctx.font = '24px sans-serif';
+    ctx.fillText('👸', VIEW_W / 2, bonus.princessY);
+
+    // Bricks
+    for (const br of bonus.bricks) {
+      if (!br.alive) continue;
+      ctx.fillStyle = br.color;
+      ctx.fillRect(br.x, br.y, br.w, br.h);
+      ctx.strokeStyle = '#fff';
+      ctx.strokeRect(br.x, br.y, br.w, br.h);
+    }
+
+    // Pixel rescuer platform (Mario tribute)
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(bonus.px, bonus.py, bonus.pw, 14);
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(bonus.px + 12, bonus.py + 5, bonus.pw - 24, 9);
+
+    // Ball
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(bonus.bx, bonus.by, 7, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   function render() {
-    ctx.fillStyle = '#090d16';
-    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+    if (mode === 'bonus' && bonus) {
+      renderBonus();
+      return;
+    }
 
-    // Multiplier banner
-    ctx.fillStyle = multiplier > 1 ? '#facc15' : '#64748b';
-    ctx.font = 'bold 12px monospace';
-    ctx.textAlign = 'left';
-    ctx.fillText(
-      multiplier > 1 ? `2X BONUS! ${Math.ceil(multTimer)}s` : '点亮3道=2X',
-      24,
-      22
-    );
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillText('⚪'.repeat(Math.max(0, ballsLeft)), WIDTH - 14, 22);
+    ctx.fillStyle = '#070a1c';
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
-    // Top lanes
-    for (const lane of topLanes) {
-      ctx.fillStyle = lane.lit ? '#facc15' : 'rgba(148,163,184,0.22)';
+    ctx.save();
+    ctx.translate(0, -Math.round(camY));
+
+    // Classic NES table zones background tint
+    ctx.fillStyle = 'rgba(236, 72, 153, 0.05)';
+    ctx.fillRect(14, 28, 302, 340);
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.05)';
+    ctx.fillRect(14, 370, 302, 380);
+
+    // Top multiplier lanes
+    for (const l of topLanes) {
+      ctx.fillStyle = l.lit ? '#facc15' : 'rgba(148,163,184,0.22)';
       ctx.beginPath();
-      ctx.arc(lane.x, lane.y, 10, 0, Math.PI * 2);
+      ctx.arc(l.x, l.y, 11, 0, Math.PI * 2);
       ctx.fill();
+      ctx.fillStyle = l.lit ? '#0f172a' : '#94a3b8';
+      ctx.font = 'bold 11px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(l.label, l.x, l.y + 4);
     }
 
-    // Walls
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 4;
-    ctx.lineCap = 'round';
-    for (let i = 0; i < walls.length; i++) {
-      const w = walls[i];
-      ctx.strokeStyle = i >= 8 ? '#f43f5e' : '#38bdf8';
-      ctx.beginPath();
-      ctx.moveTo(w.x1, w.y1);
-      ctx.lineTo(w.x2, w.y2);
-      ctx.stroke();
+    // Upper-left 5 Poker Cards
+    for (const c of cards) {
+      ctx.fillStyle = c.lit ? '#f8fafc' : '#1e293b';
+      ctx.fillRect(c.x - 11, c.y - 10, 22, 20);
+      ctx.strokeStyle = c.lit ? '#f43f5e' : '#475569';
+      ctx.strokeRect(c.x - 11, c.y - 10, 22, 20);
+      ctx.fillStyle = c.lit ? '#ef4444' : '#94a3b8';
+      ctx.font = 'bold 10px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(c.label, c.x, c.y + 4);
     }
 
-    // Bumpers
+    // Upper-right 3 Chicks
+    ctx.font = '16px sans-serif';
+    ctx.textAlign = 'center';
+    for (const ch of chicks) {
+      ctx.fillText(ch.hatched ? '🐥' : '🥚', ch.x, ch.y + 5);
+    }
+
+    // Upper 3 Bumpers
+    const bCols = ['#ec4899', '#facc15', '#38bdf8'];
     for (const b of bumpers) {
-      ctx.save();
-      ctx.fillStyle = b.flash > 0 ? '#ffffff' : b.color;
+      ctx.fillStyle = b.flash > 0 ? '#ffffff' : bCols[b.state];
       ctx.beginPath();
       ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = '#f8fafc';
       ctx.lineWidth = 3;
       ctx.stroke();
-      ctx.restore();
     }
 
-    // Plunger spring
-    const springH = 34 - plungerCharge * 20;
-    ctx.fillStyle = '#fbbf24';
-    ctx.fillRect(320, HEIGHT - springH - 8, 16, springH);
-
-    // Flippers
+    // Lower 3-Reel Slot Machine
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(112, 466, 106, 38);
     ctx.strokeStyle = '#facc15';
-    ctx.lineWidth = 10;
-    ctx.beginPath();
-    ctx.moveTo(96, 452);
-    ctx.lineTo(96 + Math.cos(leftAngle) * 54, 452 + Math.sin(leftAngle) * 54);
-    ctx.stroke();
+    ctx.lineWidth = 2;
+    ctx.strokeRect(112, 466, 106, 38);
+    ctx.font = 'bold 18px sans-serif';
+    ctx.textAlign = 'center';
+    for (let i = 0; i < 3; i++) {
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillText(SLOT_SYMS[slotReels[i]], 132 + i * 33, 492);
+    }
 
+    // Lower-left BONUS HOLE
+    ctx.fillStyle = '#facc15';
     ctx.beginPath();
-    ctx.moveTo(232, 452);
-    ctx.lineTo(232 + Math.cos(rightAngle) * 54, 452 + Math.sin(rightAngle) * 54);
-    ctx.stroke();
+    ctx.arc(46, 470, 15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#0f172a';
+    ctx.font = 'bold 9px monospace';
+    ctx.fillText('BONUS', 46, 473);
+
+    // Lower-right 3 Drop Targets
+    for (const dtg of dropTargets) {
+      ctx.fillStyle = dtg.down ? '#334155' : '#22c55e';
+      ctx.fillRect(dtg.x - 6, dtg.y - 10, 12, 20);
+    }
+
+    // Center Stopper Post
+    if (stopperTimer > 0) {
+      ctx.fillStyle = '#22c55e';
+      ctx.beginPath();
+      ctx.arc(165, 728, 13, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    // Walls
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    for (const w of WALLS) {
+      ctx.strokeStyle = w.sling ? '#f43f5e' : '#ec4899';
+      ctx.beginPath();
+      ctx.moveTo(w.x1, w.y1);
+      ctx.lineTo(w.x2, w.y2);
+      ctx.stroke();
+    }
+
+    // Plunger Spring
+    const springH = 34 - plungerCharge * 20;
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(326, 756 - springH, 14, springH);
+
+    // Both Upper & Lower Flippers
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 9;
+    const drawFlipper = (x, y, ang, len) => {
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+      ctx.stroke();
+    };
+    drawFlipper(88, 332, leftAngle, 50);
+    drawFlipper(242, 332, rightAngle, 50);
+    drawFlipper(92, 704, leftAngle, 54);
+    drawFlipper(238, 704, rightAngle, 54);
 
     // Ball
     if (ball) {
@@ -356,14 +732,35 @@ export function createRetroPinballGame(context) {
       ctx.arc(ball.x, ball.y, BALL_R, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#38bdf8';
-      ctx.fillRect(ball.x - 3, ball.y - 4, 3, 3);
+      ctx.fillRect(ball.x - 3, ball.y - 3, 3, 3);
     }
 
+    // Floating score texts
+    ctx.font = 'bold 12px monospace';
+    ctx.textAlign = 'center';
+    for (const ft of floatTexts) {
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, ft.x, ft.y);
+    }
+
+    ctx.restore();
+
+    // Fixed Top HUD Overlay
+    ctx.fillStyle = 'rgba(7, 10, 28, 0.85)';
+    ctx.fillRect(0, 0, VIEW_W, 24);
+    ctx.fillStyle = '#facc15';
+    ctx.font = 'bold 11px monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText(`倍率 ${multiplier}X${stopperTimer > 0 ? ` · 🛡️護柱 ${Math.ceil(stopperTimer)}s` : ''}`, 10, 16);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillText('⚪'.repeat(Math.max(0, ballsLeft)), VIEW_W - 10, 16);
+
     if (ball?.inLane) {
-      ctx.fillStyle = 'rgba(248,250,252,0.75)';
+      ctx.fillStyle = 'rgba(248, 250, 252, 0.88)';
       ctx.font = 'bold 12px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('按住空白鍵/動作鍵蓄力發射', 164, 495);
+      ctx.fillText('按住「⚡ 動作 / 空白鍵」蓄力發射上層！', VIEW_W / 2 - 14, VIEW_H - 18);
     }
   }
 
@@ -386,6 +783,7 @@ export function createRetroPinballGame(context) {
     destroy() {
       loop.stop();
       canvas.removeEventListener('pointerdown', onPointerDown);
+      canvas.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       canvas.remove();
     },
@@ -394,7 +792,7 @@ export function createRetroPinballGame(context) {
       if (action === 'left') leftPressed = pressed;
       else if (action === 'right') rightPressed = pressed;
       else if (action === 'action' || action === 'up' || action === 'down') {
-        if (ball?.inLane) {
+        if (mode === 'table' && ball?.inLane) {
           if (pressed) charging = true;
           else if (charging) launchPlunger();
         }

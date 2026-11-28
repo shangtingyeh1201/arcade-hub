@@ -898,15 +898,16 @@ body {
 
 .dpad {
   display: grid;
-  grid-template-columns: 44px 44px 44px;
-  grid-template-rows: 36px 36px 36px;
-  gap: 4px;
+  grid-template-columns: 54px 54px 54px;
+  grid-template-rows: 44px 44px 44px;
+  gap: 5px;
   place-items: center;
+  touch-action: none;
 }
 
 .dpad.dpad-sm {
-  grid-template-columns: 40px 40px 40px;
-  grid-template-rows: 34px 34px 34px;
+  grid-template-columns: 48px 48px 48px;
+  grid-template-rows: 42px 42px 42px;
 }
 
 .dpad-up { grid-column: 2; grid-row: 1; }
@@ -979,17 +980,17 @@ body {
 }
 
 .lr-btn {
-  height: 44px;
+  height: 50px;
   flex: 1;
-  font-size: 0.92rem;
+  font-size: 1rem;
 }
 
 .action-btn {
-  width: 90px;
-  height: 44px;
+  width: 98px;
+  height: 50px;
   background: linear-gradient(135deg, var(--accent), #7c3aed);
   border-color: rgba(168, 85, 247, 0.5);
-  font-size: 0.92rem;
+  font-size: 0.96rem;
 }
 
 .platformer-layout {
@@ -1006,10 +1007,10 @@ body {
 }
 
 .ab-btn {
-  width: 62px;
-  height: 48px;
+  width: 66px;
+  height: 52px;
   border-radius: 14px;
-  font-size: 1rem;
+  font-size: 1.05rem;
   line-height: 1.05;
 }
 

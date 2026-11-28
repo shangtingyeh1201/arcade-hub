@@ -410,25 +410,86 @@ window.addEventListener('keyup', (e) => {
   }
 });
 
+// 虛擬按鍵（支援多指同時按住不脫手 + 十字鍵拇指滑動切換方向）
+document.querySelectorAll('.dpad').forEach((dpad) => {
+  let dpadPointerId = null;
+  let currentBtn = null;
+
+  const setActiveBtn = (btn) => {
+    if (btn === currentBtn) return;
+    if (currentBtn) {
+      currentBtn.classList.remove('active');
+      dispatchGameInput(currentBtn.dataset.action, false);
+    }
+    currentBtn = btn;
+    if (currentBtn) {
+      currentBtn.classList.add('active');
+      dispatchGameInput(currentBtn.dataset.action, true);
+    }
+  };
+
+  const hitDpadBtn = (clientX, clientY) => {
+    const el = document.elementFromPoint(clientX, clientY);
+    const btn = el?.closest?.('.pad-btn[data-action]');
+    return btn && dpad.contains(btn) ? btn : null;
+  };
+
+  dpad.addEventListener('pointerdown', (e) => {
+    const btn = hitDpadBtn(e.clientX, e.clientY);
+    if (!btn) return;
+    e.preventDefault();
+    dpadPointerId = e.pointerId;
+    try { dpad.setPointerCapture(e.pointerId); } catch {}
+    setActiveBtn(btn);
+  });
+
+  dpad.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== dpadPointerId) return;
+    e.preventDefault();
+    const btn = hitDpadBtn(e.clientX, e.clientY);
+    if (btn) setActiveBtn(btn);
+  });
+
+  const endDpad = (e) => {
+    if (e.pointerId !== dpadPointerId) return;
+    e.preventDefault();
+    dpadPointerId = null;
+    setActiveBtn(null);
+  };
+
+  dpad.addEventListener('pointerup', endDpad);
+  dpad.addEventListener('pointercancel', endDpad);
+});
+
 document.querySelectorAll('.pad-btn[data-action]').forEach((btn) => {
+  if (btn.closest('.dpad')) return; // 十字鍵已由上方滑動控制器統一處理
   const action = btn.dataset.action;
+  const activePointers = new Set();
 
   const press = (e) => {
     e.preventDefault();
-    btn.classList.add('active');
-    dispatchGameInput(action, true);
+    if (activePointers.has(e.pointerId)) return;
+    activePointers.add(e.pointerId);
+    try { btn.setPointerCapture(e.pointerId); } catch {}
+    if (activePointers.size === 1) {
+      btn.classList.add('active');
+      dispatchGameInput(action, true);
+    }
   };
 
   const release = (e) => {
+    if (!activePointers.has(e.pointerId)) return;
     e.preventDefault();
-    btn.classList.remove('active');
-    dispatchGameInput(action, false);
+    activePointers.delete(e.pointerId);
+    if (activePointers.size === 0) {
+      btn.classList.remove('active');
+      dispatchGameInput(action, false);
+    }
   };
 
   btn.addEventListener('pointerdown', press);
   btn.addEventListener('pointerup', release);
   btn.addEventListener('pointercancel', release);
-  btn.addEventListener('pointerleave', release);
 });
 
 let swipeStart = null;

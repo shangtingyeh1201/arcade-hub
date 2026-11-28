@@ -5,7 +5,6 @@ import { createFcBubbleBobbleGame } from './fc-bubble-bobble/index.js';
 import { createBubbleBobbleGame } from './bubble-bobble/index.js';
 import { createRetroPinballGame } from './retro-pinball/index.js';
 import { createBattleCityGame } from './battle-city/index.js';
-import { createArkanoidGame } from './arkanoid/index.js';
 import { createPacMazeGame } from './pac-maze/index.js';
 import { createSpaceInvadersGame } from './space-invaders/index.js';
 import { createReflexDuelGame } from './reflex-duel/index.js';
@@ -58,14 +57,14 @@ export const GAMES = [
   },
   {
     id: 'retro-pinball',
-    title: '復古彈珠檯',
+    title: '紅白機彈珠檯',
     category: 'retro',
-    description: '雙側擋板物理彈射、高分保險桿連擊與 2X 加倍通道。',
+    description: '致敬 1984 FC 彈珠檯！上下雙層舞台、撲克翻牌、拉霸護柱與 BONUS 救公主關！',
     icon: '📍',
     theme: 'linear-gradient(135deg, #f59e0b, #ef4444)',
     orientation: 'portrait',
     controls: 'lr',
-    hint: '按住空白鍵/動作鍵蓄力發射彈珠；左右方向鍵或點擊螢幕左右半側控制擋板。',
+    hint: '按住「⚡ 動作 / 空白鍵」蓄力發射；左右鍵、底部大按鍵或點擊螢幕左右側控制上下層擋板！',
     create: createRetroPinballGame
   },
   {
@@ -79,18 +78,6 @@ export const GAMES = [
     controls: 'dpad-action',
     hint: 'WASD / 方向鍵移動戰車，空白鍵 / A 鍵開火；撿取星星可升級砲彈擊穿鋼板！',
     create: createBattleCityGame
-  },
-  {
-    id: 'arkanoid',
-    title: '復古打磚塊',
-    category: 'retro',
-    description: 'FC 像素多層彩磚關卡，掉落加長、多球分裂與雷射道具。',
-    icon: '🛸',
-    theme: 'linear-gradient(135deg, #ec4899, #6366f1)',
-    orientation: 'portrait',
-    controls: 'lr',
-    hint: '左右鍵或滑鼠/手指拖曳滑板接球，空白鍵/點擊發球或發射雷射。',
-    create: createArkanoidGame
   },
   {
     id: 'pac-maze',
@@ -148,8 +135,8 @@ export const GAMES = [
     icon: '🏎️',
     theme: 'linear-gradient(135deg, #ef4444, #f59e0b)',
     orientation: 'portrait',
-    controls: 'dpad-action',
-    hint: '左右鍵或拖曳閃避車輛與油漬，按住「上 / 動作鍵」渦輪加速，記得吃綠色 F 燃料罐！',
+    controls: 'lr',
+    hint: '左右鍵、底部大按鍵或直接拖曳閃避車流，按住「⚡ 動作 / 上鍵」渦輪加速，記得吃綠色 F 燃料罐！',
     create: createRoadFighterGame
   },
   {
