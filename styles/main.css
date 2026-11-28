@@ -497,6 +497,18 @@ body {
   touch-action: none;
 }
 
+.game-loading {
+  color: var(--text-muted, #94a3b8);
+  font-size: 0.95rem;
+  letter-spacing: 0.05em;
+  animation: game-loading-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes game-loading-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+
 .game-container canvas {
   display: block;
   max-width: 100%;

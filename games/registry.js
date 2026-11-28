@@ -1,18 +1,3 @@
-import { createSnakeGame } from './snake/index.js';
-import { createBrickBreakerGame } from './brick-breaker/index.js';
-import { createTetrisGame } from './tetris/index.js';
-import { createFcBubbleBobbleGame } from './fc-bubble-bobble/index.js';
-import { createBubbleBobbleGame } from './bubble-bobble/index.js';
-import { createRetroPinballGame } from './retro-pinball/index.js';
-import { createBattleCityGame } from './battle-city/index.js';
-import { createPacMazeGame } from './pac-maze/index.js';
-import { createSpaceInvadersGame } from './space-invaders/index.js';
-import { createReflexDuelGame } from './reflex-duel/index.js';
-import { createSpeedMashGame } from './speed-mash/index.js';
-import { createRoadFighterGame } from './road-fighter/index.js';
-import { createTaiwanTriviaGame } from './taiwan-trivia/index.js';
-import { createTaiwanShopGuessGame } from './taiwan-shop-guess/index.js';
-
 /**
  * 遊戲註冊清單 (Game Registry)
  * category: 'retro' (紅白機經典) | 'reflex' (反應競速) | 'trivia' (台灣知識)
@@ -29,7 +14,7 @@ export const GAMES = [
     controls: 'tetris',
     nativeGestures: true,
     hint: '手機：點一下旋轉、左右拖移動、下拖軟降、快速下滑硬降、上滑暫存；鍵盤：←→↓、↑旋轉、空白硬降、C 暫存。',
-    create: createTetrisGame
+    load: () => import('./tetris/index.js').then((m) => m.createTetrisGame)
   },
   {
     id: 'fc-bubble-bobble',
@@ -41,7 +26,7 @@ export const GAMES = [
     orientation: 'any',
     controls: 'platformer',
     hint: '方向鍵/WASD 移動與跳躍（按住跳躍踩空泡可高跳），Z/空白鍵/🫧 吐泡泡困敵！',
-    create: createFcBubbleBobbleGame
+    load: () => import('./fc-bubble-bobble/index.js').then((m) => m.createFcBubbleBobbleGame)
   },
   {
     id: 'bubble-bobble',
@@ -53,7 +38,7 @@ export const GAMES = [
     orientation: 'portrait',
     controls: 'lr',
     hint: '點擊畫面瞄準發射；按 C 或點擊左下角小泡泡可交換泡泡，右上角可切換晶透／復古風！',
-    create: createBubbleBobbleGame
+    load: () => import('./bubble-bobble/index.js').then((m) => m.createBubbleBobbleGame)
   },
   {
     id: 'retro-pinball',
@@ -65,7 +50,7 @@ export const GAMES = [
     orientation: 'portrait',
     controls: 'lr',
     hint: '按住「⚡ 動作 / 空白鍵」蓄力發射；左右鍵、底部大按鍵或點擊螢幕左右側控制上下層擋板！',
-    create: createRetroPinballGame
+    load: () => import('./retro-pinball/index.js').then((m) => m.createRetroPinballGame)
   },
   {
     id: 'battle-city',
@@ -77,7 +62,7 @@ export const GAMES = [
     orientation: 'any',
     controls: 'dpad-action',
     hint: 'WASD / 方向鍵移動戰車，空白鍵 / A 鍵開火；撿取星星可升級砲彈擊穿鋼板！',
-    create: createBattleCityGame
+    load: () => import('./battle-city/index.js').then((m) => m.createBattleCityGame)
   },
   {
     id: 'pac-maze',
@@ -89,7 +74,7 @@ export const GAMES = [
     orientation: 'any',
     controls: 'dpad',
     hint: '方向鍵、WASD、十字鍵或直接滑動螢幕控制轉向，善用左右通道躲避幽靈！',
-    create: createPacMazeGame
+    load: () => import('./pac-maze/index.js').then((m) => m.createPacMazeGame)
   },
   {
     id: 'space-invaders',
@@ -101,7 +86,7 @@ export const GAMES = [
     orientation: 'portrait',
     controls: 'lr',
     hint: '左右鍵或拖曳移動戰機，空白鍵或點擊發射雷射，擊落俯衝敵機可得雙倍分數！',
-    create: createSpaceInvadersGame
+    load: () => import('./space-invaders/index.js').then((m) => m.createSpaceInvadersGame)
   },
   {
     id: 'reflex-duel',
@@ -113,7 +98,7 @@ export const GAMES = [
     orientation: 'any',
     controls: 'none',
     hint: '看到綠燈或藍色目標立刻點擊（或按空白鍵），遇到紅色「✕ 假動作」千萬別點！',
-    create: createReflexDuelGame
+    load: () => import('./reflex-duel/index.js').then((m) => m.createReflexDuelGame)
   },
   {
     id: 'speed-mash',
@@ -125,7 +110,7 @@ export const GAMES = [
     orientation: 'portrait',
     controls: 'lr',
     hint: '快速交替點擊左右踏板（或 ←/→ 鍵）可獲得加速加成，也能連打空白鍵衝刺！',
-    create: createSpeedMashGame
+    load: () => import('./speed-mash/index.js').then((m) => m.createSpeedMashGame)
   },
   {
     id: 'road-fighter',
@@ -137,7 +122,7 @@ export const GAMES = [
     orientation: 'portrait',
     controls: 'lr',
     hint: '左右鍵、底部大按鍵或直接拖曳閃避車流，按住「⚡ 動作 / 上鍵」渦輪加速，記得吃綠色 F 燃料罐！',
-    create: createRoadFighterGame
+    load: () => import('./road-fighter/index.js').then((m) => m.createRoadFighterGame)
   },
   {
     id: 'taiwan-trivia',
@@ -149,7 +134,7 @@ export const GAMES = [
     orientation: 'any',
     controls: 'none',
     hint: '每題限時 15 秒，可用滑鼠點擊或鍵盤 1–4 作答，連對可累積倍率加分！',
-    create: createTaiwanTriviaGame
+    load: () => import('./taiwan-trivia/index.js').then((m) => m.createTaiwanTriviaGame)
   },
   {
     id: 'taiwan-shop-guess',
@@ -161,7 +146,7 @@ export const GAMES = [
     orientation: 'any',
     controls: 'none',
     hint: '觀察招牌配色與幾何特徵，越早階段猜對加分越多，可用滑鼠點擊或鍵盤 1–4 作答！',
-    create: createTaiwanShopGuessGame
+    load: () => import('./taiwan-shop-guess/index.js').then((m) => m.createTaiwanShopGuessGame)
   },
   {
     id: 'snake',
@@ -173,7 +158,7 @@ export const GAMES = [
     orientation: 'portrait',
     controls: 'dpad',
     hint: '使用方向鍵、底部十字鍵或直接在畫面上滑動控制方向。',
-    create: createSnakeGame
+    load: () => import('./snake/index.js').then((m) => m.createSnakeGame)
   },
   {
     id: 'brick-breaker',
@@ -185,6 +170,6 @@ export const GAMES = [
     orientation: 'portrait',
     controls: 'lr',
     hint: '點擊畫面或按發球鍵開始，可用手指直接在畫面上左右拖曳滑板。',
-    create: createBrickBreakerGame
+    load: () => import('./brick-breaker/index.js').then((m) => m.createBrickBreakerGame)
   }
 ];

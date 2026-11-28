@@ -152,6 +152,12 @@ function renderLobby() {
       lbModal.open(game.id);
     });
 
+    // 預先載入：滑鼠移入或手指按下時就開始下載遊戲模組
+    const prefetch = () => loadGameFactory(game).catch(() => {});
+    card.addEventListener('pointerenter', prefetch, { once: true });
+    card.addEventListener('pointerdown', prefetch, { once: true });
+    card.addEventListener('focus', prefetch, { once: true });
+
     card.addEventListener('click', () => {
       sound.playClick();
       authUI.requireAuth(() => launchGame(game));
@@ -214,7 +220,22 @@ function configureMobileControls(controlType) {
 }
 
 // ==================== Game Lifecycle ====================
-function launchGame(gameMeta) {
+let launchSeq = 0;
+const gameFactoryCache = new Map();
+
+function loadGameFactory(gameMeta) {
+  let pending = gameFactoryCache.get(gameMeta.id);
+  if (!pending) {
+    pending = gameMeta.load().catch((err) => {
+      gameFactoryCache.delete(gameMeta.id); // 失敗時允許重試
+      throw err;
+    });
+    gameFactoryCache.set(gameMeta.id, pending);
+  }
+  return pending;
+}
+
+async function launchGame(gameMeta) {
   teardownActiveGame();
 
   activeGameMeta = gameMeta;
@@ -287,7 +308,24 @@ function launchGame(gameMeta) {
     onScoreSubmit: handleGameOver
   };
 
-  const instance = validateGameInstance(gameMeta.create(context), gameMeta.id);
+  // 延遲載入：點進遊戲時才下載該遊戲的模組
+  const launchToken = ++launchSeq;
+  gameContainer.innerHTML = '<div class="game-loading">載入中...</div>';
+
+  let createGame;
+  try {
+    createGame = await loadGameFactory(gameMeta);
+  } catch (err) {
+    console.error(`Failed to load game "${gameMeta.id}":`, err);
+    if (launchToken !== launchSeq) return;
+    gameContainer.innerHTML = '<div class="game-loading">載入失敗，請檢查網路後重試。</div>';
+    return;
+  }
+  // 載入期間玩家已離開或切換到其他遊戲
+  if (launchToken !== launchSeq || activeGameMeta !== gameMeta) return;
+  gameContainer.innerHTML = '';
+
+  const instance = validateGameInstance(createGame(context), gameMeta.id);
   activeGameInstance = instance;
   activeGameInstance.start();
 
@@ -336,6 +374,7 @@ function restartGame() {
 }
 
 function teardownActiveGame() {
+  launchSeq++; // 讓尚在載入中的遊戲作廢
   if (activeGameInstance) {
     try {
       activeGameInstance.destroy();

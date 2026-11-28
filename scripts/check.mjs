@@ -73,8 +73,12 @@ for (const g of GAMES) {
   if (seenIds.has(g.id)) throw new Error(`重複的遊戲 ID: ${g.id}`);
   seenIds.add(g.id);
 
+  if (typeof g.load !== 'function') throw new Error(`${g.id} 缺少 load()`);
+  const createGame = await g.load();
+  if (typeof createGame !== 'function') throw new Error(`${g.id} 的 load() 未回傳 create 函式`);
+
   const instance = validateGameInstance(
-    g.create({
+    createGame({
       container: mockEl(),
       userNickname: '測試玩家',
       onScore: noop,
