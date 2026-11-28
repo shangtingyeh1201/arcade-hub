@@ -33,21 +33,7 @@ export function createTaiwanShopGuessGame(context) {
   let timerId = null;
 
   const root = document.createElement('div');
-  root.style.cssText = `
-    width: 100%;
-    max-width: 440px;
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 14px;
-    background: #0b1120;
-    border: 1px solid rgba(148,163,184,0.22);
-    border-radius: 16px;
-    color: #f8fafc;
-    overflow-y: auto;
-  `;
+  root.className = 'quiz-root';
   container.appendChild(root);
 
   function stopTimer() {
@@ -137,7 +123,7 @@ export function createTaiwanShopGuessGame(context) {
 
       <div id="ts-feedback" style="min-height:36px;font-size:0.8rem;text-align:center;color:#94a3b8;"></div>
 
-      <div id="ts-options" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+      <div id="ts-options" class="quiz-options">
         ${shop.options
           .map(
             (opt, i) => `

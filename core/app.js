@@ -3,6 +3,7 @@ import { validateGameInstance } from './game-interface.js';
 import { storage } from './storage.js';
 import { sound } from './sound.js';
 import { sfx } from '../games/_shared/sfx.js';
+import { fitCanvasToContainer } from '../games/_shared/canvas.js';
 import { orientationManager } from './orientation.js';
 import { authService } from './auth.js';
 import { leaderboard } from './leaderboard.js';
@@ -272,6 +273,22 @@ function launchGame(gameMeta) {
   const instance = validateGameInstance(gameMeta.create(context), gameMeta.id);
   activeGameInstance = instance;
   activeGameInstance.start();
+
+  // RWD: 確保所有遊戲（含既有未用 createRetroCanvas 的遊戲）皆能等比例撐滿舞台
+  const mountedCanvas = gameContainer.querySelector('canvas');
+  if (mountedCanvas) {
+    const syncCanvas = () => fitCanvasToContainer(mountedCanvas, gameContainer);
+    requestAnimationFrame(syncCanvas);
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(syncCanvas);
+      ro.observe(gameContainer);
+      const origDestroy = activeGameInstance.destroy.bind(activeGameInstance);
+      activeGameInstance.destroy = () => {
+        ro.disconnect();
+        origDestroy();
+      };
+    }
+  }
 }
 
 function pauseGame() {

@@ -21,21 +21,7 @@ export function createTaiwanTriviaGame(context) {
   let timerId = null;
 
   const root = document.createElement('div');
-  root.style.cssText = `
-    width: 100%;
-    max-width: 440px;
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 14px;
-    background: #0b1120;
-    border: 1px solid rgba(148,163,184,0.22);
-    border-radius: 16px;
-    color: #f8fafc;
-    overflow-y: auto;
-  `;
+  root.className = 'quiz-root';
   container.appendChild(root);
 
   function stopTimer() {
@@ -97,7 +83,7 @@ export function createTaiwanTriviaGame(context) {
 
       <div id="tt-feedback" style="min-height:42px;font-size:0.82rem;text-align:center;color:#94a3b8;line-height:1.4;"></div>
 
-      <div id="tt-options" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+      <div id="tt-options" class="quiz-options">
         ${q.options
           .map(
             (opt, i) => `
