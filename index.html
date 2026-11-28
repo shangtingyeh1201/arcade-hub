@@ -98,6 +98,8 @@
           </div>
         </div>
         <div class="hud-right">
+          <button id="btn-toggle-hint" class="hud-btn icon-only" title="操作說明" aria-label="顯示或隱藏操作說明">❓</button>
+          <button id="btn-toggle-pad" class="hud-btn icon-only" title="虛擬手把" aria-label="顯示或隱藏虛擬手把">🎮</button>
           <button id="btn-restart-hud" class="hud-btn icon-only" title="重新開始" aria-label="重新開始">🔄</button>
           <button id="btn-game-sound" class="hud-btn icon-only" title="切換音效" aria-label="切換音效">🔊</button>
           <button id="btn-pause" class="hud-btn icon-only" title="暫停" aria-label="暫停遊戲">⏸️</button>
@@ -188,6 +190,18 @@
             <button class="pad-btn dpad-down" data-action="down" aria-label="下">▼</button>
           </div>
           <button class="pad-btn action-round-btn" data-action="action" aria-label="射擊或動作">A<br /><span>發射/加速</span></button>
+        </div>
+
+        <!-- 橫向平台動作控制器（左：左右移動，右：跳躍 + 攻擊/吐泡） -->
+        <div id="ctrl-platformer" class="ctrl-layout platformer-layout hidden">
+          <div class="lr-group">
+            <button class="pad-btn lr-btn" data-action="left" aria-label="向左移動">◀</button>
+            <button class="pad-btn lr-btn" data-action="right" aria-label="向右移動">▶</button>
+          </div>
+          <div class="ab-group">
+            <button class="pad-btn ab-btn jump-btn" data-action="up" aria-label="跳躍">⬆️<br /><span>跳躍</span></button>
+            <button class="pad-btn ab-btn act-btn" data-action="action" aria-label="吐泡或攻擊">🫧<br /><span>吐泡</span></button>
+          </div>
         </div>
 
         <!-- 左右移動 + 動作按鈕 -->

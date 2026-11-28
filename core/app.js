@@ -23,6 +23,8 @@ const statTotalScore = document.getElementById('stat-total-score');
 const btnInstallPwa = document.getElementById('btn-install-pwa');
 const btnSoundToggle = document.getElementById('btn-sound-toggle');
 const btnGameSound = document.getElementById('btn-game-sound');
+const btnToggleHint = document.getElementById('btn-toggle-hint');
+const btnTogglePad = document.getElementById('btn-toggle-pad');
 const btnBackLobby = document.getElementById('btn-back-lobby');
 const btnRestartHud = document.getElementById('btn-restart-hud');
 const btnPause = document.getElementById('btn-pause');
@@ -56,6 +58,7 @@ const btnDismissOrientation = document.getElementById('btn-dismiss-orientation')
 const mobileControls = document.getElementById('mobile-controls');
 const ctrlDpad = document.getElementById('ctrl-dpad');
 const ctrlDpadAction = document.getElementById('ctrl-dpad-action');
+const ctrlPlatformer = document.getElementById('ctrl-platformer');
 const ctrlLr = document.getElementById('ctrl-lr');
 
 // ==================== App State ====================
@@ -180,7 +183,9 @@ categoryFilter.addEventListener('click', (e) => {
 function configureMobileControls(controlType) {
   ctrlDpad.classList.add('hidden');
   ctrlDpadAction.classList.add('hidden');
+  ctrlPlatformer.classList.add('hidden');
   ctrlLr.classList.add('hidden');
+  mobileControls.classList.remove('pad-user-hidden');
 
   if (controlType === 'dpad') {
     mobileControls.classList.remove('hidden');
@@ -188,12 +193,17 @@ function configureMobileControls(controlType) {
   } else if (controlType === 'dpad-action') {
     mobileControls.classList.remove('hidden');
     ctrlDpadAction.classList.remove('hidden');
+  } else if (controlType === 'platformer') {
+    mobileControls.classList.remove('hidden');
+    ctrlPlatformer.classList.remove('hidden');
   } else if (controlType === 'lr') {
     mobileControls.classList.remove('hidden');
     ctrlLr.classList.remove('hidden');
   } else {
     mobileControls.classList.add('hidden');
   }
+
+  btnTogglePad.classList.toggle('hidden', !controlType || controlType === 'none');
 }
 
 // ==================== Game Lifecycle ====================
@@ -477,6 +487,18 @@ btnDismissOrientation.addEventListener('click', () => {
 // ==================== HUD & Overlay Events ====================
 btnSoundToggle.addEventListener('click', toggleSound);
 btnGameSound.addEventListener('click', toggleSound);
+btnToggleHint.addEventListener('click', () => {
+  sound.playClick();
+  gameHintBar.classList.toggle('hidden');
+  const cv = gameContainer.querySelector('canvas');
+  if (cv) requestAnimationFrame(() => fitCanvasToContainer(cv, gameContainer));
+});
+btnTogglePad.addEventListener('click', () => {
+  sound.playClick();
+  mobileControls.classList.toggle('pad-user-hidden');
+  const cv = gameContainer.querySelector('canvas');
+  if (cv) requestAnimationFrame(() => fitCanvasToContainer(cv, gameContainer));
+});
 btnBackLobby.addEventListener('click', returnToLobby);
 btnRestartHud.addEventListener('click', () => {
   sound.playClick();

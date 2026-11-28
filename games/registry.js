@@ -38,9 +38,9 @@ export const GAMES = [
     description: '經典紅白機 8-bit 橫向平台動作！吐泡困敵、踩泡高跳與連鎖爆破 8 大關卡。',
     icon: '🐲',
     theme: 'linear-gradient(135deg, #22c55e, #0284c7)',
-    orientation: 'landscape',
-    controls: 'dpad-action',
-    hint: '方向鍵/WASD 移動與跳躍（按住跳躍踩空泡可高跳），Z/空白鍵/A 吐泡泡困敵！',
+    orientation: 'any',
+    controls: 'platformer',
+    hint: '方向鍵/WASD 移動與跳躍（按住跳躍踩空泡可高跳），Z/空白鍵/🫧 吐泡泡困敵！',
     create: createFcBubbleBobbleGame
   },
   {
