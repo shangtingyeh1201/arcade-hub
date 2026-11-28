@@ -263,13 +263,16 @@ async function launchGame(gameMeta) {
 
   gameContainer.innerHTML = '';
 
-  const handleGameOver = async (finalScore, metaText = '') => {
+  const handleGameOver = async (finalScore, metaText = '', opts = {}) => {
     if (isGameOver) return;
     isGameOver = true;
     isPaused = false;
 
     const safeScore = Math.max(0, Math.floor(Number(finalScore) || 0));
-    const { highScore, isNewRecord } = storage.recordScore(gameMeta.id, safeScore);
+    const skipLb = Boolean(opts && opts.skipLeaderboard);
+    const { highScore, isNewRecord } = skipLb
+      ? { highScore: storage.getGameStats(gameMeta.id).highScore, isNewRecord: false }
+      : storage.recordScore(gameMeta.id, safeScore);
 
     hudScore.textContent = String(safeScore);
     hudBest.textContent = String(highScore);
@@ -285,7 +288,9 @@ async function launchGame(gameMeta) {
     // 提交分數至雲端/本機獨立排行榜並刷新 Top 10
     const user = authService.getCurrentUser();
     gameoverLbList.innerHTML = '<li class="lb-empty">更新排行榜中...</li>';
-    await leaderboard.submitScore(gameMeta.id, user, safeScore, metaText);
+    if (!skipLb) {
+      await leaderboard.submitScore(gameMeta.id, user, safeScore, metaText);
+    }
     const topRows = await leaderboard.getTop(gameMeta.id, 10);
     renderLeaderboardRows(gameoverLbList, topRows, user?.nickname || '');
   };

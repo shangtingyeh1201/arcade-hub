@@ -48,7 +48,103 @@ export function createTetrisGame(context) {
   let lockResets = 0;
   let dasTimer = 0;
   let dasDir = 0;
+  let aiEnabled = false;
+  let usedAi = false;
+  let aiTimer = 0;
+  let aiPlan = null; // { rot: 0..3, targetX: number }
   const input = { left: false, right: false, down: false };
+
+  function finishGame() {
+    loop.stop();
+    render();
+    sfx.hurt();
+    const meta = usedAi
+      ? `🤖 AI 觀戰模式（不計入真人排行）· 消除 ${lines} 行 · LV.${level}`
+      : `消除 ${lines} 行 · LV.${level}`;
+    onGameOver(score, meta, { skipLeaderboard: usedAi });
+  }
+
+  function evaluateBoard(simBoard) {
+    let completeLines = 0;
+    const filtered = [];
+    for (let r = 0; r < ROWS; r++) {
+      if (simBoard[r].every((cell) => cell !== null)) completeLines++;
+      else filtered.push(simBoard[r]);
+    }
+    while (filtered.length < ROWS) filtered.unshift(Array(COLS).fill(null));
+
+    const heights = Array(COLS).fill(0);
+    let holes = 0;
+    for (let c = 0; c < COLS; c++) {
+      let seenBlock = false;
+      for (let r = 0; r < ROWS; r++) {
+        if (filtered[r][c]) {
+          if (!seenBlock) {
+            heights[c] = ROWS - r;
+            seenBlock = true;
+          }
+        } else if (seenBlock) {
+          holes++;
+        }
+      }
+    }
+    const aggHeight = heights.reduce((a, b) => a + b, 0);
+    let bumpiness = 0;
+    for (let c = 0; c < COLS - 1; c++) bumpiness += Math.abs(heights[c] - heights[c + 1]);
+
+    return completeLines * 0.76 - aggHeight * 0.51 - holes * 0.36 - bumpiness * 0.18;
+  }
+
+  function computeAiPlan(piece) {
+    let bestScore = -Infinity;
+    let best = { rot: 0, targetX: piece.x };
+    let mat = piece.mat.map((r) => [...r]);
+
+    for (let rot = 0; rot < 4; rot++) {
+      for (let x = -2; x < COLS + 2; x++) {
+        const test = { ...piece, mat, x, y: piece.y };
+        if (collides(test, 0, 0, mat)) continue;
+        while (!collides(test, 0, 1, mat)) test.y++;
+
+        const sim = board.map((row) => [...row]);
+        let valid = true;
+        for (let r = 0; r < mat.length; r++) {
+          for (let c = 0; c < mat[r].length; c++) {
+            if (!mat[r][c]) continue;
+            const ny = test.y + r;
+            const nx = test.x + c;
+            if (ny < 0 || ny >= ROWS || nx < 0 || nx >= COLS) {
+              valid = false;
+              break;
+            }
+            sim[ny][nx] = piece.color;
+          }
+        }
+        if (!valid) continue;
+
+        const val = evaluateBoard(sim);
+        if (val > bestScore) {
+          bestScore = val;
+          best = { rot, targetX: x };
+        }
+      }
+      mat = rotateMatrix(mat);
+    }
+    return best;
+  }
+
+  function toggleAi() {
+    aiEnabled = !aiEnabled;
+    if (aiEnabled) {
+      usedAi = true;
+      aiPlan = null;
+      aiTimer = 0;
+      sfx.powerup();
+    } else {
+      aiPlan = null;
+      sfx.blip();
+    }
+  }
 
   function resetLockDelayIfGrounded() {
     if (current && collides(current, 0, 1) && lockResets < MAX_LOCK_RESETS) {
@@ -103,12 +199,10 @@ export function createTetrisGame(context) {
     dropTimer = 0;
     lockTimer = 0;
     lockResets = 0;
+    aiPlan = null;
 
     if (collides(current, 0, 0)) {
-      loop.stop();
-      render();
-      sfx.hurt();
-      onGameOver(score, `消除 ${lines} 行 · LV.${level}`);
+      finishGame();
     }
   }
 
@@ -123,8 +217,14 @@ export function createTetrisGame(context) {
     lines = 0;
     level = 1;
     dropTimer = 0;
+    lockTimer = 0;
+    lockResets = 0;
     dasTimer = 0;
     dasDir = 0;
+    aiEnabled = false;
+    usedAi = false;
+    aiPlan = null;
+    aiTimer = 0;
     input.left = false;
     input.right = false;
     input.down = false;
@@ -182,10 +282,7 @@ export function createTetrisGame(context) {
         const ny = current.y + r;
         const nx = current.x + c;
         if (ny < 0) {
-          loop.stop();
-          render();
-          sfx.hurt();
-          onGameOver(score, `消除 ${lines} 行 · LV.${level}`);
+          finishGame();
           return;
         }
         board[ny][nx] = current.color;
@@ -245,6 +342,26 @@ export function createTetrisGame(context) {
 
   function update(dt) {
     if (!current) return;
+
+    // 🤖 高速 AI 自動示範模式
+    if (aiEnabled) {
+      aiTimer -= dt;
+      if (aiTimer <= 0) {
+        aiTimer = 0.045;
+        if (!aiPlan) aiPlan = computeAiPlan(current);
+        if (aiPlan.rot > 0) {
+          tryRotate();
+          aiPlan.rot--;
+        } else if (current.x < aiPlan.targetX) {
+          if (!moveHoriz(1)) hardDrop();
+        } else if (current.x > aiPlan.targetX) {
+          if (!moveHoriz(-1)) hardDrop();
+        } else {
+          hardDrop();
+        }
+      }
+      return;
+    }
 
     // Horizontal DAS
     const dir = input.left ? -1 : input.right ? 1 : 0;
@@ -406,10 +523,21 @@ export function createTetrisGame(context) {
     ctx.font = 'bold 18px monospace';
     ctx.fillText(String(lines), SIDE_X, 296);
 
+    // 🤖 AI 觀戰模式切換鈕
+    ctx.fillStyle = aiEnabled ? '#16a34a' : '#1e293b';
+    ctx.fillRect(SIDE_X, 312, 78, 28);
+    ctx.strokeStyle = aiEnabled ? '#4ade80' : '#38bdf8';
+    ctx.strokeRect(SIDE_X, 312, 78, 28);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 11px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(aiEnabled ? '🤖 AI 執行中' : '🤖 AI 示範', SIDE_X + 39, 330);
+
     ctx.fillStyle = '#64748b';
     ctx.font = '10px sans-serif';
-    const tips = ['觸控手勢：', '點一下 旋轉', '左右拖 移動', '往下拖 軟降', '快速下滑 硬降', '快速上滑 暫存'];
-    tips.forEach((t, i) => ctx.fillText(t, SIDE_X, 330 + i * 15));
+    ctx.textAlign = 'left';
+    const tips = ['點一下 旋轉', '左右拖 移動', '下拖 軟降', '下滑 硬降', '上滑 暫存'];
+    tips.forEach((t, i) => ctx.fillText(t, SIDE_X, 356 + i * 14));
   }
 
   // ===== 手機觸控手勢：點擊旋轉、左右拖曳逐格移動、下拖軟降、快速下滑硬降、快速上滑暫存 =====
@@ -427,6 +555,10 @@ export function createTetrisGame(context) {
     const p = toLocalCoords(e.clientX, e.clientY);
     if (p.x >= SIDE_X && p.y >= 124 && p.y <= 180) {
       holdPiece();
+      return;
+    }
+    if (p.x >= SIDE_X && p.y >= 312 && p.y <= 340) {
+      toggleAi();
       return;
     }
     gesture = {
@@ -499,6 +631,9 @@ export function createTetrisGame(context) {
     if (e.code === 'KeyC' || e.code === 'ShiftLeft') {
       e.preventDefault();
       holdPiece();
+    } else if (e.code === 'KeyI') {
+      e.preventDefault();
+      toggleAi();
     }
   };
 
