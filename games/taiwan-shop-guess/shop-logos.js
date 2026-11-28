@@ -1,6 +1,6 @@
 /**
- * 台灣經典連鎖店家「配色與幾何特徵」內嵌 SVG 生成器
- * 支援 3 階段逐步揭曉（0: 局部馬賽克遮罩 -> 1: 局部特徵 -> 2: 完整配色與線索）
+ * 台灣經典連鎖店家「配色與幾何特徵」內嵌 SVG 生成器（共 20 家）
+ * 支援 3 階段逐步揭曉（0: 局部馬賽克遮罩 -> 1: 幾何輪廓線索 -> 2: 完整配色與提示）
  * 全程使用內嵌 SVG，不依賴任何外部圖片網址
  */
 
@@ -28,14 +28,14 @@ export const SHOP_ITEMS = [
       <rect x="0" y="0" width="200" height="36" fill="#0284c7"/>
       <rect x="0" y="36" width="200" height="48" fill="#f8fafc"/>
       <rect x="0" y="84" width="200" height="36" fill="#16a34a"/>
-      <rect x="28" y="48" width="144" height="24" rx="12" fill="#0284c7" opacity="0.2"/>
+      <rect x="28" y="48" width="144" height="24" rx="12" fill="#0284c7" opacity="0.22"/>
     `
   },
   {
     id: 'hilife',
     answer: '萊爾富',
     options: ['萊爾富', 'OK超商', '7-ELEVEN', '家樂福超市'],
-    hint: '本土起家的便利商店，紅底白心／藍色方塊看板，咖啡品牌 Hi Café。',
+    hint: '本土起家的便利商店，紅藍雙色方塊看板，咖啡品牌 Hi Café。',
     svgBody: `
       <rect width="200" height="120" rx="12" fill="#dc2626"/>
       <rect x="16" y="16" width="168" height="88" rx="10" fill="#f8fafc"/>
@@ -48,7 +48,7 @@ export const SHOP_ITEMS = [
     id: 'okmart',
     answer: 'OK超商',
     options: ['OK超商', '萊爾富', '全家便利商店', '美廉社'],
-    hint: '鮮紅底色搭配大圓形標誌，近年常見「迷你店」與蝦皮店到店合作。',
+    hint: '鮮紅底色搭配大圓形標誌，常見「迷你店」與蝦皮店到店合作。',
     svgBody: `
       <rect width="200" height="120" rx="12" fill="#dc2626"/>
       <circle cx="100" cy="60" r="42" fill="#f8fafc"/>
@@ -71,6 +71,18 @@ export const SHOP_ITEMS = [
     `
   },
   {
+    id: 'carrefour',
+    answer: '家樂福',
+    options: ['家樂福', '大潤發', '全聯福利中心', '愛買'],
+    hint: '紅藍箭頭往左右張開、中間藏著白色菱形幾何的大型量販／超市。',
+    svgBody: `
+      <rect width="200" height="120" rx="12" fill="#f8fafc"/>
+      <polygon points="36,60 88,22 88,98" fill="#dc2626"/>
+      <polygon points="164,60 112,22 112,98" fill="#1d4ed8"/>
+      <polygon points="100,28 128,60 100,92 72,60" fill="#f8fafc"/>
+    `
+  },
+  {
     id: 'mcdonalds',
     answer: '麥當勞',
     options: ['麥當勞', '漢堡王', '摩斯漢堡', '肯德基'],
@@ -78,6 +90,19 @@ export const SHOP_ITEMS = [
     svgBody: `
       <rect width="200" height="120" rx="12" fill="#dc2626"/>
       <path d="M44 96 C44 32, 92 32, 100 84 C108 32, 156 32, 156 96" fill="none" stroke="#facc15" stroke-width="14" stroke-linecap="round"/>
+    `
+  },
+  {
+    id: 'kfc',
+    answer: '肯德基',
+    options: ['肯德基', '麥當勞', '頂呱呱', '胖老爹'],
+    hint: '紅白直條紋招牌配色，被網友戲稱「被炸雞耽誤的蛋撻店」。',
+    svgBody: `
+      <rect width="200" height="120" rx="12" fill="#f8fafc"/>
+      <rect x="16" y="0" width="34" height="120" fill="#dc2626"/>
+      <rect x="83" y="0" width="34" height="120" fill="#dc2626"/>
+      <rect x="150" y="0" width="34" height="120" fill="#dc2626"/>
+      <circle cx="100" cy="60" r="28" fill="#f8fafc" stroke="#1e293b" stroke-width="4"/>
     `
   },
   {
@@ -157,10 +182,47 @@ export const SHOP_ITEMS = [
     `
   },
   {
+    id: 'kebuke',
+    answer: '可不可熟成紅茶',
+    options: ['可不可熟成紅茶', '迷客夏', '龜記茗品', '50嵐'],
+    hint: '深靛藍底色搭配復古金色雙層邊框，主打熟成紅茶與白玉歐蕾。',
+    svgBody: `
+      <rect width="200" height="120" rx="12" fill="#0f2942"/>
+      <rect x="16" y="14" width="168" height="92" rx="6" fill="none" stroke="#eab308" stroke-width="4"/>
+      <rect x="24" y="22" width="152" height="76" rx="4" fill="none" stroke="#eab308" stroke-width="1.5"/>
+      <circle cx="100" cy="60" r="22" fill="none" stroke="#eab308" stroke-width="4"/>
+      <rect x="96" y="34" width="8" height="52" fill="#eab308"/>
+    `
+  },
+  {
+    id: 'louisa',
+    answer: '路易莎咖啡',
+    options: ['路易莎咖啡', '星巴克', 'cama café', '85度C'],
+    hint: '台灣平價連鎖咖啡霸主，橘底搭配經典黑色女神頭像剪影圓章。',
+    svgBody: `
+      <rect width="200" height="120" rx="12" fill="#ea580c"/>
+      <circle cx="100" cy="60" r="40" fill="#f8fafc"/>
+      <circle cx="100" cy="56" r="22" fill="#1e293b"/>
+      <path d="M78 86 Q100 68 122 86" fill="#1e293b"/>
+    `
+  },
+  {
+    id: 'starbucks',
+    answer: '星巴克',
+    options: ['星巴克', '路易莎咖啡', '伯朗咖啡', '丹堤咖啡'],
+    hint: '經典墨綠色圓形標誌與白色同心圓幾何，買一送一時總是大排長龍。',
+    svgBody: `
+      <rect width="200" height="120" rx="12" fill="#f8fafc"/>
+      <circle cx="100" cy="60" r="46" fill="#047857"/>
+      <circle cx="100" cy="60" r="34" fill="none" stroke="#f8fafc" stroke-width="3"/>
+      <polygon points="100,32 106,44 118,44 108,52 112,64 100,56 88,64 92,52 82,44 94,44" fill="#f8fafc"/>
+    `
+  },
+  {
     id: 'baban',
     answer: '八方雲集',
     options: ['八方雲集', '四海遊龍', '鼎泰豐', '鬍鬚張'],
-    hint: '紅底白方格或金色八邊形意象，台灣國民鍋貼與玉米濃湯連鎖店。',
+    hint: '紅底金色八邊形意象，台灣國民鍋貼、水餃與玉米濃湯連鎖店。',
     svgBody: `
       <rect width="200" height="120" rx="12" fill="#b91c1c"/>
       <polygon points="82,20 118,20 144,44 144,76 118,100 82,100 56,76 56,44" fill="#facc15"/>
@@ -169,16 +231,29 @@ export const SHOP_ITEMS = [
     `
   },
   {
-    id: 'kebuke',
-    answer: '可不可熟成紅茶',
-    options: ['可不可熟成紅茶', '迷客夏', '龜記茗品', '50嵐'],
-    hint: '深靛藍底色搭配復古金色線條框，主打熟成紅茶與白玉歐蕾。',
+    id: 'watsons',
+    answer: '屈臣氏',
+    options: ['屈臣氏', '康是美', '寶雅', '日藥本舖'],
+    hint: '經典湖水藍綠底色搭配白色方框，台灣大街小巷常見的連鎖藥妝店。',
     svgBody: `
-      <rect width="200" height="120" rx="12" fill="#0f2942"/>
-      <rect x="16" y="14" width="168" height="92" rx="6" fill="none" stroke="#eab308" stroke-width="4"/>
-      <rect x="24" y="22" width="152" height="76" rx="4" fill="none" stroke="#eab308" stroke-width="1.5"/>
-      <circle cx="100" cy="60" r="22" fill="none" stroke="#eab308" stroke-width="4"/>
-      <rect x="96" y="34" width="8" height="52" fill="#eab308"/>
+      <rect width="200" height="120" rx="12" fill="#0d9488"/>
+      <rect x="24" y="28" width="152" height="64" rx="8" fill="#f8fafc"/>
+      <rect x="34" y="38" width="132" height="44" rx="4" fill="#0d9488"/>
+      <circle cx="62" cy="60" r="12" fill="#f8fafc"/>
+      <rect x="84" y="52" width="68" height="16" rx="4" fill="#f8fafc"/>
+    `
+  },
+  {
+    id: 'poya',
+    answer: '寶雅 POYA',
+    options: ['寶雅 POYA', '屈臣氏', '康是美', '光南大批發'],
+    hint: '桃紅色底色搭配白色圓點幾何，走進去沒逛一小時出不來的生活美妝百貨。',
+    svgBody: `
+      <rect width="200" height="120" rx="12" fill="#db2777"/>
+      <circle cx="52" cy="60" r="20" fill="#f8fafc"/>
+      <circle cx="100" cy="60" r="20" fill="#f8fafc"/>
+      <circle cx="148" cy="60" r="20" fill="#f8fafc"/>
+      <circle cx="100" cy="60" r="9" fill="#db2777"/>
     `
   }
 ];
@@ -189,7 +264,6 @@ export const SHOP_ITEMS = [
 export function renderShopClueSvg(shop, stage = 0) {
   let maskOverlay = '';
   if (stage === 0) {
-    // Stage 0: 只露出中央一小格，其餘以 3x3 像素遮罩蓋住
     maskOverlay = `
       <rect x="0" y="0" width="66" height="120" fill="#1e293b"/>
       <rect x="134" y="0" width="66" height="120" fill="#1e293b"/>
@@ -198,7 +272,6 @@ export function renderShopClueSvg(shop, stage = 0) {
       <rect x="66" y="36" width="68" height="48" fill="none" stroke="#38bdf8" stroke-width="2" stroke-dasharray="4 3"/>
     `;
   } else if (stage === 1) {
-    // Stage 1: 露出左右兩側與中央，僅遮住角落
     maskOverlay = `
       <rect x="0" y="0" width="52" height="42" fill="#1e293b" opacity="0.92"/>
       <rect x="148" y="0" width="52" height="42" fill="#1e293b" opacity="0.92"/>
@@ -208,7 +281,7 @@ export function renderShopClueSvg(shop, stage = 0) {
   }
 
   return `
-    <svg viewBox="0 0 200 120" width="220" height="132" xmlns="http://www.w3.org/2000/svg" style="border-radius:12px;border:2px solid rgba(148,163,184,0.35);display:block;margin:0 auto;">
+    <svg viewBox="0 0 200 120" width="230" height="138" xmlns="http://www.w3.org/2000/svg" style="border-radius:12px;border:2px solid rgba(148,163,184,0.35);display:block;margin:0 auto;">
       ${shop.svgBody}
       ${maskOverlay}
     </svg>

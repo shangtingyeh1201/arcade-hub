@@ -1,4 +1,4 @@
-const CACHE_NAME = 'arcade-hub-v2';
+const CACHE_NAME = 'arcade-hub-v4';
 
 const CORE_ASSETS = [
   './',
@@ -21,6 +21,10 @@ const CORE_ASSETS = [
   './games/registry.js',
   './games/snake/index.js',
   './games/brick-breaker/index.js',
+  './games/fc-bubble-bobble/index.js',
+  './games/fc-bubble-bobble/sprites.js',
+  './games/fc-bubble-bobble/audio.js',
+  './games/fc-bubble-bobble/levels.js',
   './games/bubble-bobble/index.js',
   './games/retro-pinball/index.js',
   './games/battle-city/index.js',
@@ -32,7 +36,8 @@ const CORE_ASSETS = [
   './games/road-fighter/index.js',
   './games/taiwan-trivia/index.js',
   './games/taiwan-trivia/questions.js',
-  './games/taiwan-trivia/shop-logos.js',
+  './games/taiwan-shop-guess/index.js',
+  './games/taiwan-shop-guess/shop-logos.js',
   './icons/icon-180.png',
   './icons/icon-192.png',
   './icons/icon-512.png'

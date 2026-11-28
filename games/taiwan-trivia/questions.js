@@ -1,5 +1,3 @@
-import { SHOP_ITEMS } from './shop-logos.js';
-
 export const TRIVIA_QUESTIONS = [
   // 夜市美食
   {
@@ -58,6 +56,20 @@ export const TRIVIA_QUESTIONS = [
     answer: '新竹米粉與柿餅',
     explain: '每年秋冬新竹強勁的東北季風（九降風）非常適合風乾米粉與新埔柿餅。'
   },
+  {
+    category: '夜市美食',
+    question: '台中早餐與點心名產「大麵羹」，在製作時會加入什麼讓麵條呈現微黃且帶鹼味？',
+    options: ['鹼粉（食鹼）', '薑黃粉', '蛋黃', '起司粉'],
+    answer: '鹼粉（食鹼）',
+    explain: '大麵羹是台中特色庶民美食，麵條加鹼後煮得滑溜濃稠，配油蔥與韭菜超對味。'
+  },
+  {
+    category: '夜市美食',
+    question: '宜蘭羅東夜市必吃小吃「糕渣」，吃的時候為什麼要特別小心燙口？',
+    options: ['外冷內熱、內餡是滾燙高湯凍', '外皮裹了辣椒粉', '裡面包了剛炸好的湯圓', '用鐵板端上桌'],
+    answer: '外冷內熱、內餡是滾燙高湯凍',
+    explain: '糕渣以雞肉、豬肉與蝦仁熬成高湯凍後裹粉油炸，外酥看似不燙，咬開極度燙口！'
+  },
   // 台灣地標與地理
   {
     category: '台灣地標',
@@ -103,17 +115,31 @@ export const TRIVIA_QUESTIONS = [
   },
   {
     category: '台灣地標',
-    question: '連結台北市士林區與中山區的著名紅色鋼拱橋，也是夜間地標的是？',
-    options: ['圓山橋／中山橋（大直橋）', '關渡大橋', '西螺大橋', '跨海大橋'],
+    question: '連接新北市八里區與淡水／北投的著名紅色鋼拱橋是？',
+    options: ['關渡大橋', '西螺大橋', '大直橋', '澎湖跨海大橋'],
     answer: '關渡大橋',
-    explain: '題示紅拱橋在台灣多處可見，關渡大橋連接新北八里與淡水/北投，為經典紅色鋼拱橋。'
+    explain: '關渡大橋跨越高屏溪以外的淡水河下游，是北台灣經典紅色鋼拱橋地標。'
   },
   {
     category: '台灣地標',
-    question: '台灣最早興建的地下鐵路系統是哪一條？',
+    question: '台灣最早興建的捷運路線是哪一條？',
     options: ['台北捷運木柵線（文湖線）', '高雄捷運紅線', '桃園機場捷運', '台中捷運綠線'],
     answer: '台北捷運木柵線（文湖線）',
     explain: '台北捷運木柵線於 1996 年通車，為台灣第一條捷運路線。'
+  },
+  {
+    category: '台灣地標',
+    question: '台灣哪座湖泊是全台面積最大的天然淡水湖？',
+    options: ['日月潭', '澄清湖', '鯉魚潭', '梅花湖'],
+    answer: '日月潭',
+    explain: '位於南投縣魚池鄉的日月潭，以拉魯島為界，北半形如日輪、南半形如月鉤。'
+  },
+  {
+    category: '台灣地標',
+    question: '金門最著名的戰地觀光地標「毋忘在莒」勒石位於哪座山上？',
+    options: ['太武山', '大屯山', '壽山', '八卦山'],
+    answer: '太武山',
+    explain: '太武山是金門最高峰，山頂的「毋忘在莒」刻石是旅客必訪地標。'
   },
   // 台灣冷知識與文化
   {
@@ -171,6 +197,20 @@ export const TRIVIA_QUESTIONS = [
     options: ['大貓熊', '台灣黑熊', '無尾熊', '水豚'],
     answer: '大貓熊',
     explain: '圓仔是 2013 年在台灣出生的第一隻大貓熊。'
+  },
+  {
+    category: '台灣冷知識',
+    question: '台灣俗語說「吃飯皇帝大」，請問「辦桌」時通常最後一道端上來的甜點代表什麼？',
+    options: ['代表宴席圓滿結束（如甜湯或冰淇淋）', '代表主菜才剛要開始', '代表要請客人幫忙洗碗', '代表新郎新娘要進場了'],
+    answer: '代表宴席圓滿結束（如甜湯或冰淇淋）',
+    explain: '傳統台灣辦桌最後常端上情人果冰、紅豆湯圓或麻糬，象徵甜甜蜜蜜、圓滿收尾。'
+  },
+  {
+    category: '台灣冷知識',
+    question: '台灣郵局的吉祥物與代表色分別是什麼？',
+    options: ['郵政寶寶與綠色', '黑貓與黃色', '台灣藍鵲與藍色', '石虎與橘色'],
+    answer: '郵政寶寶與綠色',
+    explain: '中華郵政以經典郵政綠為代表色，早期路邊常見的郵政寶寶撲滿是許多人的童年回憶。'
   }
 ];
 
@@ -184,27 +224,13 @@ function shuffle(arr) {
 }
 
 /**
- * 組成一局 12 題的混合題組（7 題知識問答 + 5 題看圖猜店家）
+ * 組成一局 12 題的純台灣小知識問答題組
  */
 export function buildQuizDeck() {
-  const triviaPool = shuffle(TRIVIA_QUESTIONS).slice(0, 7).map((q) => ({
-    kind: 'trivia',
-    category: q.category,
-    question: q.question,
-    options: shuffle(q.options),
-    answer: q.answer,
-    explain: q.explain
-  }));
-
-  const shopPool = shuffle(SHOP_ITEMS).slice(0, 5).map((s) => ({
-    kind: 'shop',
-    category: '看圖猜店家',
-    question: '請問這個招牌配色與幾何特徵屬於哪一家連鎖店？',
-    shop: s,
-    options: shuffle(s.options),
-    answer: s.answer,
-    explain: s.hint
-  }));
-
-  return shuffle([...triviaPool, ...shopPool]);
+  return shuffle(TRIVIA_QUESTIONS)
+    .slice(0, 12)
+    .map((q) => ({
+      ...q,
+      options: shuffle(q.options)
+    }));
 }

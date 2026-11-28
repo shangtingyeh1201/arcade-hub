@@ -1,5 +1,6 @@
 import { createSnakeGame } from './snake/index.js';
 import { createBrickBreakerGame } from './brick-breaker/index.js';
+import { createFcBubbleBobbleGame } from './fc-bubble-bobble/index.js';
 import { createBubbleBobbleGame } from './bubble-bobble/index.js';
 import { createRetroPinballGame } from './retro-pinball/index.js';
 import { createBattleCityGame } from './battle-city/index.js';
@@ -10,12 +11,25 @@ import { createReflexDuelGame } from './reflex-duel/index.js';
 import { createSpeedMashGame } from './speed-mash/index.js';
 import { createRoadFighterGame } from './road-fighter/index.js';
 import { createTaiwanTriviaGame } from './taiwan-trivia/index.js';
+import { createTaiwanShopGuessGame } from './taiwan-shop-guess/index.js';
 
 /**
  * 遊戲註冊清單 (Game Registry)
  * category: 'retro' (紅白機經典) | 'reflex' (反應競速) | 'trivia' (台灣知識)
  */
 export const GAMES = [
+  {
+    id: 'fc-bubble-bobble',
+    title: 'FC 泡泡龍大冒險',
+    category: 'retro',
+    description: '經典紅白機 8-bit 橫向平台動作！吐泡困敵、踩泡高跳與連鎖爆破 8 大關卡。',
+    icon: '🐲',
+    theme: 'linear-gradient(135deg, #22c55e, #0284c7)',
+    orientation: 'landscape',
+    controls: 'dpad-action',
+    hint: '方向鍵/WASD 移動與跳躍（按住跳躍踩空泡可高跳），Z/空白鍵/A 吐泡泡困敵！',
+    create: createFcBubbleBobbleGame
+  },
   {
     id: 'bubble-bobble',
     title: '泡泡龍',
@@ -126,15 +140,27 @@ export const GAMES = [
   },
   {
     id: 'taiwan-trivia',
-    title: '台灣小知識＆看圖猜店家',
+    title: '台灣小知識大挑戰',
     category: 'trivia',
-    description: '夜市美食、台灣地標冷知識＋自繪招牌「看圖猜店家」限時搶答！',
+    description: '夜市美食、台灣地標與在地冷知識 30 題隨機抽考，限時 15 秒搶答！',
     icon: '🧋',
     theme: 'linear-gradient(135deg, #14b8a6, #6366f1)',
     orientation: 'any',
     controls: 'none',
-    hint: '每題限時 15 秒，可用滑鼠點擊或鍵盤 1–4 作答；看圖猜店家越早猜對越高分！',
+    hint: '每題限時 15 秒，可用滑鼠點擊或鍵盤 1–4 作答，連對可累積倍率加分！',
     create: createTaiwanTriviaGame
+  },
+  {
+    id: 'taiwan-shop-guess',
+    title: '看圖猜台灣店家',
+    category: 'trivia',
+    description: '20 家台灣經典連鎖店自繪招牌幾何配色，3 階段逐步揭曉搶答！',
+    icon: '🏪',
+    theme: 'linear-gradient(135deg, #f59e0b, #ec4899)',
+    orientation: 'any',
+    controls: 'none',
+    hint: '觀察招牌配色與幾何特徵，越早階段猜對加分越多，可用滑鼠點擊或鍵盤 1–4 作答！',
+    create: createTaiwanShopGuessGame
   },
   {
     id: 'snake',
