@@ -192,6 +192,16 @@
           <button class="pad-btn action-round-btn" data-action="action" aria-label="射擊或動作">A<br /><span>發射/加速</span></button>
         </div>
 
+        <!-- 俄羅斯方塊專用大按鍵控制器 -->
+        <div id="ctrl-tetris" class="ctrl-layout tetris-layout hidden">
+          <button class="pad-btn tt-left" data-action="left" aria-label="左移">◀</button>
+          <button class="pad-btn tt-right" data-action="right" aria-label="右移">▶</button>
+          <button class="pad-btn tt-hold" data-action="hold" aria-label="暫存">HOLD</button>
+          <button class="pad-btn tt-soft" data-action="down" aria-label="軟降">▼</button>
+          <button class="pad-btn tt-rotate" data-action="up" aria-label="旋轉">🔄 旋轉</button>
+          <button class="pad-btn tt-drop" data-action="action" aria-label="硬降到底">⏬ 硬降</button>
+        </div>
+
         <!-- 橫向平台動作控制器（左：左右移動，右：跳躍 + 攻擊/吐泡） -->
         <div id="ctrl-platformer" class="ctrl-layout platformer-layout hidden">
           <div class="lr-group">

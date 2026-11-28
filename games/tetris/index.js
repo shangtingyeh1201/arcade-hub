@@ -191,6 +191,7 @@ export function createTetrisGame(context) {
       lines += cleared;
       level = 1 + Math.floor(lines / 10);
       onScore(score);
+      vibrate(cleared === 4 ? [20, 40, 20] : 25);
       if (cleared === 4) sfx.powerup();
       else sfx.coin();
     } else {
@@ -209,6 +210,7 @@ export function createTetrisGame(context) {
     }
     score += dist * 2;
     onScore(score);
+    vibrate(12);
     lockPiece();
   }
 
@@ -381,24 +383,90 @@ export function createTetrisGame(context) {
 
     ctx.fillStyle = '#64748b';
     ctx.font = '10px sans-serif';
-    ctx.fillText('點擊 Hold 區', SIDE_X, 344);
-    ctx.fillText('可暫存方塊', SIDE_X, 358);
+    const tips = ['觸控手勢：', '點一下 旋轉', '左右拖 移動', '往下拖 軟降', '快速下滑 硬降', '快速上滑 暫存'];
+    tips.forEach((t, i) => ctx.fillText(t, SIDE_X, 330 + i * 15));
   }
+
+  // ===== 手機觸控手勢：點擊旋轉、左右拖曳逐格移動、下拖軟降、快速下滑硬降、快速上滑暫存 =====
+  let gesture = null;
+  const vibrate = (ms) => {
+    try {
+      globalThis.navigator?.vibrate?.(ms);
+    } catch {
+      // ignore
+    }
+  };
 
   const onPointerDown = (e) => {
     if (!loop.isRunning() || loop.isPaused()) return;
-    const { x, y } = toLocalCoords(e.clientX, e.clientY);
-    if (x >= SIDE_X && y >= 124 && y <= 180) {
+    const p = toLocalCoords(e.clientX, e.clientY);
+    if (p.x >= SIDE_X && p.y >= 124 && p.y <= 180) {
       holdPiece();
       return;
     }
-    if (x < BOARD_X + (COLS * CELL) / 2) {
-      if (y < HEIGHT * 0.45) tryRotate();
-      else moveHoriz(-1);
-    } else if (x < SIDE_X) {
-      if (y < HEIGHT * 0.45) tryRotate();
-      else moveHoriz(1);
+    gesture = {
+      id: e.pointerId,
+      sx: p.x,
+      sy: p.y,
+      lastX: p.x,
+      lastY: p.y,
+      t: performance.now(),
+      moved: false
+    };
+    try {
+      canvas.setPointerCapture?.(e.pointerId);
+    } catch {
+      // ignore
     }
+  };
+
+  const onPointerMove = (e) => {
+    if (!gesture || e.pointerId !== gesture.id || !current) return;
+    if (!loop.isRunning() || loop.isPaused()) return;
+    const p = toLocalCoords(e.clientX, e.clientY);
+    const step = CELL * 0.85;
+    while (p.x - gesture.lastX >= step) {
+      moveHoriz(1);
+      gesture.lastX += step;
+      gesture.moved = true;
+    }
+    while (gesture.lastX - p.x >= step) {
+      moveHoriz(-1);
+      gesture.lastX -= step;
+      gesture.moved = true;
+    }
+    while (p.y - gesture.lastY >= step) {
+      if (current && !collides(current, 0, 1)) {
+        current.y++;
+        score += 1;
+        onScore(score);
+      }
+      gesture.lastY += step;
+      gesture.moved = true;
+    }
+  };
+
+  const onPointerUp = (e) => {
+    if (!gesture || e.pointerId !== gesture.id) return;
+    const p = toLocalCoords(e.clientX, e.clientY);
+    const dt = performance.now() - gesture.t;
+    const dx = p.x - gesture.sx;
+    const dy = p.y - gesture.sy;
+    const vertical = Math.abs(dy) > Math.abs(dx) * 1.4;
+    gesture = null;
+    if (!loop.isRunning() || loop.isPaused()) return;
+
+    if (dt < 260 && vertical && dy > CELL * 2.2) {
+      hardDrop();
+    } else if (dt < 320 && vertical && dy < -CELL * 2) {
+      holdPiece();
+    } else if (Math.hypot(dx, dy) < 12 && dt < 350) {
+      tryRotate();
+    }
+  };
+
+  const onPointerCancel = () => {
+    gesture = null;
   };
 
   const onKeyExtra = (e) => {
@@ -410,6 +478,9 @@ export function createTetrisGame(context) {
   };
 
   canvas.addEventListener('pointerdown', onPointerDown);
+  canvas.addEventListener('pointermove', onPointerMove);
+  canvas.addEventListener('pointerup', onPointerUp);
+  canvas.addEventListener('pointercancel', onPointerCancel);
   window.addEventListener('keydown', onKeyExtra);
 
   const loop = createGameLoop({ update, render });
@@ -431,6 +502,9 @@ export function createTetrisGame(context) {
     destroy() {
       loop.stop();
       canvas.removeEventListener('pointerdown', onPointerDown);
+      canvas.removeEventListener('pointermove', onPointerMove);
+      canvas.removeEventListener('pointerup', onPointerUp);
+      canvas.removeEventListener('pointercancel', onPointerCancel);
       window.removeEventListener('keydown', onKeyExtra);
       canvas.remove();
     },
@@ -441,6 +515,7 @@ export function createTetrisGame(context) {
       else if (action === 'down') input.down = pressed;
       else if (action === 'up' && pressed) tryRotate();
       else if (action === 'action' && pressed) hardDrop();
+      else if (action === 'hold' && pressed) holdPiece();
     }
   };
 }

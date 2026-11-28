@@ -59,6 +59,7 @@ const mobileControls = document.getElementById('mobile-controls');
 const ctrlDpad = document.getElementById('ctrl-dpad');
 const ctrlDpadAction = document.getElementById('ctrl-dpad-action');
 const ctrlPlatformer = document.getElementById('ctrl-platformer');
+const ctrlTetris = document.getElementById('ctrl-tetris');
 const ctrlLr = document.getElementById('ctrl-lr');
 
 // ==================== App State ====================
@@ -184,6 +185,7 @@ function configureMobileControls(controlType) {
   ctrlDpad.classList.add('hidden');
   ctrlDpadAction.classList.add('hidden');
   ctrlPlatformer.classList.add('hidden');
+  ctrlTetris.classList.add('hidden');
   ctrlLr.classList.add('hidden');
   mobileControls.classList.remove('pad-user-hidden');
 
@@ -196,6 +198,9 @@ function configureMobileControls(controlType) {
   } else if (controlType === 'platformer') {
     mobileControls.classList.remove('hidden');
     ctrlPlatformer.classList.remove('hidden');
+  } else if (controlType === 'tetris') {
+    mobileControls.classList.remove('hidden');
+    ctrlTetris.classList.remove('hidden');
   } else if (controlType === 'lr') {
     mobileControls.classList.remove('hidden');
     ctrlLr.classList.remove('hidden');
@@ -444,6 +449,11 @@ gameContainer.addEventListener(
   'touchend',
   (e) => {
     if (!swipeStart || e.changedTouches.length === 0) return;
+    // 自帶觸控手勢的遊戲（如俄羅斯方塊）不使用全域滑動轉方向鍵，避免重複觸發或按鍵卡住
+    if (activeGameMeta?.nativeGestures) {
+      swipeStart = null;
+      return;
+    }
     const dx = e.changedTouches[0].clientX - swipeStart.x;
     const dy = e.changedTouches[0].clientY - swipeStart.y;
     swipeStart = null;

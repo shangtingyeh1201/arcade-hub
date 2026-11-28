@@ -27,8 +27,9 @@ export const GAMES = [
     icon: '🧩',
     theme: 'linear-gradient(135deg, #3b82f6, #a855f7)',
     orientation: 'portrait',
-    controls: 'dpad-action',
-    hint: '←→ 移動、↑ 旋轉、↓ 軟降、空白鍵/A 硬降到底，按 C 或點擊 Hold 區可暫存方塊。',
+    controls: 'tetris',
+    nativeGestures: true,
+    hint: '手機：點一下旋轉、左右拖移動、下拖軟降、快速下滑硬降、上滑暫存；鍵盤：←→↓、↑旋轉、空白硬降、C 暫存。',
     create: createTetrisGame
   },
   {
