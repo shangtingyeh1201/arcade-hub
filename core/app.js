@@ -137,7 +137,7 @@ function renderLobby() {
         <span>${game.icon}</span>
         <span class="game-card-tag">${orientationLabel}</span>
       </div>
-      <h3>${game.title}</h3>
+      <h2>${game.title}</h2>
       <p>${game.description}</p>
       <div class="game-card-meta">
         <span>最高 <strong>${stats.highScore}</strong> · ${stats.playCount} 次</span>
@@ -175,7 +175,9 @@ categoryFilter.addEventListener('click', (e) => {
   sound.playClick();
   activeCategory = btn.dataset.category || 'all';
   categoryFilter.querySelectorAll('.filter-tab').forEach((el) => {
-    el.classList.toggle('active', el === btn);
+    const active = el === btn;
+    el.classList.toggle('active', active);
+    el.setAttribute('aria-pressed', String(active));
   });
   renderLobby();
 });

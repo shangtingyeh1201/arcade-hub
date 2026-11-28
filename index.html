@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#0f172a" />
+  <meta name="theme-color" content="#070b14" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <meta name="apple-mobile-web-app-title" content="小遊戲大廳" />
   <meta name="description" content="個人自製小遊戲合輯 PWA App，支援雲端帳號、獨立排行榜與 8-bit 復古街機遊玩。" />
 
@@ -66,10 +66,10 @@
 
       <!-- 分類篩選列 -->
       <nav id="category-filter" class="category-filter" aria-label="遊戲分類">
-        <button class="filter-tab active" data-category="all" type="button">全部</button>
-        <button class="filter-tab" data-category="retro" type="button">🕹️ 紅白機經典</button>
-        <button class="filter-tab" data-category="reflex" type="button">⚡ 反應競速</button>
-        <button class="filter-tab" data-category="trivia" type="button">🇹🇼 台灣知識</button>
+        <button class="filter-tab active" data-category="all" type="button" aria-pressed="true">全部</button>
+        <button class="filter-tab" data-category="retro" type="button" aria-pressed="false">🕹️ 紅白機</button>
+        <button class="filter-tab" data-category="reflex" type="button" aria-pressed="false">⚡ 反應競速</button>
+        <button class="filter-tab" data-category="trivia" type="button" aria-pressed="false">🧋 台灣知識</button>
       </nav>
 
       <main class="lobby-main">
