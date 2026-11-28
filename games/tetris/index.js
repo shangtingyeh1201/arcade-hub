@@ -7,7 +7,8 @@ import { sfx } from '../_shared/sfx.js';
  * 7-Bag 公平隨機、幽靈落點預覽、Next 預覽、Hold 暫存、軟降／硬降與消行升級
  */
 export function createTetrisGame(context) {
-  const { container, onScore, onGameOver } = context;
+  const { container, onScore, onGameOver, userNickname } = context;
+  const canUseAi = String(userNickname || '').trim() === '葉尚庭';
 
   const COLS = 10;
   const ROWS = 20;
@@ -58,10 +59,7 @@ export function createTetrisGame(context) {
     loop.stop();
     render();
     sfx.hurt();
-    const meta = usedAi
-      ? `🤖 AI 觀戰模式（不計入真人排行）· 消除 ${lines} 行 · LV.${level}`
-      : `消除 ${lines} 行 · LV.${level}`;
-    onGameOver(score, meta, { skipLeaderboard: usedAi });
+    onGameOver(score, `消除 ${lines} 行 · LV.${level}`);
   }
 
   function evaluateBoard(simBoard) {
@@ -134,6 +132,7 @@ export function createTetrisGame(context) {
   }
 
   function toggleAi() {
+    if (!canUseAi) return;
     aiEnabled = !aiEnabled;
     if (aiEnabled) {
       usedAi = true;
@@ -523,21 +522,23 @@ export function createTetrisGame(context) {
     ctx.font = 'bold 18px monospace';
     ctx.fillText(String(lines), SIDE_X, 296);
 
-    // 🤖 AI 觀戰模式切換鈕
-    ctx.fillStyle = aiEnabled ? '#16a34a' : '#1e293b';
-    ctx.fillRect(SIDE_X, 312, 78, 28);
-    ctx.strokeStyle = aiEnabled ? '#4ade80' : '#38bdf8';
-    ctx.strokeRect(SIDE_X, 312, 78, 28);
-    ctx.fillStyle = '#f8fafc';
-    ctx.font = 'bold 11px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(aiEnabled ? '🤖 AI 執行中' : '🤖 AI 示範', SIDE_X + 39, 330);
+    if (canUseAi) {
+      // 🤖 葉尚庭專屬 AI 示範切換鈕
+      ctx.fillStyle = aiEnabled ? '#16a34a' : '#1e293b';
+      ctx.fillRect(SIDE_X, 312, 78, 28);
+      ctx.strokeStyle = aiEnabled ? '#4ade80' : '#38bdf8';
+      ctx.strokeRect(SIDE_X, 312, 78, 28);
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(aiEnabled ? '🤖 AI 執行中' : '🤖 AI 示範', SIDE_X + 39, 330);
+    }
 
     ctx.fillStyle = '#64748b';
     ctx.font = '10px sans-serif';
     ctx.textAlign = 'left';
     const tips = ['點一下 旋轉', '左右拖 移動', '下拖 軟降', '下滑 硬降', '上滑 暫存'];
-    tips.forEach((t, i) => ctx.fillText(t, SIDE_X, 356 + i * 14));
+    tips.forEach((t, i) => ctx.fillText(t, SIDE_X, (canUseAi ? 356 : 326) + i * 14));
   }
 
   // ===== 手機觸控手勢：點擊旋轉、左右拖曳逐格移動、下拖軟降、快速下滑硬降、快速上滑暫存 =====
@@ -557,7 +558,7 @@ export function createTetrisGame(context) {
       holdPiece();
       return;
     }
-    if (p.x >= SIDE_X && p.y >= 312 && p.y <= 340) {
+    if (canUseAi && p.x >= SIDE_X && p.y >= 312 && p.y <= 340) {
       toggleAi();
       return;
     }

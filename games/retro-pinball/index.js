@@ -176,7 +176,8 @@ export function createRetroPinballGame(context) {
 
   function launchPlunger() {
     if (!ball || !ball.inLane) return;
-    const power = 720 + plungerCharge * 380;
+    // 最低力道保證輕點也能把球送出發射道；滿蓄力約 1100
+    const power = 840 + plungerCharge * 260;
     ball.vy = -power;
     ball.vx = -12;
     plungerCharge = 0;
@@ -256,6 +257,39 @@ export function createRetroPinballGame(context) {
     return false;
   }
 
+  /**
+   * 擋板碰撞：以擋板接觸點的表面速度（角速度 × 力臂）計算相對速度後反彈，
+   * 擋板揮動時才會把能量傳給球；靜止時就是一般的低彈性牆面。
+   */
+  function collideFlipper(px, py, ang, len, omega, restitution = 0.55) {
+    const dx = Math.cos(ang) * len;
+    const dy = Math.sin(ang) * len;
+    const t = Math.max(0, Math.min(1, ((ball.x - px) * dx + (ball.y - py) * dy) / (len * len)));
+    const cx = px + t * dx;
+    const cy = py + t * dy;
+    const distX = ball.x - cx;
+    const distY = ball.y - cy;
+    const dist = Math.hypot(distX, distY);
+    if (dist >= BALL_R || dist <= 0.0001) return false;
+
+    const nx = distX / dist;
+    const ny = distY / dist;
+    ball.x = cx + nx * (BALL_R + 0.5);
+    ball.y = cy + ny * (BALL_R + 0.5);
+
+    // 接觸點表面速度 = ω × r
+    const svx = -omega * (cy - py);
+    const svy = omega * (cx - px);
+    const rvx = ball.vx - svx;
+    const rvy = ball.vy - svy;
+    const vn = rvx * nx + rvy * ny;
+    if (vn < 0) {
+      ball.vx -= (1 + restitution) * vn * nx;
+      ball.vy -= (1 + restitution) * vn * ny;
+    }
+    return true;
+  }
+
   function updateBonus(dt) {
     bonus.timer -= dt;
     if (leftPressed) bonus.px -= 260 * dt;
@@ -284,13 +318,10 @@ export function createRetroPinballGame(context) {
     }
 
     // Bricks
-    let aliveCount = 0;
     for (const br of bonus.bricks) {
       if (!br.alive) continue;
-      aliveCount++;
       if (bonus.bx + 7 > br.x && bonus.bx - 7 < br.x + br.w && bonus.by + 7 > br.y && bonus.by - 7 < br.y + br.h) {
         br.alive = false;
-        aliveCount--;
         bonus.vy = -bonus.vy;
         addPoints(200);
         sfx.coin();
@@ -298,7 +329,10 @@ export function createRetroPinballGame(context) {
       }
     }
 
-    if (aliveCount <= 10 && !bonus.princessFalling) {
+    // 磚塊迴圈打中就 break，因此剩餘數量要另外完整計算
+    const aliveCount = bonus.bricks.reduce((n, br) => n + (br.alive ? 1 : 0), 0);
+    // 18 塊中打掉 4 塊（剩 ≤14）公主就開始掉落
+    if (aliveCount <= bonus.bricks.length - 4 && !bonus.princessFalling) {
       bonus.princessFalling = true;
       sfx.powerup();
     }
@@ -367,20 +401,28 @@ export function createRetroPinballGame(context) {
 
     const targetL = leftPressed ? -0.52 : 0.42;
     const targetR = rightPressed ? Math.PI + 0.52 : Math.PI - 0.42;
-    const prevL = leftAngle;
-    const prevR = rightAngle;
-    leftAngle += (targetL - leftAngle) * Math.min(1, dt * 26);
-    rightAngle += (targetR - rightAngle) * Math.min(1, dt * 26);
-    const lUp = leftAngle < prevL - 0.01;
-    const rUp = rightAngle > prevR + 0.01;
 
     bumpers.forEach((b) => { if (b.flash > 0) b.flash = Math.max(0, b.flash - dt * 4); });
 
-    if (!ball) return;
+    if (!ball) {
+      leftAngle += (targetL - leftAngle) * Math.min(1, dt * 26);
+      rightAngle += (targetR - rightAngle) * Math.min(1, dt * 26);
+      return;
+    }
 
-    const steps = 4;
+    // 子步夠細，讓擋板每步最多轉約 0.05 rad（尖端位移 < 球半徑），避免擋板瞬間掃過球造成穿透
+    const steps = Math.max(8, Math.ceil(dt * 480));
     const subDt = dt / steps;
+    let flipSoundPlayed = false;
     for (let s = 0; s < steps; s++) {
+      // 擋板與球一起逐步轉動，並記錄角速度供碰撞時傳遞給球
+      const prevL = leftAngle;
+      const prevR = rightAngle;
+      leftAngle += (targetL - leftAngle) * Math.min(1, subDt * 26);
+      rightAngle += (targetR - rightAngle) * Math.min(1, subDt * 26);
+      const omegaL = (leftAngle - prevL) / subDt;
+      const omegaR = (rightAngle - prevR) / subDt;
+
       if (ball.inLane && ball.y >= 722 && ball.vy >= 0) {
         ball.y = 722;
         ball.vy = 0;
@@ -393,6 +435,10 @@ export function createRetroPinballGame(context) {
 
       if (ball.inLane && ball.x < 312 && ball.y < 130) {
         ball.inLane = false;
+      } else if (!ball.inLane && ball.x > 318 && ball.y >= 130) {
+        // 球從頂端開口掉回發射道：讓它落回彈簧上重新發射，而不是從底部漏掉
+        ball.inLane = true;
+        addFloat('回到發射道', 260, 700, '#38bdf8');
       }
 
       // Walls
@@ -520,21 +566,19 @@ export function createRetroPinballGame(context) {
         { lx: 92, rx: 238, y: 704, len: 54 }
       ];
       for (const fp of flipperPairs) {
-        const lx2 = fp.lx + Math.cos(leftAngle) * fp.len;
-        const ly2 = fp.y + Math.sin(leftAngle) * fp.len;
-        if (collideSegment(fp.lx, fp.y, lx2, ly2, lUp ? 1.25 : 0.55, lUp ? 420 : 0)) {
-          if (lUp) sfx.hit();
+        if (collideFlipper(fp.lx, fp.y, leftAngle, fp.len, omegaL) && omegaL < -1 && !flipSoundPlayed) {
+          sfx.hit();
+          flipSoundPlayed = true;
         }
-        const rx2 = fp.rx + Math.cos(rightAngle) * fp.len;
-        const ry2 = fp.y + Math.sin(rightAngle) * fp.len;
-        if (collideSegment(fp.rx, fp.y, rx2, ry2, rUp ? 1.25 : 0.55, rUp ? 420 : 0)) {
-          if (rUp) sfx.hit();
+        if (collideFlipper(fp.rx, fp.y, rightAngle, fp.len, omegaR) && omegaR > 1 && !flipSoundPlayed) {
+          sfx.hit();
+          flipSoundPlayed = true;
         }
       }
 
-      // Speed cap
+      // Speed cap（發射道內不限速，否則蓄力超過一半就沒有差別）
       const spd = Math.hypot(ball.vx, ball.vy);
-      if (spd > 920) {
+      if (!ball.inLane && spd > 920) {
         ball.vx = (ball.vx / spd) * 920;
         ball.vy = (ball.vy / spd) * 920;
       }
