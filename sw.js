@@ -1,4 +1,4 @@
-const CACHE_NAME = 'arcade-hub-v7';
+const CACHE_NAME = 'arcade-hub-v8';
 
 const CORE_ASSETS = [
   './',
@@ -70,7 +70,7 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
 
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, { cache: 'no-cache' })
       .then((response) => {
         if (response && response.status === 200 && event.request.url.startsWith(self.location.origin)) {
           const clone = response.clone();
