@@ -1,0 +1,110 @@
+import { storage } from '../../core/storage.js';
+
+let audioCtx = null;
+
+function getCtx() {
+  if (!storage.isSoundEnabled()) return null;
+  if (!audioCtx) {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return null;
+    audioCtx = new AudioContextClass();
+  }
+  if (audioCtx.state === 'suspended') {
+    audioCtx.resume().catch(() => {});
+  }
+  return audioCtx;
+}
+
+function tone(freq, duration = 0.08, type = 'square', volume = 0.08, slideTo = null, delay = 0) {
+  const ctx = getCtx();
+  if (!ctx) return;
+
+  const now = ctx.currentTime + delay;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+
+  osc.type = type;
+  osc.frequency.setValueAtTime(Math.max(30, freq), now);
+  if (slideTo) {
+    osc.frequency.exponentialRampToValueAtTime(Math.max(30, slideTo), now + duration);
+  }
+
+  gain.gain.setValueAtTime(volume, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + duration + 0.01);
+}
+
+function noiseBurst(duration = 0.14, volume = 0.1, delay = 0) {
+  const ctx = getCtx();
+  if (!ctx) return;
+
+  const sampleCount = Math.max(1, Math.floor(ctx.sampleRate * duration));
+  const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < sampleCount; i++) {
+    data[i] = (Math.random() * 2 - 1) * (1 - i / sampleCount);
+  }
+
+  const src = ctx.createBufferSource();
+  src.buffer = buffer;
+
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.value = 1200;
+
+  const gain = ctx.createGain();
+  const now = ctx.currentTime + delay;
+  gain.gain.setValueAtTime(volume, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+  src.connect(filter);
+  filter.connect(gain);
+  gain.connect(ctx.destination);
+  src.start(now);
+}
+
+export const sfx = {
+  blip() {
+    tone(660, 0.045, 'square', 0.06);
+  },
+  coin() {
+    tone(988, 0.06, 'square', 0.08, null, 0);
+    tone(1319, 0.16, 'square', 0.08, null, 0.06);
+  },
+  laser() {
+    tone(880, 0.09, 'sawtooth', 0.07, 220);
+  },
+  jump() {
+    tone(260, 0.12, 'square', 0.07, 620);
+  },
+  hit() {
+    tone(220, 0.06, 'square', 0.08, 110);
+  },
+  explode() {
+    noiseBurst(0.2, 0.12);
+    tone(140, 0.18, 'sawtooth', 0.08, 45);
+  },
+  powerup() {
+    const notes = [523, 659, 784, 1047];
+    notes.forEach((n, i) => tone(n, 0.07, 'square', 0.07, null, i * 0.055));
+  },
+  hurt() {
+    tone(300, 0.09, 'sawtooth', 0.09, 90);
+    noiseBurst(0.1, 0.08, 0.02);
+  },
+  win() {
+    const notes = [523, 659, 784, 1047, 784, 1047];
+    const times = [0, 0.08, 0.16, 0.24, 0.34, 0.42];
+    notes.forEach((n, i) => tone(n, 0.1, 'square', 0.08, null, times[i]));
+  },
+  tick() {
+    tone(440, 0.03, 'triangle', 0.05);
+  },
+  countdown(go = false) {
+    tone(go ? 880 : 440, go ? 0.16 : 0.08, 'square', 0.08);
+  }
+};

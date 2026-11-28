@@ -1,0 +1,519 @@
+import { GAMES } from '../games/registry.js';
+import { validateGameInstance } from './game-interface.js';
+import { storage } from './storage.js';
+import { sound } from './sound.js';
+import { sfx } from '../games/_shared/sfx.js';
+import { orientationManager } from './orientation.js';
+import { authService } from './auth.js';
+import { leaderboard } from './leaderboard.js';
+import { initAuthUI } from './ui-auth.js';
+import { initLeaderboardModal, renderLeaderboardRows } from './ui-leaderboard.js';
+
+// ==================== DOM References ====================
+const lobbyView = document.getElementById('lobby-view');
+const gameView = document.getElementById('game-view');
+const gameGrid = document.getElementById('game-grid');
+const categoryFilter = document.getElementById('category-filter');
+
+const statGameCount = document.getElementById('stat-game-count');
+const statTotalPlays = document.getElementById('stat-total-plays');
+const statTotalScore = document.getElementById('stat-total-score');
+
+const btnInstallPwa = document.getElementById('btn-install-pwa');
+const btnSoundToggle = document.getElementById('btn-sound-toggle');
+const btnGameSound = document.getElementById('btn-game-sound');
+const btnBackLobby = document.getElementById('btn-back-lobby');
+const btnRestartHud = document.getElementById('btn-restart-hud');
+const btnPause = document.getElementById('btn-pause');
+
+const hudGameTitle = document.getElementById('hud-game-title');
+const hudScore = document.getElementById('hud-score');
+const hudBest = document.getElementById('hud-best');
+const gameHintBar = document.getElementById('game-hint-bar');
+const gameContainer = document.getElementById('game-container');
+
+const pauseOverlay = document.getElementById('pause-overlay');
+const pauseGameHint = document.getElementById('pause-game-hint');
+const btnResume = document.getElementById('btn-resume');
+const btnRestartPause = document.getElementById('btn-restart-pause');
+const btnExitPause = document.getElementById('btn-exit-pause');
+
+const gameoverOverlay = document.getElementById('gameover-overlay');
+const gameoverBadge = document.getElementById('gameover-badge');
+const finalScoreEl = document.getElementById('final-score');
+const finalBestEl = document.getElementById('final-best');
+const gameoverMetaEl = document.getElementById('gameover-meta');
+const gameoverLbList = document.getElementById('gameover-lb-list');
+const btnPlayAgain = document.getElementById('btn-play-again');
+const btnExitGameover = document.getElementById('btn-exit-gameover');
+
+const orientationOverlay = document.getElementById('orientation-overlay');
+const orientationTitle = document.getElementById('orientation-title');
+const orientationDesc = document.getElementById('orientation-desc');
+const btnDismissOrientation = document.getElementById('btn-dismiss-orientation');
+
+const mobileControls = document.getElementById('mobile-controls');
+const ctrlDpad = document.getElementById('ctrl-dpad');
+const ctrlDpadAction = document.getElementById('ctrl-dpad-action');
+const ctrlLr = document.getElementById('ctrl-lr');
+
+// ==================== App State ====================
+let activeGameMeta = null;
+let activeGameInstance = null;
+let activeCategory = 'all';
+let isPaused = false;
+let isGameOver = false;
+let deferredInstallPrompt = null;
+
+const CATEGORY_LABELS = {
+  retro: '紅白機',
+  reflex: '反應競速',
+  trivia: '台灣知識'
+};
+
+// ==================== Auth & Leaderboard UI ====================
+const authUI = initAuthUI({
+  onLoginSuccess: ({ user }) => {
+    leaderboard.flushPending(user);
+    renderLobby();
+  }
+});
+
+const lbModal = initLeaderboardModal(GAMES, () => authService.getCurrentUser());
+
+// ==================== Sound UI ====================
+function syncSoundButtons() {
+  const enabled = storage.isSoundEnabled();
+  const icon = enabled ? '🔊' : '🔇';
+  btnSoundToggle.textContent = icon;
+  btnGameSound.textContent = icon;
+}
+
+function toggleSound() {
+  const next = !storage.isSoundEnabled();
+  storage.setSoundEnabled(next);
+  syncSoundButtons();
+  if (next) sound.playClick();
+}
+
+// ==================== Lobby Rendering ====================
+function renderLobby() {
+  const gameIds = GAMES.map((g) => g.id);
+  const summary = storage.getSummary(gameIds);
+
+  statGameCount.textContent = String(GAMES.length);
+  statTotalPlays.textContent = String(summary.totalPlays);
+  statTotalScore.textContent = String(summary.totalHighScore);
+
+  const filtered =
+    activeCategory === 'all'
+      ? GAMES
+      : GAMES.filter((g) => g.category === activeCategory);
+
+  gameGrid.innerHTML = '';
+
+  for (const game of filtered) {
+    const stats = storage.getGameStats(game.id);
+    const orientationLabel =
+      game.orientation === 'landscape'
+        ? '橫向'
+        : game.orientation === 'portrait'
+          ? '直向'
+          : '不限';
+    const catLabel = CATEGORY_LABELS[game.category] || '街機';
+
+    const card = document.createElement('div');
+    card.className = 'game-card';
+    card.setAttribute('role', 'listitem');
+    card.tabIndex = 0;
+    card.innerHTML = `
+      <div class="game-card-banner" style="background: ${game.theme}">
+        <span class="game-card-cat">${catLabel}</span>
+        <span>${game.icon}</span>
+        <span class="game-card-tag">${orientationLabel}</span>
+      </div>
+      <h3>${game.title}</h3>
+      <p>${game.description}</p>
+      <div class="game-card-meta">
+        <span>最高 <strong>${stats.highScore}</strong> · ${stats.playCount} 次</span>
+        <button class="card-lb-btn" type="button" aria-label="查看 ${game.title} 排行榜">🏆 排行</button>
+      </div>
+    `;
+
+    const lbBtn = card.querySelector('.card-lb-btn');
+    lbBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      sound.playClick();
+      lbModal.open(game.id);
+    });
+
+    card.addEventListener('click', () => {
+      sound.playClick();
+      authUI.requireAuth(() => launchGame(game));
+    });
+
+    card.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        sound.playClick();
+        authUI.requireAuth(() => launchGame(game));
+      }
+    });
+
+    gameGrid.appendChild(card);
+  }
+}
+
+categoryFilter.addEventListener('click', (e) => {
+  const btn = e.target.closest('.filter-tab');
+  if (!btn) return;
+  sound.playClick();
+  activeCategory = btn.dataset.category || 'all';
+  categoryFilter.querySelectorAll('.filter-tab').forEach((el) => {
+    el.classList.toggle('active', el === btn);
+  });
+  renderLobby();
+});
+
+// ==================== Mobile Controls Layout ====================
+function configureMobileControls(controlType) {
+  ctrlDpad.classList.add('hidden');
+  ctrlDpadAction.classList.add('hidden');
+  ctrlLr.classList.add('hidden');
+
+  if (controlType === 'dpad') {
+    mobileControls.classList.remove('hidden');
+    ctrlDpad.classList.remove('hidden');
+  } else if (controlType === 'dpad-action') {
+    mobileControls.classList.remove('hidden');
+    ctrlDpadAction.classList.remove('hidden');
+  } else if (controlType === 'lr') {
+    mobileControls.classList.remove('hidden');
+    ctrlLr.classList.remove('hidden');
+  } else {
+    mobileControls.classList.add('hidden');
+  }
+}
+
+// ==================== Game Lifecycle ====================
+function launchGame(gameMeta) {
+  teardownActiveGame();
+
+  activeGameMeta = gameMeta;
+  isPaused = false;
+  isGameOver = false;
+
+  lobbyView.classList.remove('view-active');
+  lobbyView.setAttribute('aria-hidden', 'true');
+  gameView.classList.add('view-active');
+  gameView.setAttribute('aria-hidden', 'false');
+
+  const stats = storage.recordPlay(gameMeta.id);
+  hudGameTitle.textContent = gameMeta.title;
+  hudScore.textContent = '0';
+  hudBest.textContent = String(stats.highScore);
+  pauseGameHint.textContent = gameMeta.hint || '';
+  gameHintBar.textContent = gameMeta.hint || '';
+  gameHintBar.classList.toggle('hidden', !gameMeta.hint);
+
+  pauseOverlay.classList.add('hidden');
+  gameoverOverlay.classList.add('hidden');
+
+  configureMobileControls(gameMeta.controls || 'none');
+  orientationManager.lock(gameMeta.orientation || 'any');
+
+  gameContainer.innerHTML = '';
+
+  const handleGameOver = async (finalScore, metaText = '') => {
+    if (isGameOver) return;
+    isGameOver = true;
+    isPaused = false;
+
+    const safeScore = Math.max(0, Math.floor(Number(finalScore) || 0));
+    const { highScore, isNewRecord } = storage.recordScore(gameMeta.id, safeScore);
+
+    hudScore.textContent = String(safeScore);
+    hudBest.textContent = String(highScore);
+
+    finalScoreEl.textContent = String(safeScore);
+    finalBestEl.textContent = String(highScore);
+    gameoverMetaEl.textContent = metaText;
+    gameoverBadge.classList.toggle('hidden', !isNewRecord);
+
+    sound.playGameOver();
+    gameoverOverlay.classList.remove('hidden');
+
+    // 提交分數至雲端/本機獨立排行榜並刷新 Top 10
+    const user = authService.getCurrentUser();
+    gameoverLbList.innerHTML = '<li class="lb-empty">更新排行榜中...</li>';
+    await leaderboard.submitScore(gameMeta.id, user, safeScore, metaText);
+    const topRows = await leaderboard.getTop(gameMeta.id, 10);
+    renderLeaderboardRows(gameoverLbList, topRows, user?.nickname || '');
+  };
+
+  const context = {
+    container: gameContainer,
+    userNickname: authService.getCurrentUser()?.nickname || '玩家',
+    sound,
+    sfx,
+    getHighScore: () => storage.getGameStats(gameMeta.id).highScore,
+    onScore: (score) => {
+      const safe = Math.max(0, Math.floor(Number(score) || 0));
+      hudScore.textContent = String(safe);
+      const best = storage.getGameStats(gameMeta.id).highScore;
+      if (safe > best) {
+        hudBest.textContent = String(safe);
+      }
+    },
+    onGameOver: handleGameOver,
+    onScoreSubmit: handleGameOver
+  };
+
+  const instance = validateGameInstance(gameMeta.create(context), gameMeta.id);
+  activeGameInstance = instance;
+  activeGameInstance.start();
+}
+
+function pauseGame() {
+  if (!activeGameInstance || isPaused || isGameOver) return;
+  isPaused = true;
+  activeGameInstance.pause();
+  pauseOverlay.classList.remove('hidden');
+}
+
+function resumeGame() {
+  if (!activeGameInstance || !isPaused || isGameOver) return;
+  isPaused = false;
+  pauseOverlay.classList.add('hidden');
+  activeGameInstance.resume();
+}
+
+function restartGame() {
+  if (!activeGameMeta || !activeGameInstance) return;
+  isPaused = false;
+  isGameOver = false;
+  pauseOverlay.classList.add('hidden');
+  gameoverOverlay.classList.add('hidden');
+
+  const stats = storage.recordPlay(activeGameMeta.id);
+  hudScore.textContent = '0';
+  hudBest.textContent = String(stats.highScore);
+  activeGameInstance.start();
+}
+
+function teardownActiveGame() {
+  if (activeGameInstance) {
+    try {
+      activeGameInstance.destroy();
+    } catch (err) {
+      console.error('Error destroying game:', err);
+    }
+    activeGameInstance = null;
+  }
+  activeGameMeta = null;
+  gameContainer.innerHTML = '';
+}
+
+function returnToLobby() {
+  sound.playClick();
+  teardownActiveGame();
+  orientationManager.unlock();
+
+  pauseOverlay.classList.add('hidden');
+  gameoverOverlay.classList.add('hidden');
+  orientationOverlay.classList.add('hidden');
+
+  gameView.classList.remove('view-active');
+  gameView.setAttribute('aria-hidden', 'true');
+  lobbyView.classList.add('view-active');
+  lobbyView.setAttribute('aria-hidden', 'false');
+
+  renderLobby();
+}
+
+// ==================== Unified Input Bridge ====================
+function dispatchGameInput(action, pressed) {
+  if (!activeGameInstance || isPaused || isGameOver) return;
+  if (typeof activeGameInstance.handleInput === 'function') {
+    activeGameInstance.handleInput(action, pressed);
+  }
+}
+
+const KEY_TO_ACTION = {
+  ArrowUp: 'up',
+  KeyW: 'up',
+  ArrowDown: 'down',
+  KeyS: 'down',
+  ArrowLeft: 'left',
+  KeyA: 'left',
+  ArrowRight: 'right',
+  KeyD: 'right',
+  Space: 'action',
+  Enter: 'action'
+};
+
+window.addEventListener('keydown', (e) => {
+  if (!activeGameInstance) return;
+
+  if (e.code === 'Escape' || e.code === 'KeyP') {
+    e.preventDefault();
+    if (isPaused) resumeGame();
+    else pauseGame();
+    return;
+  }
+
+  const action = KEY_TO_ACTION[e.code];
+  if (action) {
+    e.preventDefault();
+    dispatchGameInput(action, true);
+  }
+});
+
+window.addEventListener('keyup', (e) => {
+  if (!activeGameInstance) return;
+  const action = KEY_TO_ACTION[e.code];
+  if (action) {
+    e.preventDefault();
+    dispatchGameInput(action, false);
+  }
+});
+
+document.querySelectorAll('.pad-btn[data-action]').forEach((btn) => {
+  const action = btn.dataset.action;
+
+  const press = (e) => {
+    e.preventDefault();
+    btn.classList.add('active');
+    dispatchGameInput(action, true);
+  };
+
+  const release = (e) => {
+    e.preventDefault();
+    btn.classList.remove('active');
+    dispatchGameInput(action, false);
+  };
+
+  btn.addEventListener('pointerdown', press);
+  btn.addEventListener('pointerup', release);
+  btn.addEventListener('pointercancel', release);
+  btn.addEventListener('pointerleave', release);
+});
+
+let swipeStart = null;
+
+gameContainer.addEventListener(
+  'touchstart',
+  (e) => {
+    if (e.touches.length !== 1) return;
+    swipeStart = {
+      x: e.touches[0].clientX,
+      y: e.touches[0].clientY
+    };
+  },
+  { passive: true }
+);
+
+gameContainer.addEventListener(
+  'touchend',
+  (e) => {
+    if (!swipeStart || e.changedTouches.length === 0) return;
+    const dx = e.changedTouches[0].clientX - swipeStart.x;
+    const dy = e.changedTouches[0].clientY - swipeStart.y;
+    swipeStart = null;
+
+    const threshold = 26;
+    if (Math.abs(dx) < threshold && Math.abs(dy) < threshold) return;
+
+    if (Math.abs(dx) > Math.abs(dy)) {
+      dispatchGameInput(dx > 0 ? 'right' : 'left', true);
+    } else {
+      dispatchGameInput(dy > 0 ? 'down' : 'up', true);
+    }
+  },
+  { passive: true }
+);
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && activeGameInstance && !isPaused && !isGameOver) {
+    pauseGame();
+  }
+});
+
+// ==================== Orientation Overlay ====================
+orientationManager.init((mismatch, required) => {
+  if (!activeGameInstance || !mismatch) {
+    orientationOverlay.classList.add('hidden');
+    return;
+  }
+  orientationTitle.textContent = required === 'landscape' ? '請將手機轉為橫向' : '請將手機轉為直向';
+  orientationDesc.textContent =
+    required === 'landscape'
+      ? '這款遊戲針對橫向螢幕設計，旋轉後體驗更佳。'
+      : '這款遊戲針對直向螢幕設計，旋轉後體驗更佳。';
+  orientationOverlay.classList.remove('hidden');
+});
+
+btnDismissOrientation.addEventListener('click', () => {
+  orientationManager.dismissOverlay();
+});
+
+// ==================== HUD & Overlay Events ====================
+btnSoundToggle.addEventListener('click', toggleSound);
+btnGameSound.addEventListener('click', toggleSound);
+btnBackLobby.addEventListener('click', returnToLobby);
+btnRestartHud.addEventListener('click', () => {
+  sound.playClick();
+  restartGame();
+});
+btnPause.addEventListener('click', () => {
+  sound.playClick();
+  if (isPaused) resumeGame();
+  else pauseGame();
+});
+btnResume.addEventListener('click', () => {
+  sound.playClick();
+  resumeGame();
+});
+btnRestartPause.addEventListener('click', () => {
+  sound.playClick();
+  restartGame();
+});
+btnExitPause.addEventListener('click', returnToLobby);
+btnPlayAgain.addEventListener('click', () => {
+  sound.playClick();
+  restartGame();
+});
+btnExitGameover.addEventListener('click', returnToLobby);
+
+// ==================== PWA Install Prompt & Service Worker ====================
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  btnInstallPwa.classList.remove('hidden');
+});
+
+btnInstallPwa.addEventListener('click', async () => {
+  if (!deferredInstallPrompt) return;
+  deferredInstallPrompt.prompt();
+  await deferredInstallPrompt.userChoice;
+  deferredInstallPrompt = null;
+  btnInstallPwa.classList.add('hidden');
+});
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch((err) => {
+      console.warn('Service Worker registration failed:', err);
+    });
+  });
+}
+
+// ==================== Bootstrap ====================
+syncSoundButtons();
+renderLobby();
+authService.init().then((user) => {
+  if (user) {
+    leaderboard.flushPending(user);
+  }
+  renderLobby();
+});

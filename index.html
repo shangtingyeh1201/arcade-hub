@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="小遊戲大廳" />
+  <meta name="description" content="個人自製小遊戲合輯 PWA App，支援雲端帳號、獨立排行榜與 8-bit 復古街機遊玩。" />
+
+  <title>Arcade Hub — 我的小遊戲大廳</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="stylesheet" href="./styles/main.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- ==================== 大廳視圖 (Lobby) ==================== -->
+    <section id="lobby-view" class="view view-active" aria-label="遊戲大廳">
+      <header class="lobby-header">
+        <div class="brand">
+          <div class="brand-logo" aria-hidden="true">🕹️</div>
+          <div>
+            <h1>Arcade Hub</h1>
+            <p class="subtitle">FC 復古街機 · 反應競速 · 台灣小知識</p>
+          </div>
+        </div>
+        <div class="header-actions">
+          <div id="user-chip" class="user-chip hidden">
+            <span class="user-avatar" aria-hidden="true">👤</span>
+            <span id="user-nickname-label" class="user-name"></span>
+            <button id="btn-logout" class="chip-btn" title="登出" aria-label="登出">登出</button>
+          </div>
+          <button id="btn-open-login" class="icon-btn primary-outline" aria-label="登入或註冊">
+            👤 登入
+          </button>
+          <button id="btn-open-leaderboard" class="icon-btn" title="各遊戲排行榜" aria-label="排行榜">
+            🏆 排行
+          </button>
+          <button id="btn-install-pwa" class="icon-btn hidden" title="安裝到主畫面" aria-label="安裝 App">
+            📲 安裝
+          </button>
+          <button id="btn-sound-toggle" class="icon-btn" title="切換音效" aria-label="切換音效">
+            🔊
+          </button>
+        </div>
+      </header>
+
+      <section class="stats-bar" aria-label="統計資訊">
+        <div class="stat-pill">
+          <span class="stat-label">收錄遊戲</span>
+          <strong id="stat-game-count">0</strong>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">總遊玩次數</span>
+          <strong id="stat-total-plays">0</strong>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">最高紀錄總和</span>
+          <strong id="stat-total-score">0</strong>
+        </div>
+      </section>
+
+      <!-- 分類篩選列 -->
+      <nav id="category-filter" class="category-filter" aria-label="遊戲分類">
+        <button class="filter-tab active" data-category="all" type="button">全部</button>
+        <button class="filter-tab" data-category="retro" type="button">🕹️ 紅白機經典</button>
+        <button class="filter-tab" data-category="reflex" type="button">⚡ 反應競速</button>
+        <button class="filter-tab" data-category="trivia" type="button">🇹🇼 台灣知識</button>
+      </nav>
+
+      <main class="lobby-main">
+        <div id="game-grid" class="game-grid" role="list">
+          <!-- 由 app.js 依據 games/registry.js 動態渲染 -->
+        </div>
+      </main>
+
+      <footer class="lobby-footer">
+        <p>支援 Firebase 雲端排行榜與 PWA 離線遊玩 · 首次輸入暱稱與密碼即自動註冊</p>
+      </footer>
+    </section>
+
+    <!-- ==================== 遊戲視圖 (Game Stage) ==================== -->
+    <section id="game-view" class="view" aria-label="遊戲畫面" aria-hidden="true">
+      <header class="game-hud">
+        <button id="btn-back-lobby" class="hud-btn" aria-label="返回大廳">
+          ← 大廳
+        </button>
+        <div class="hud-center">
+          <span id="hud-game-title" class="hud-title">遊戲名稱</span>
+          <div class="hud-scores">
+            <span>分數 <strong id="hud-score">0</strong></span>
+            <span class="divider">|</span>
+            <span>最高 <strong id="hud-best">0</strong></span>
+          </div>
+        </div>
+        <div class="hud-right">
+          <button id="btn-restart-hud" class="hud-btn icon-only" title="重新開始" aria-label="重新開始">🔄</button>
+          <button id="btn-game-sound" class="hud-btn icon-only" title="切換音效" aria-label="切換音效">🔊</button>
+          <button id="btn-pause" class="hud-btn icon-only" title="暫停" aria-label="暫停遊戲">⏸️</button>
+        </div>
+      </header>
+
+      <div id="game-hint-bar" class="game-hint-bar"></div>
+
+      <div id="game-stage-wrapper" class="game-stage-wrapper">
+        <div id="game-container" class="game-container">
+          <!-- 小遊戲動態掛載於此 -->
+        </div>
+
+        <!-- 暫停遮罩 -->
+        <div id="pause-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-label="遊戲暫停">
+          <div class="overlay-card">
+            <h2>遊戲暫停</h2>
+            <p id="pause-game-hint" class="overlay-desc"></p>
+            <div class="overlay-actions">
+              <button id="btn-resume" class="btn-primary">繼續遊戲</button>
+              <button id="btn-restart-pause" class="btn-secondary">重新開始</button>
+              <button id="btn-exit-pause" class="btn-ghost">返回大廳</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 遊戲結束遮罩（含即時 Top 10 排行榜） -->
+        <div id="gameover-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-label="遊戲結束">
+          <div class="overlay-card overlay-card-wide">
+            <div id="gameover-badge" class="new-record-badge hidden">🏆 新紀錄！</div>
+            <h2>遊戲結束</h2>
+            <div class="score-summary">
+              <div class="score-box">
+                <span>本次分數</span>
+                <strong id="final-score">0</strong>
+              </div>
+              <div class="score-box">
+                <span>個人最高</span>
+                <strong id="final-best">0</strong>
+              </div>
+            </div>
+            <p id="gameover-meta" class="overlay-desc"></p>
+
+            <div class="gameover-lb-box">
+              <div class="gameover-lb-title">🏆 本遊戲 Top 10 排行榜</div>
+              <ul id="gameover-lb-list" class="lb-list compact"></ul>
+            </div>
+
+            <div class="overlay-actions">
+              <button id="btn-play-again" class="btn-primary">再玩一次</button>
+              <button id="btn-exit-gameover" class="btn-ghost">返回大廳</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 螢幕方向提醒遮罩 -->
+        <div id="orientation-overlay" class="overlay hidden" role="alert">
+          <div class="overlay-card">
+            <div class="rotate-icon">📱↻</div>
+            <h2 id="orientation-title">請旋轉裝置</h2>
+            <p id="orientation-desc" class="overlay-desc">這款遊戲適合直向遊玩</p>
+            <button id="btn-dismiss-orientation" class="btn-ghost">仍然繼續</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 手機虛擬控制器區域 -->
+      <div id="mobile-controls" class="mobile-controls hidden" aria-label="虛擬控制器">
+        <!-- D-Pad 十字方向鍵 -->
+        <div id="ctrl-dpad" class="ctrl-layout dpad-layout hidden">
+          <div class="dpad">
+            <button class="pad-btn dpad-up" data-action="up" aria-label="上">▲</button>
+            <button class="pad-btn dpad-left" data-action="left" aria-label="左">◀</button>
+            <div class="dpad-center"></div>
+            <button class="pad-btn dpad-right" data-action="right" aria-label="右">▶</button>
+            <button class="pad-btn dpad-down" data-action="down" aria-label="下">▼</button>
+          </div>
+          <div class="dpad-tip">也可直接在遊戲區滑動控制</div>
+        </div>
+
+        <!-- D-Pad + 動作鍵 (A) -->
+        <div id="ctrl-dpad-action" class="ctrl-layout dpad-action-layout hidden">
+          <div class="dpad dpad-sm">
+            <button class="pad-btn dpad-up" data-action="up" aria-label="上">▲</button>
+            <button class="pad-btn dpad-left" data-action="left" aria-label="左">◀</button>
+            <div class="dpad-center"></div>
+            <button class="pad-btn dpad-right" data-action="right" aria-label="右">▶</button>
+            <button class="pad-btn dpad-down" data-action="down" aria-label="下">▼</button>
+          </div>
+          <button class="pad-btn action-round-btn" data-action="action" aria-label="射擊或動作">A<br /><span>發射/加速</span></button>
+        </div>
+
+        <!-- 左右移動 + 動作按鈕 -->
+        <div id="ctrl-lr" class="ctrl-layout lr-layout hidden">
+          <div class="lr-group">
+            <button class="pad-btn lr-btn" data-action="left" aria-label="向左移動">◀ 左移</button>
+            <button class="pad-btn lr-btn" data-action="right" aria-label="向右移動">右移 ▶</button>
+          </div>
+          <button class="pad-btn action-btn" data-action="action" aria-label="發射或動作">⚡ 動作</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 登入 / 註冊對話框 ==================== -->
+    <div id="auth-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-label="玩家登入">
+      <div class="overlay-card">
+        <h2>🎮 玩家登入 / 註冊</h2>
+        <p class="overlay-desc">首次輸入未使用的暱稱與密碼將自動建立帳號；再次遊玩輸入相同暱稱與密碼即可延續紀錄。</p>
+        <form id="auth-form" class="auth-form">
+          <label class="field-label">
+            <span>玩家暱稱（2–16 字元）</span>
+            <input id="auth-nickname" type="text" minlength="2" maxlength="16" required placeholder="例如：小智87" autocomplete="username" />
+          </label>
+          <label class="field-label">
+            <span>密碼（至少 6 碼）</span>
+            <input id="auth-password" type="password" minlength="6" maxlength="64" required placeholder="請輸入密碼" autocomplete="current-password" />
+          </label>
+          <p id="auth-error" class="auth-error hidden" role="alert"></p>
+          <div class="overlay-actions">
+            <button id="auth-submit" type="submit" class="btn-primary">進入大廳</button>
+            <button id="auth-cancel" type="button" class="btn-ghost">先逛逛</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- ==================== 大廳排行榜對話框 ==================== -->
+    <div id="leaderboard-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-label="各遊戲排行榜">
+      <div class="overlay-card overlay-card-wide">
+        <h2>🏆 各遊戲排行榜</h2>
+        <select id="lb-game-select" class="lb-select" aria-label="選擇遊戲"></select>
+        <ul id="lb-modal-list" class="lb-list"></ul>
+        <div class="overlay-actions">
+          <button id="lb-close" type="button" class="btn-secondary">關閉</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./core/app.js"></script>
+</body>
+</html>

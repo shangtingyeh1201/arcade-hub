@@ -1,0 +1,11 @@
+{
+  "name": "arcade-hub",
+  "version": "2.0.0",
+  "type": "module",
+  "private": true,
+  "description": "Arcade Hub — 個人復古小遊戲大廳 PWA",
+  "scripts": {
+    "dev": "npx serve -l 8080",
+    "check": "node scripts/check.mjs"
+  }
+}

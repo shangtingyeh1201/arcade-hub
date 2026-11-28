@@ -1,0 +1,76 @@
+const CACHE_NAME = 'arcade-hub-v2';
+
+const CORE_ASSETS = [
+  './',
+  './index.html',
+  './manifest.webmanifest',
+  './styles/main.css',
+  './core/app.js',
+  './core/firebase.js',
+  './core/auth.js',
+  './core/leaderboard.js',
+  './core/ui-auth.js',
+  './core/ui-leaderboard.js',
+  './core/game-interface.js',
+  './core/storage.js',
+  './core/sound.js',
+  './core/orientation.js',
+  './games/_shared/sfx.js',
+  './games/_shared/loop.js',
+  './games/_shared/canvas.js',
+  './games/registry.js',
+  './games/snake/index.js',
+  './games/brick-breaker/index.js',
+  './games/bubble-bobble/index.js',
+  './games/retro-pinball/index.js',
+  './games/battle-city/index.js',
+  './games/arkanoid/index.js',
+  './games/pac-maze/index.js',
+  './games/space-invaders/index.js',
+  './games/reflex-duel/index.js',
+  './games/speed-mash/index.js',
+  './games/road-fighter/index.js',
+  './games/taiwan-trivia/index.js',
+  './games/taiwan-trivia/questions.js',
+  './games/taiwan-trivia/shop-logos.js',
+  './icons/icon-180.png',
+  './icons/icon-192.png',
+  './icons/icon-512.png'
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS))
+  );
+  self.skipWaiting();
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(
+        keys
+          .filter((key) => key !== CACHE_NAME)
+          .map((key) => caches.delete(key))
+      )
+    )
+  );
+  self.clients.claim();
+});
+
+// Network-first for HTML/JS so updates appear quickly, fallback to cache offline
+self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') return;
+
+  event.respondWith(
+    fetch(event.request)
+      .then((response) => {
+        if (response && response.status === 200 && event.request.url.startsWith(self.location.origin)) {
+          const clone = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+        }
+        return response;
+      })
+      .catch(() => caches.match(event.request))
+  );
+});

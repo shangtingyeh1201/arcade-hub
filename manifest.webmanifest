@@ -1,0 +1,25 @@
+{
+  "name": "Arcade Hub — 我的小遊戲大廳",
+  "short_name": "小遊戲大廳",
+  "description": "個人自製小遊戲合輯 PWA App，支援手機觸控與離線全螢幕遊玩。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
