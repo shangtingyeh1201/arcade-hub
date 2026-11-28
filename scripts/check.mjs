@@ -36,7 +36,16 @@ const mockEl = () => ({
   querySelector: () => null,
   querySelectorAll: () => [],
   getBoundingClientRect: () => ({ left: 0, top: 0, width: 360, height: 480 }),
-  getContext: () => new Proxy({}, { get: () => noop })
+  getContext: () =>
+    new Proxy(
+      {},
+      {
+        get: (_, prop) =>
+          prop === 'createLinearGradient' || prop === 'createRadialGradient'
+            ? () => ({ addColorStop: noop })
+            : noop
+      }
+    )
 });
 
 globalThis.window = {

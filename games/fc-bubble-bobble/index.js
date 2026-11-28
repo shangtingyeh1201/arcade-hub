@@ -5,9 +5,7 @@ import { drawPixelSprite } from './sprites.js';
 
 /**
  * 經典紅白機 8-bit 橫向平台動作過關遊戲：泡泡龍 (Bubble Bobble)
- * - 邏輯解析度 256x224 + pixelated 整數感縮放
- * - 固定時間步長 (1/60s) 物理更新
- * - 單向平台、垂直循環通道、踩泡高跳、困敵連鎖爆破、閃電泡泡、Hurry Up 幽靈與 8 關卡
+ * - 參考 D:\泡泡龍\js\arcade\：3D 立體像素磚牆、E-X-T-E-N-D 字母泡泡加命、全螢幕閃電光束、粒子爆破與掃描線
  */
 export function createFcBubbleBobbleGame(context) {
   const { container, onScore, onGameOver, getHighScore } = context;
@@ -15,6 +13,8 @@ export function createFcBubbleBobbleGame(context) {
   const FIXED_DT = 1 / 60;
   const GRAVITY = 420;
   const MAX_FALL = 210;
+  const EXTEND_LETTERS = ['E', 'X', 'T', 'E', 'N', 'D'];
+  const EXTEND_COLORS = ['#39ff14', '#ffe600', '#ff4ca3', '#00d9ff', '#ff7300', '#c75cff'];
 
   const { canvas, ctx, toLocalCoords } = createRetroCanvas(container, WIDTH, HEIGHT);
   const audio = createChiptuneAudio();
@@ -28,13 +28,18 @@ export function createFcBubbleBobbleGame(context) {
   let hurryTriggered = false;
   let ghostSpawned = false;
   let clearTimer = 0;
+  let shakeTime = 0;
+  let extendCollected = [false, false, false, false, false, false];
+  let extendSpawnTimer = 9;
 
   let player = null;
   let enemies = [];
   let bubbles = [];
-  let projectiles = []; // enemy boulders & lightning bolts
-  let items = []; // fruits & powerups
-  let popups = []; // floating score texts
+  let projectiles = [];
+  let lightningBeams = [];
+  let particles = [];
+  let items = [];
+  let popups = [];
   let ghost = null;
 
   let rafId = null;
@@ -88,8 +93,11 @@ export function createFcBubbleBobbleGame(context) {
     ghost = null;
     bubbles = [];
     projectiles = [];
+    lightningBeams = [];
+    particles = [];
     items = [];
     popups = [];
+    extendSpawnTimer = 8;
 
     spawnPlayer(keepPowerups);
 
@@ -108,7 +116,6 @@ export function createFcBubbleBobbleGame(context) {
       shootTimer: 1.8 + Math.random() * 1.5
     }));
 
-    // Spawn a special powerup occasionally from stage 2+
     if (stageIdx >= 1) {
       items.push({
         kind: stageIdx % 2 === 1 ? 'shoe' : 'candy',
@@ -126,17 +133,26 @@ export function createFcBubbleBobbleGame(context) {
     score = 0;
     highScore = Math.max(highScore, Number(getHighScore?.() || 0));
     lives = 3;
+    extendCollected = [false, false, false, false, false, false];
     screenState = 'playing';
     onScore(0);
     loadStage(0, false);
   }
 
-  function addScore(pts, x = null, y = null) {
+  function addScore(pts, x = null, y = null, color = '#39ff14') {
     score += pts;
     if (score > highScore) highScore = score;
     onScore(score);
     if (x !== null && y !== null) {
-      popups.push({ text: String(pts), x, y, ttl: 0.75 });
+      popups.push({ text: String(pts), x, y, color, ttl: 0.85 });
+    }
+  }
+
+  function spawnParticles(x, y, color, count = 8) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 40 + Math.random() * 90;
+      particles.push({ x, y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, color, life: 0.4 });
     }
   }
 
@@ -154,12 +170,13 @@ export function createFcBubbleBobbleGame(context) {
       r: 7,
       vx: player.dir * (player.candy ? 210 : 165),
       vy: 0,
-      phase: 'spit', // 'spit' | 'float'
+      phase: 'spit',
       spitTime: player.candy ? 0.52 : 0.36,
       ttl: 11,
       trapped: null,
       escapeTimer: 7.5,
-      lightning: isLightning
+      lightning: isLightning,
+      extendIdx: -1
     });
     player.spitCooldown = player.candy ? 0.16 : 0.28;
     audio.spit();
@@ -214,10 +231,7 @@ export function createFcBubbleBobbleGame(context) {
       }
     }
 
-    // Classic vertical wrap-around channel
-    if (ent.y > HEIGHT) {
-      ent.y = -ent.h + 2;
-    }
+    if (ent.y > HEIGHT) ent.y = -ent.h + 2;
   }
 
   function spawnFruitFromEnemy(x, y) {
@@ -258,21 +272,39 @@ export function createFcBubbleBobbleGame(context) {
 
     let enemyCount = 0;
     for (const b of popped) {
-      if (b.lightning) {
-        projectiles.push({ kind: 'bolt', x: b.x, y: b.y, vx: -180, vy: 0, ttl: 1.5 });
-        projectiles.push({ kind: 'bolt', x: b.x, y: b.y, vx: 180, vy: 0, ttl: 1.5 });
+      spawnParticles(b.x, b.y, b.lightning ? '#facc15' : '#38bdf8', 6);
+      if (b.extendIdx >= 0) {
+        extendCollected[b.extendIdx] = true;
+        addScore(500, b.x, b.y, EXTEND_COLORS[b.extendIdx]);
+        audio.powerup();
+        if (extendCollected.every(Boolean)) {
+          lives++;
+          extendCollected = [false, false, false, false, false, false];
+          enemies = [];
+          addScore(3000, WIDTH / 2, HEIGHT / 2, '#ffe600');
+          screenState = 'clear';
+          clearTimer = 1.8;
+          audio.stopBgm();
+          audio.clear();
+        }
+      } else if (b.lightning) {
+        lightningBeams.push({ y: b.y, life: 0.25 });
+        shakeTime = 0.22;
+        projectiles.push({ kind: 'bolt', x: b.x, y: b.y, vx: -240, vy: 0, ttl: 1.4 });
+        projectiles.push({ kind: 'bolt', x: b.x, y: b.y, vx: 240, vy: 0, ttl: 1.4 });
       }
       if (b.trapped) {
         enemyCount++;
         spawnFruitFromEnemy(b.x, b.y);
-      } else {
+      } else if (b.extendIdx < 0) {
         addScore(10);
       }
     }
 
     if (enemyCount > 0) {
       const chainBonus = enemyCount >= 2 ? 1000 * Math.pow(2, Math.min(3, enemyCount - 2)) : 500;
-      addScore(chainBonus, startBubble.x, startBubble.y);
+      addScore(chainBonus, startBubble.x, startBubble.y, '#ffe600');
+      if (enemyCount >= 2) shakeTime = 0.18;
       audio.pop(enemyCount);
     } else {
       audio.pop(1);
@@ -284,6 +316,7 @@ export function createFcBubbleBobbleGame(context) {
   function hurtPlayer() {
     if (!player || player.invuln > 0) return;
     lives--;
+    shakeTime = 0.22;
     audio.hurt();
     if (lives <= 0) {
       running = false;
@@ -298,6 +331,19 @@ export function createFcBubbleBobbleGame(context) {
 
   function fixedUpdate(dt) {
     if (screenState === 'title') return;
+    if (shakeTime > 0) shakeTime = Math.max(0, shakeTime - dt);
+
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const pt = particles[i];
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.life -= dt;
+      if (pt.life <= 0) particles.splice(i, 1);
+    }
+    for (let i = lightningBeams.length - 1; i >= 0; i--) {
+      lightningBeams[i].life -= dt;
+      if (lightningBeams[i].life <= 0) lightningBeams.splice(i, 1);
+    }
 
     if (screenState === 'clear') {
       clearTimer -= dt;
@@ -311,7 +357,30 @@ export function createFcBubbleBobbleGame(context) {
     const lvl = LEVELS[stageIdx];
     stageTimer += dt;
 
-    // Hurry Up! & Baron Von Blubba ghost
+    // Spawn occasional E-X-T-E-N-D bubble from bottom wrap hole
+    extendSpawnTimer -= dt;
+    if (extendSpawnTimer <= 0) {
+      extendSpawnTimer = 11;
+      const missing = extendCollected.map((v, i) => (v ? -1 : i)).filter((i) => i >= 0);
+      if (missing.length > 0) {
+        const idx = missing[Math.floor(Math.random() * missing.length)];
+        bubbles.push({
+          x: WIDTH / 2 + (Math.random() * 40 - 20),
+          y: HEIGHT - 16,
+          r: 8,
+          vx: 0,
+          vy: 0,
+          phase: 'float',
+          spitTime: 0,
+          ttl: 14,
+          trapped: null,
+          escapeTimer: 10,
+          lightning: false,
+          extendIdx: idx
+        });
+      }
+    }
+
     if (!hurryTriggered && stageTimer >= 28) {
       hurryTriggered = true;
       audio.hurry();
@@ -324,14 +393,12 @@ export function createFcBubbleBobbleGame(context) {
       audio.hurry();
     }
 
-    // Popups
     for (let i = popups.length - 1; i >= 0; i--) {
       popups[i].y -= 18 * dt;
       popups[i].ttl -= dt;
       if (popups[i].ttl <= 0) popups.splice(i, 1);
     }
 
-    // Player movement
     if (player) {
       if (player.invuln > 0) player.invuln -= dt;
       if (player.spitCooldown > 0) player.spitCooldown -= dt;
@@ -359,7 +426,6 @@ export function createFcBubbleBobbleGame(context) {
       moveEntityVertical(player, dt);
     }
 
-    // Ghost chasing player
     if (ghost && player) {
       const dx = player.x - ghost.x;
       const dy = player.y - ghost.y;
@@ -372,7 +438,6 @@ export function createFcBubbleBobbleGame(context) {
       }
     }
 
-    // Bubbles physics & collisions
     for (let i = bubbles.length - 1; i >= 0; i--) {
       const b = bubbles[i];
       b.ttl -= dt;
@@ -389,8 +454,7 @@ export function createFcBubbleBobbleGame(context) {
         }
         if (b.spitTime <= 0) b.phase = 'float';
 
-        // Trap enemies during spit
-        if (!b.trapped) {
+        if (!b.trapped && b.extendIdx < 0) {
           for (let j = enemies.length - 1; j >= 0; j--) {
             const e = enemies[j];
             if (Math.hypot(b.x - (e.x + 7), b.y - (e.y + 7)) < 13) {
@@ -404,14 +468,12 @@ export function createFcBubbleBobbleGame(context) {
           }
         }
       } else {
-        // Wind field convergence
         b.x += (lvl.wind.x + (WIDTH / 2 - b.x) * 0.18) * dt;
         b.y += lvl.wind.y * dt;
         b.x = Math.max(TILE + b.r, Math.min(WIDTH - TILE - b.r, b.x));
         if (b.y < TILE + b.r) b.y = TILE + b.r + Math.sin(stageTimer * 4 + i) * 1.2;
       }
 
-      // Trapped enemy escapes angry
       if (b.trapped) {
         b.escapeTimer -= dt;
         if (b.escapeTimer <= 0) {
@@ -437,13 +499,11 @@ export function createFcBubbleBobbleGame(context) {
         continue;
       }
 
-      // Player interaction with bubble (Bounce or Pop)
       if (player) {
         const px = player.x + player.w / 2;
         const py = player.y + player.h / 2;
         if (Math.hypot(px - b.x, py - b.y) < 13) {
-          if (!b.trapped && input.up && player.vy >= 0 && py < b.y + 2) {
-            // Bubble Bounce!
+          if (!b.trapped && b.extendIdx < 0 && input.up && player.vy >= 0 && py < b.y + 2) {
             player.vy = -215;
             audio.jump();
           } else {
@@ -454,7 +514,6 @@ export function createFcBubbleBobbleGame(context) {
       }
     }
 
-    // Enemies AI
     for (const e of enemies) {
       const spd = (e.type === 'hopper' ? 50 : 38) * (e.angry ? 1.55 : 1);
       e.vx = Math.sign(e.vx || 1) * spd;
@@ -488,7 +547,6 @@ export function createFcBubbleBobbleGame(context) {
       }
     }
 
-    // Projectiles (rocks & lightning bolts)
     for (let i = projectiles.length - 1; i >= 0; i--) {
       const p = projectiles[i];
       p.x += p.vx * dt;
@@ -504,16 +562,15 @@ export function createFcBubbleBobbleGame(context) {
       } else if (p.kind === 'bolt') {
         for (let j = enemies.length - 1; j >= 0; j--) {
           const e = enemies[j];
-          if (Math.hypot(e.x + 7 - p.x, e.y + 7 - p.y) < 13) {
+          if (Math.hypot(e.x + 7 - p.x, e.y + 7 - p.y) < 14) {
             spawnFruitFromEnemy(e.x, e.y);
-            addScore(500, e.x, e.y);
+            addScore(500, e.x, e.y, '#00d9ff');
             enemies.splice(j, 1);
           }
         }
       }
     }
 
-    // Items (fruits & powerups)
     for (let i = items.length - 1; i >= 0; i--) {
       const it = items[i];
       it.ttl -= dt;
@@ -536,11 +593,11 @@ export function createFcBubbleBobbleGame(context) {
       if (player && Math.hypot(player.x + 7 - (it.x + 6), player.y + 7 - (it.y + 6)) < 14) {
         if (it.kind === 'shoe') {
           player.speedMult = 1.35;
-          addScore(500, it.x, it.y);
+          addScore(500, it.x, it.y, '#f472b6');
           audio.powerup();
         } else if (it.kind === 'candy') {
           player.candy = true;
-          addScore(500, it.x, it.y);
+          addScore(500, it.x, it.y, '#38bdf8');
           audio.powerup();
         } else {
           addScore(it.pts, it.x, it.y);
@@ -550,37 +607,55 @@ export function createFcBubbleBobbleGame(context) {
       }
     }
 
-    // Check stage clear (all enemies & trapped bubbles cleared)
     const trappedCount = bubbles.filter((b) => b.trapped).length;
-    if (enemies.length === 0 && trappedCount === 0) {
+    if (enemies.length === 0 && trappedCount === 0 && screenState === 'playing') {
       screenState = 'clear';
       clearTimer = 1.8;
-      addScore(1000, WIDTH / 2, HEIGHT / 2);
+      addScore(1000, WIDTH / 2, HEIGHT / 2, '#ffe600');
       audio.stopBgm();
       audio.clear();
     }
   }
 
+  function draw3DBrick(x, y, h, br) {
+    ctx.fillStyle = br.base;
+    ctx.fillRect(x, y, TILE, h);
+    ctx.fillStyle = br.hi;
+    ctx.fillRect(x, y, TILE, 2);
+    ctx.fillRect(x, y, 2, h);
+    ctx.fillStyle = br.dark;
+    ctx.fillRect(x, y + h - 2, TILE, 2);
+    ctx.fillRect(x + TILE - 2, y, 2, h);
+    ctx.fillStyle = br.inner;
+    ctx.fillRect(x + 3, y + 3, TILE - 6, Math.max(2, h - 6));
+  }
+
   function render() {
-    ctx.fillStyle = '#070a14';
+    ctx.save();
+    if (shakeTime > 0) {
+      ctx.translate(Math.round((Math.random() - 0.5) * 4), Math.round((Math.random() - 0.5) * 4));
+    }
+
+    ctx.fillStyle = '#000000';
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
     const lvl = LEVELS[stageIdx];
 
-    // Draw platforms & walls (pixel brick style)
+    // 3D pixel bricks
     for (let r = 0; r < ROWS; r++) {
       for (let c = 0; c < COLS; c++) {
         const ch = lvl.map[r][c];
         if (ch === '.' || !ch) continue;
-        const x = c * TILE;
-        const y = r * TILE;
-        ctx.fillStyle = ch === '#' ? lvl.color : lvl.color;
-        ctx.fillRect(x, y, TILE, ch === '=' ? 7 : TILE);
-        ctx.fillStyle = 'rgba(0,0,0,0.35)';
-        ctx.fillRect(x, y + (ch === '=' ? 5 : TILE - 3), TILE, 2);
-        ctx.fillStyle = 'rgba(255,255,255,0.28)';
-        ctx.fillRect(x + 1, y + 1, TILE - 2, 1);
+        draw3DBrick(c * TILE, r * TILE, ch === '=' ? 8 : TILE, lvl.brick);
       }
+    }
+
+    // Left border vertical E-X-T-E-N-D progress column
+    for (let i = 0; i < EXTEND_LETTERS.length; i++) {
+      ctx.fillStyle = extendCollected[i] ? EXTEND_COLORS[i] : 'rgba(255,255,255,0.18)';
+      ctx.font = 'bold 8px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(EXTEND_LETTERS[i], 8, 36 + i * 16);
     }
 
     // Items
@@ -602,21 +677,33 @@ export function createFcBubbleBobbleGame(context) {
       drawPixelSprite(ctx, spr, e.x, e.y, 14, 14, e.dir < 0);
     }
 
-    // Ghost
     if (ghost) {
       drawPixelSprite(ctx, 'ghost', ghost.x, ghost.y, 16, 16);
     }
 
-    // Player
     if (player && (player.invuln <= 0 || Math.floor(player.invuln * 12) % 2 === 0)) {
       drawPixelSprite(ctx, 'bub', player.x, player.y, 14, 14, player.dir < 0);
+    }
+
+    // Lightning beams
+    for (const beam of lightningBeams) {
+      ctx.strokeStyle = '#f472b6';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(TILE, beam.y);
+      ctx.lineTo(WIDTH - TILE, beam.y);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
     }
 
     // Bubbles
     for (const b of bubbles) {
       ctx.save();
       let stroke = b.lightning ? '#facc15' : '#38bdf8';
-      if (b.trapped) {
+      if (b.extendIdx >= 0) stroke = EXTEND_COLORS[b.extendIdx];
+      else if (b.trapped) {
         stroke = b.escapeTimer < 2.5 && Math.floor(b.escapeTimer * 8) % 2 === 0 ? '#ef4444' : '#22c55e';
       }
       ctx.strokeStyle = stroke;
@@ -627,40 +714,50 @@ export function createFcBubbleBobbleGame(context) {
       ctx.fill();
       ctx.stroke();
 
-      if (b.trapped) {
+      if (b.extendIdx >= 0) {
+        ctx.fillStyle = EXTEND_COLORS[b.extendIdx];
+        ctx.font = 'bold 9px monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(EXTEND_LETTERS[b.extendIdx], b.x, b.y + 0.5);
+      } else if (b.trapped) {
         const spr = b.trapped === 'hopper' ? 'hopper' : b.trapped === 'maita' ? 'maita' : 'zenchan';
         drawPixelSprite(ctx, spr, b.x - 5, b.y - 5, 10, 10);
       } else if (b.lightning) {
         ctx.fillStyle = '#facc15';
         ctx.fillRect(b.x - 1, b.y - 4, 2, 8);
       } else {
-        ctx.fillStyle = 'rgba(255,255,255,0.7)';
+        ctx.fillStyle = 'rgba(255,255,255,0.75)';
         ctx.fillRect(b.x - 4, b.y - 4, 2, 2);
       }
       ctx.restore();
     }
 
-    // Projectiles
     for (const p of projectiles) {
-      if (p.kind === 'rock') {
-        ctx.fillStyle = '#e2e8f0';
-        ctx.fillRect(p.x - 3, p.y - 3, 6, 6);
-      } else {
-        ctx.fillStyle = '#facc15';
-        ctx.fillRect(p.x - 6, p.y - 2, 12, 4);
-      }
+      ctx.fillStyle = p.kind === 'rock' ? '#e2e8f0' : '#facc15';
+      ctx.fillRect(p.x - 3, p.y - 2, p.kind === 'rock' ? 6 : 10, 4);
     }
 
-    // Score popups
-    ctx.fillStyle = '#facc15';
+    for (const pt of particles) {
+      ctx.fillStyle = pt.color;
+      ctx.fillRect(Math.round(pt.x - 1), Math.round(pt.y - 1), 2, 2);
+    }
+
     ctx.font = 'bold 8px monospace';
     ctx.textAlign = 'center';
     for (const pop of popups) {
+      ctx.fillStyle = '#000000';
+      ctx.fillText(pop.text, pop.x + 1, pop.y + 1);
+      ctx.fillStyle = pop.color;
       ctx.fillText(pop.text, pop.x, pop.y);
     }
 
+    // Subtle CRT scanlines
+    ctx.fillStyle = 'rgba(255,255,255,0.03)';
+    for (let y = 0; y < HEIGHT; y += 3) ctx.fillRect(0, y, WIDTH, 1);
+
     // Top HUD bar
-    ctx.fillStyle = 'rgba(7, 10, 20, 0.78)';
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
     ctx.fillRect(0, 0, WIDTH, 14);
     ctx.fillStyle = '#f8fafc';
     ctx.font = 'bold 8px monospace';
@@ -676,40 +773,41 @@ export function createFcBubbleBobbleGame(context) {
       ctx.fillText('HURRY UP!', WIDTH / 2, 3);
     }
 
-    // Title screen overlay
     if (screenState === 'title') {
-      ctx.fillStyle = 'rgba(7, 10, 20, 0.82)';
-      ctx.fillRect(24, 34, WIDTH - 48, HEIGHT - 68);
-      ctx.strokeStyle = '#22c55e';
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.86)';
+      ctx.fillRect(20, 32, WIDTH - 40, HEIGHT - 64);
+      ctx.strokeStyle = '#36c924';
       ctx.lineWidth = 2;
-      ctx.strokeRect(24, 34, WIDTH - 48, HEIGHT - 68);
+      ctx.strokeRect(20, 32, WIDTH - 40, HEIGHT - 64);
 
-      ctx.fillStyle = '#22c55e';
+      ctx.fillStyle = '#36c924';
       ctx.font = 'bold 16px monospace';
       ctx.textAlign = 'center';
-      ctx.fillText('BUBBLE BOBBLE', WIDTH / 2, 54);
-      ctx.fillStyle = '#facc15';
+      ctx.fillText('BUBBLE BOBBLE', WIDTH / 2, 50);
+      ctx.fillStyle = '#ffe600';
       ctx.font = 'bold 9px sans-serif';
-      ctx.fillText('FC 8-BIT 經典泡泡龍', WIDTH / 2, 76);
+      ctx.fillText('1986 街機／FC 8-BIT 經典版', WIDTH / 2, 72);
 
-      drawPixelSprite(ctx, 'bub', WIDTH / 2 - 12, 92, 24, 24);
+      drawPixelSprite(ctx, 'bub', WIDTH / 2 - 12, 88, 24, 24);
 
       ctx.fillStyle = '#e2e8f0';
       ctx.font = '8px sans-serif';
-      ctx.fillText('←→ / AD：移動　↑ / W：跳躍(按住踩泡高跳)', WIDTH / 2, 128);
-      ctx.fillText('空白鍵 / Z / 點擊：吐泡泡困敵並連鎖爆破', WIDTH / 2, 142);
+      ctx.fillText('←→ / AD：移動　↑ / W：跳躍(按住踩泡高跳)', WIDTH / 2, 124);
+      ctx.fillText('空白鍵 / Z / 點擊：吐泡困敵、集齊 EXTEND 加命', WIDTH / 2, 138);
 
       ctx.fillStyle = '#38bdf8';
       ctx.font = 'bold 10px monospace';
-      ctx.fillText('▶ 點擊畫面或按空白鍵開始 ◀', WIDTH / 2, 166);
+      ctx.fillText('▶ 點擊畫面或按空白鍵開始 ◀', WIDTH / 2, 164);
     } else if (screenState === 'clear') {
-      ctx.fillStyle = 'rgba(7, 10, 20, 0.72)';
-      ctx.fillRect(52, 88, WIDTH - 104, 48);
-      ctx.fillStyle = '#facc15';
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.78)';
+      ctx.fillRect(52, 88, WIDTH - 104, 44);
+      ctx.fillStyle = '#ffe600';
       ctx.font = 'bold 13px monospace';
       ctx.textAlign = 'center';
-      ctx.fillText('STAGE CLEAR!', WIDTH / 2, 104);
+      ctx.fillText('STAGE CLEAR!', WIDTH / 2, 102);
     }
+
+    ctx.restore();
   }
 
   function loop(ts) {
@@ -743,15 +841,10 @@ export function createFcBubbleBobbleGame(context) {
       return;
     }
     const { x, y } = toLocalCoords(e.clientX, e.clientY);
-    if (y < 40) {
-      spitBubble();
-    } else if (x < WIDTH * 0.33) {
-      input.left = true;
-    } else if (x > WIDTH * 0.67) {
-      input.right = true;
-    } else {
-      spitBubble();
-    }
+    if (y < 40) spitBubble();
+    else if (x < WIDTH * 0.33) input.left = true;
+    else if (x > WIDTH * 0.67) input.right = true;
+    else spitBubble();
   };
 
   const onPointerUp = () => {

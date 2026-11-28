@@ -1,5 +1,6 @@
 import { createSnakeGame } from './snake/index.js';
 import { createBrickBreakerGame } from './brick-breaker/index.js';
+import { createTetrisGame } from './tetris/index.js';
 import { createFcBubbleBobbleGame } from './fc-bubble-bobble/index.js';
 import { createBubbleBobbleGame } from './bubble-bobble/index.js';
 import { createRetroPinballGame } from './retro-pinball/index.js';
@@ -19,6 +20,18 @@ import { createTaiwanShopGuessGame } from './taiwan-shop-guess/index.js';
  */
 export const GAMES = [
   {
+    id: 'tetris',
+    title: '經典俄羅斯方塊',
+    category: 'retro',
+    description: '7-Bag 公平隨機、幽靈落點預覽、Hold 暫存與消行加速挑戰！',
+    icon: '🧩',
+    theme: 'linear-gradient(135deg, #3b82f6, #a855f7)',
+    orientation: 'portrait',
+    controls: 'dpad-action',
+    hint: '←→ 移動、↑ 旋轉、↓ 軟降、空白鍵/A 硬降到底，按 C 或點擊 Hold 區可暫存方塊。',
+    create: createTetrisGame
+  },
+  {
     id: 'fc-bubble-bobble',
     title: 'FC 泡泡龍大冒險',
     category: 'retro',
@@ -34,12 +47,12 @@ export const GAMES = [
     id: 'bubble-bobble',
     title: '泡泡龍',
     category: 'retro',
-    description: '六角網格同色三消、牆壁反射瞄準與懸空掉落連擊加分。',
+    description: '水晶泡泡三消、6 大特製關卡、炸彈/閃電/彩虹泡泡，支援晶透與復古雙風格切換！',
     icon: '🫧',
     theme: 'linear-gradient(135deg, #06b6d4, #3b82f6)',
     orientation: 'portrait',
     controls: 'lr',
-    hint: '滑鼠/觸控點擊畫面直接瞄準發射；或使用左右鍵調整角度、空白鍵發射。',
+    hint: '點擊畫面瞄準發射；按 C 或點擊左下角小泡泡可交換泡泡，右上角可切換晶透／復古風！',
     create: createBubbleBobbleGame
   },
   {

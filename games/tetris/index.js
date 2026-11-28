@@ -1,0 +1,446 @@
+import { createRetroCanvas } from '../_shared/canvas.js';
+import { createGameLoop } from '../_shared/loop.js';
+import { sfx } from '../_shared/sfx.js';
+
+/**
+ * 經典俄羅斯方塊 (Retro Tetris)
+ * 7-Bag 公平隨機、幽靈落點預覽、Next 預覽、Hold 暫存、軟降／硬降與消行升級
+ */
+export function createTetrisGame(context) {
+  const { container, onScore, onGameOver } = context;
+
+  const COLS = 10;
+  const ROWS = 20;
+  const CELL = 20;
+  const BOARD_X = 16;
+  const BOARD_Y = 20;
+  const SIDE_X = BOARD_X + COLS * CELL + 14;
+  const WIDTH = 340;
+  const HEIGHT = BOARD_Y * 2 + ROWS * CELL; // 440
+
+  const { canvas, ctx, toLocalCoords } = createRetroCanvas(container, WIDTH, HEIGHT);
+
+  const SHAPES = {
+    I: { color: '#38bdf8', mat: [[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]] },
+    O: { color: '#facc15', mat: [[1,1],[1,1]] },
+    T: { color: '#a855f7', mat: [[0,1,0],[1,1,1],[0,0,0]] },
+    S: { color: '#22c55e', mat: [[0,1,1],[1,1,0],[0,0,0]] },
+    Z: { color: '#ef4444', mat: [[1,1,0],[0,1,1],[0,0,0]] },
+    J: { color: '#3b82f6', mat: [[1,0,0],[1,1,1],[0,0,0]] },
+    L: { color: '#f97316', mat: [[0,0,1],[1,1,1],[0,0,0]] }
+  };
+  const PIECE_KEYS = Object.keys(SHAPES);
+
+  let board = [];
+  let bag = [];
+  let current = null;
+  let nextKey = null;
+  let holdKey = null;
+  let holdUsed = false;
+  let score = 0;
+  let lines = 0;
+  let level = 1;
+  let dropTimer = 0;
+  let dasTimer = 0;
+  let dasDir = 0;
+  const input = { left: false, right: false, down: false };
+
+  function refillBag() {
+    const arr = [...PIECE_KEYS];
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    bag.push(...arr);
+  }
+
+  function popBag() {
+    if (bag.length < 2) refillBag();
+    return bag.shift();
+  }
+
+  function makePiece(key) {
+    const def = SHAPES[key];
+    return {
+      key,
+      color: def.color,
+      mat: def.mat.map((r) => [...r]),
+      x: Math.floor((COLS - def.mat[0].length) / 2),
+      y: key === 'I' ? -1 : 0
+    };
+  }
+
+  function collides(piece, ox = 0, oy = 0, mat = piece.mat) {
+    for (let r = 0; r < mat.length; r++) {
+      for (let c = 0; c < mat[r].length; c++) {
+        if (!mat[r][c]) continue;
+        const nx = piece.x + c + ox;
+        const ny = piece.y + r + oy;
+        if (nx < 0 || nx >= COLS || ny >= ROWS) return true;
+        if (ny >= 0 && board[ny][nx]) return true;
+      }
+    }
+    return false;
+  }
+
+  function spawnNext() {
+    const key = nextKey || popBag();
+    nextKey = popBag();
+    current = makePiece(key);
+    holdUsed = false;
+    dropTimer = 0;
+
+    if (collides(current, 0, 0)) {
+      loop.stop();
+      render();
+      sfx.hurt();
+      onGameOver(score, `消除 ${lines} 行 · LV.${level}`);
+    }
+  }
+
+  function resetGame() {
+    board = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+    bag = [];
+    refillBag();
+    nextKey = popBag();
+    holdKey = null;
+    holdUsed = false;
+    score = 0;
+    lines = 0;
+    level = 1;
+    dropTimer = 0;
+    dasTimer = 0;
+    dasDir = 0;
+    input.left = false;
+    input.right = false;
+    input.down = false;
+    onScore(0);
+    spawnNext();
+  }
+
+  function rotateMatrix(mat) {
+    const n = mat.length;
+    const res = Array.from({ length: n }, () => Array(n).fill(0));
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        res[c][n - 1 - r] = mat[r][c];
+      }
+    }
+    return res;
+  }
+
+  function tryRotate() {
+    if (!current || !loop.isRunning() || loop.isPaused()) return;
+    const rotated = rotateMatrix(current.mat);
+    const kicks = [0, -1, 1, -2, 2];
+    for (const kx of kicks) {
+      if (!collides(current, kx, 0, rotated)) {
+        current.mat = rotated;
+        current.x += kx;
+        sfx.blip();
+        return;
+      }
+    }
+  }
+
+  function holdPiece() {
+    if (!current || holdUsed || !loop.isRunning() || loop.isPaused()) return;
+    const prevHold = holdKey;
+    holdKey = current.key;
+    holdUsed = true;
+    sfx.blip();
+    if (prevHold) {
+      current = makePiece(prevHold);
+    } else {
+      spawnNext();
+      holdUsed = true;
+    }
+  }
+
+  function lockPiece() {
+    for (let r = 0; r < current.mat.length; r++) {
+      for (let c = 0; c < current.mat[r].length; c++) {
+        if (!current.mat[r][c]) continue;
+        const ny = current.y + r;
+        const nx = current.x + c;
+        if (ny < 0) {
+          loop.stop();
+          render();
+          sfx.hurt();
+          onGameOver(score, `消除 ${lines} 行 · LV.${level}`);
+          return;
+        }
+        board[ny][nx] = current.color;
+      }
+    }
+
+    // Clear full lines
+    let cleared = 0;
+    for (let r = ROWS - 1; r >= 0; r--) {
+      if (board[r].every((cell) => cell !== null)) {
+        board.splice(r, 1);
+        board.unshift(Array(COLS).fill(null));
+        cleared++;
+        r++;
+      }
+    }
+
+    if (cleared > 0) {
+      const ptsTable = [0, 100, 300, 500, 800];
+      score += ptsTable[cleared] * level;
+      lines += cleared;
+      level = 1 + Math.floor(lines / 10);
+      onScore(score);
+      if (cleared === 4) sfx.powerup();
+      else sfx.coin();
+    } else {
+      sfx.hit();
+    }
+
+    spawnNext();
+  }
+
+  function hardDrop() {
+    if (!current || !loop.isRunning() || loop.isPaused()) return;
+    let dist = 0;
+    while (!collides(current, 0, 1)) {
+      current.y++;
+      dist++;
+    }
+    score += dist * 2;
+    onScore(score);
+    lockPiece();
+  }
+
+  function moveHoriz(dx) {
+    if (!current) return false;
+    if (!collides(current, dx, 0)) {
+      current.x += dx;
+      sfx.tick();
+      return true;
+    }
+    return false;
+  }
+
+  function update(dt) {
+    if (!current) return;
+
+    // Horizontal DAS
+    const dir = input.left ? -1 : input.right ? 1 : 0;
+    if (dir !== 0) {
+      if (dir !== dasDir) {
+        dasDir = dir;
+        dasTimer = 0.16;
+        moveHoriz(dir);
+      } else {
+        dasTimer -= dt;
+        if (dasTimer <= 0) {
+          dasTimer = 0.055;
+          moveHoriz(dir);
+        }
+      }
+    } else {
+      dasDir = 0;
+    }
+
+    const baseInterval = Math.max(0.08, 0.72 - (level - 1) * 0.06);
+    const interval = input.down ? Math.min(0.05, baseInterval) : baseInterval;
+
+    dropTimer += dt;
+    if (dropTimer >= interval) {
+      dropTimer = 0;
+      if (!collides(current, 0, 1)) {
+        current.y++;
+        if (input.down) {
+          score += 1;
+          onScore(score);
+        }
+      } else {
+        lockPiece();
+      }
+    }
+  }
+
+  function drawCell(px, py, size, color, alpha = 1) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = color;
+    ctx.fillRect(px + 1, py + 1, size - 2, size - 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.3)';
+    ctx.fillRect(px + 1, py + 1, size - 2, 3);
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.fillRect(px + 1, py + size - 4, size - 2, 3);
+    ctx.restore();
+  }
+
+  function drawMiniPiece(key, bx, by) {
+    if (!key) return;
+    const def = SHAPES[key];
+    const sz = 14;
+    const w = def.mat[0].length * sz;
+    const h = def.mat.length * sz;
+    const sx = bx + (78 - w) / 2;
+    const sy = by + (56 - h) / 2;
+    for (let r = 0; r < def.mat.length; r++) {
+      for (let c = 0; c < def.mat[r].length; c++) {
+        if (def.mat[r][c]) {
+          drawCell(sx + c * sz, sy + r * sz, sz, def.color);
+        }
+      }
+    }
+  }
+
+  function render() {
+    ctx.fillStyle = '#090d16';
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+    // Playfield border & grid
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(BOARD_X, BOARD_Y, COLS * CELL, ROWS * CELL);
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(BOARD_X - 1, BOARD_Y - 1, COLS * CELL + 2, ROWS * CELL + 2);
+
+    ctx.strokeStyle = 'rgba(148,163,184,0.07)';
+    ctx.lineWidth = 1;
+    for (let c = 1; c < COLS; c++) {
+      ctx.beginPath();
+      ctx.moveTo(BOARD_X + c * CELL, BOARD_Y);
+      ctx.lineTo(BOARD_X + c * CELL, BOARD_Y + ROWS * CELL);
+      ctx.stroke();
+    }
+    for (let r = 1; r < ROWS; r++) {
+      ctx.beginPath();
+      ctx.moveTo(BOARD_X, BOARD_Y + r * CELL);
+      ctx.lineTo(BOARD_X + COLS * CELL, BOARD_Y + r * CELL);
+      ctx.stroke();
+    }
+
+    // Locked blocks
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        if (board[r][c]) {
+          drawCell(BOARD_X + c * CELL, BOARD_Y + r * CELL, CELL, board[r][c]);
+        }
+      }
+    }
+
+    // Ghost & Current piece
+    if (current) {
+      let ghostY = current.y;
+      while (!collides(current, 0, ghostY - current.y + 1)) ghostY++;
+
+      for (let r = 0; r < current.mat.length; r++) {
+        for (let c = 0; c < current.mat[r].length; c++) {
+          if (!current.mat[r][c]) continue;
+          const gx = BOARD_X + (current.x + c) * CELL;
+          const gy = BOARD_Y + (ghostY + r) * CELL;
+          if (ghostY + r >= 0) {
+            drawCell(gx, gy, CELL, current.color, 0.22);
+          }
+          const cy = BOARD_Y + (current.y + r) * CELL;
+          if (current.y + r >= 0) {
+            drawCell(gx, cy, CELL, current.color, 1);
+          }
+        }
+      }
+    }
+
+    // Side panel: NEXT, HOLD, LINES, LEVEL
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = 'bold 11px monospace';
+    ctx.textAlign = 'left';
+
+    ctx.fillText('NEXT', SIDE_X, 32);
+    ctx.fillStyle = '#172033';
+    ctx.fillRect(SIDE_X, 38, 78, 56);
+    ctx.strokeStyle = '#334155';
+    ctx.strokeRect(SIDE_X, 38, 78, 56);
+    drawMiniPiece(nextKey, SIDE_X, 38);
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillText('HOLD (C)', SIDE_X, 118);
+    ctx.fillStyle = '#172033';
+    ctx.fillRect(SIDE_X, 124, 78, 56);
+    ctx.strokeStyle = '#334155';
+    ctx.strokeRect(SIDE_X, 124, 78, 56);
+    drawMiniPiece(holdKey, SIDE_X, 124);
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillText('LEVEL', SIDE_X, 214);
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = 'bold 18px monospace';
+    ctx.fillText(String(level), SIDE_X, 236);
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = 'bold 11px monospace';
+    ctx.fillText('LINES', SIDE_X, 274);
+    ctx.fillStyle = '#facc15';
+    ctx.font = 'bold 18px monospace';
+    ctx.fillText(String(lines), SIDE_X, 296);
+
+    ctx.fillStyle = '#64748b';
+    ctx.font = '10px sans-serif';
+    ctx.fillText('點擊 Hold 區', SIDE_X, 344);
+    ctx.fillText('可暫存方塊', SIDE_X, 358);
+  }
+
+  const onPointerDown = (e) => {
+    if (!loop.isRunning() || loop.isPaused()) return;
+    const { x, y } = toLocalCoords(e.clientX, e.clientY);
+    if (x >= SIDE_X && y >= 124 && y <= 180) {
+      holdPiece();
+      return;
+    }
+    if (x < BOARD_X + (COLS * CELL) / 2) {
+      if (y < HEIGHT * 0.45) tryRotate();
+      else moveHoriz(-1);
+    } else if (x < SIDE_X) {
+      if (y < HEIGHT * 0.45) tryRotate();
+      else moveHoriz(1);
+    }
+  };
+
+  const onKeyExtra = (e) => {
+    if (!loop.isRunning() || loop.isPaused()) return;
+    if (e.code === 'KeyC' || e.code === 'ShiftLeft') {
+      e.preventDefault();
+      holdPiece();
+    }
+  };
+
+  canvas.addEventListener('pointerdown', onPointerDown);
+  window.addEventListener('keydown', onKeyExtra);
+
+  const loop = createGameLoop({ update, render });
+
+  return {
+    start() {
+      resetGame();
+      loop.start();
+    },
+    pause() {
+      input.left = false;
+      input.right = false;
+      input.down = false;
+      loop.pause();
+    },
+    resume() {
+      loop.resume();
+    },
+    destroy() {
+      loop.stop();
+      canvas.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyExtra);
+      canvas.remove();
+    },
+    handleInput(action, pressed) {
+      if (!loop.isRunning() || loop.isPaused()) return;
+      if (action === 'left') input.left = pressed;
+      else if (action === 'right') input.right = pressed;
+      else if (action === 'down') input.down = pressed;
+      else if (action === 'up' && pressed) tryRotate();
+      else if (action === 'action' && pressed) hardDrop();
+    }
+  };
+}

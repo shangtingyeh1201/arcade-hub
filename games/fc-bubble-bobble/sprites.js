@@ -1,103 +1,106 @@
 /**
- * FC 8-bit 像素精靈圖矩陣與繪製工具（無任何外部圖片）
+ * 1986 Arcade / FC Bubble Bobble 像素精靈圖（參考 D:\泡泡龍\js\arcade\renderer.js）
  */
 
 const PALETTE = {
   '.': null,
-  // Bub (green dragon)
-  g: '#22c55e',
-  G: '#15803d',
-  l: '#86efac',
-  // Eyes / highlights
-  w: '#f8fafc',
-  k: '#090d16',
-  // Enemies
-  o: '#f97316',
-  y: '#facc15',
-  r: '#ef4444',
-  R: '#b91c1c',
-  p: '#a855f7',
-  b: '#38bdf8',
-  B: '#1d4ed8',
-  m: '#ec4899',
-  // Bricks / wood
-  c: '#fb923c',
-  d: '#9a3412'
+  G: '#22c55e',
+  Y: '#fde047',
+  W: '#ffffff',
+  K: '#090d16',
+  R: '#ef4444',
+  C: '#fb923c',
+  P: '#c084fc',
+  B: '#38bdf8',
+  M: '#f472b6'
 };
 
 export const SPRITES = {
   bub: [
-    '...gggg...',
-    '..gggggg..',
-    '.ggwkwggg.',
-    '.gggggggg.',
-    '..ggggll..',
-    '.GggggggG.',
-    '.GggggggG.',
-    '..gg..gg..',
-    '..oo..oo..'
+    '....YY......',
+    '...GGGG.....',
+    '..GGGGGWG...',
+    '..GGGGGWKG..',
+    '.YGGGGGGGG..',
+    'YYGGGGGGG...',
+    '.YGGWWWGG...',
+    '..GGWWWGG...',
+    '..GGGGGGG...',
+    '...GGGGG....',
+    '..RR...RR...',
+    '.RRR...RRR..'
   ],
   zenchan: [
-    '..oooooo..',
-    '.oooooooo.',
-    '.oowkowko.',
-    '.oooooooo.',
-    '.yyyyyyyy.',
-    '.oooooooo.',
-    '..oo..oo..',
-    '..rr..rr..'
+    '....YYY....',
+    '.....Y.....',
+    '..CCCCCCC..',
+    '.CCCCCCCCC.',
+    '.CCWCCCWCC.',
+    '.CCKCCCKCC.',
+    '.CCCCCCCCC.',
+    '.CCRRRRRCC.',
+    '..CCCCCCC..',
+    '..YY...YY..',
+    '.YYY...YYY.'
   ],
   zenchanAngry: [
-    '..rrrrrr..',
-    '.rrrrrrrr.',
-    '.rrwkrwkr.',
-    '.rrrrrrrr.',
-    '.yyyyyyyy.',
-    '.rrrrrrrr.',
-    '..rr..rr..',
-    '..oo..oo..'
+    '....YYY....',
+    '.....Y.....',
+    '..RRRRRRR..',
+    '.RRRRRRRRR.',
+    '.RRWRRRWRR.',
+    '.RRKRRRKRR.',
+    '.RRRRRRRRR.',
+    '.RRYYYYYRR.',
+    '..RRRRRRR..',
+    '..YY...YY..',
+    '.YYY...YYY.'
   ],
   hopper: [
-    '..pppppp..',
-    '.pppppppp.',
-    '.ppwkppwk.',
-    '.pppppppp.',
-    '.bbbbbbbb.',
-    '..pp..pp..',
-    '.pp....pp.',
-    '.mm....mm.'
+    '...PPPPP...',
+    '..PPPPPPP..',
+    '.PPPPPPPPP.',
+    '.PPWPPPWPP.',
+    '.PPKPPPKPP.',
+    'PPPPPPPPPPP',
+    'PPPPWWWWPPP',
+    '.PPPPPPPPP.',
+    '..PPP.PPP..'
   ],
   maita: [
-    '...wwww...',
-    '..wwwwww..',
-    '.wwrkkrrw.',
-    '.wwwwwwww.',
-    '.rrrrrrrr.',
-    '.wwrrrrww.',
-    '..ww..ww..',
-    '..rr..rr..'
+    '....WWW....',
+    '...WWWWW...',
+    '..WWWWWWW..',
+    '.WWKKKKKWW.',
+    '.WWKYYYKWW.',
+    '.WWWWWWWWW.',
+    '.WWWWWWWWW.',
+    '..WWWWWWW..',
+    '..WWWWWWW..',
+    '.WW..W..WW.'
   ],
   ghost: [
-    '..wwwwww..',
-    '.wwwwwwww.',
-    '.wwkwwkww.',
-    '.wwwwwwww.',
-    '.wwwkkwww.',
-    '.wwwwwwww.',
-    '.ww.ww.ww.',
-    '.w..ww..w.'
+    '...WWWWW...',
+    '..WWWWWWW..',
+    '.WWWWWWWWW.',
+    '.WWKKWKKWW.',
+    '.WWKKWKKWW.',
+    '.WWWWKWWWW.',
+    '..WWWWWWW..',
+    '..W.W.W.W..',
+    '..W.W.W.W..'
   ],
   shoe: [
-    '...mm.....',
-    '...mmm....',
-    '..mmmm....',
-    '.mmmmmmm..',
-    '.wwwwwww..'
+    '...MM.....',
+    '...MMM....',
+    '..MMMM....',
+    '.MMMMMMM..',
+    '.WWWWWWW..'
   ],
   candy: [
-    '.y..bb..y.',
-    'yybbbbbbby',
-    '.y..bb..y.'
+    '.Y..BB..Y.',
+    'YYBBBBBBBY',
+    '.Y..BB..Y.'
   ]
 };
 
