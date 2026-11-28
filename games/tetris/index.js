@@ -37,13 +37,25 @@ export function createTetrisGame(context) {
   let nextKey = null;
   let holdKey = null;
   let holdUsed = false;
+  const LOCK_DELAY = 0.6;
+  const MAX_LOCK_RESETS = 12;
+
   let score = 0;
   let lines = 0;
   let level = 1;
   let dropTimer = 0;
+  let lockTimer = 0;
+  let lockResets = 0;
   let dasTimer = 0;
   let dasDir = 0;
   const input = { left: false, right: false, down: false };
+
+  function resetLockDelayIfGrounded() {
+    if (current && collides(current, 0, 1) && lockResets < MAX_LOCK_RESETS) {
+      lockTimer = 0;
+      lockResets++;
+    }
+  }
 
   function refillBag() {
     const arr = [...PIECE_KEYS];
@@ -89,6 +101,8 @@ export function createTetrisGame(context) {
     current = makePiece(key);
     holdUsed = false;
     dropTimer = 0;
+    lockTimer = 0;
+    lockResets = 0;
 
     if (collides(current, 0, 0)) {
       loop.stop();
@@ -137,6 +151,7 @@ export function createTetrisGame(context) {
       if (!collides(current, kx, 0, rotated)) {
         current.mat = rotated;
         current.x += kx;
+        resetLockDelayIfGrounded();
         sfx.blip();
         return;
       }
@@ -151,6 +166,9 @@ export function createTetrisGame(context) {
     sfx.blip();
     if (prevHold) {
       current = makePiece(prevHold);
+      dropTimer = 0;
+      lockTimer = 0;
+      lockResets = 0;
     } else {
       spawnNext();
       holdUsed = true;
@@ -218,6 +236,7 @@ export function createTetrisGame(context) {
     if (!current) return false;
     if (!collides(current, dx, 0)) {
       current.x += dx;
+      resetLockDelayIfGrounded();
       sfx.tick();
       return true;
     }
@@ -248,17 +267,23 @@ export function createTetrisGame(context) {
     const baseInterval = Math.max(0.08, 0.72 - (level - 1) * 0.06);
     const interval = input.down ? Math.min(0.05, baseInterval) : baseInterval;
 
-    dropTimer += dt;
-    if (dropTimer >= interval) {
+    if (collides(current, 0, 1)) {
+      // 著地鎖定延遲（Lock Delay）：給予 0.6 秒微調時間，移動或旋轉會重新計時
       dropTimer = 0;
-      if (!collides(current, 0, 1)) {
+      lockTimer += dt;
+      if (lockTimer >= LOCK_DELAY) {
+        lockPiece();
+      }
+    } else {
+      lockTimer = 0;
+      dropTimer += dt;
+      if (dropTimer >= interval) {
+        dropTimer = 0;
         current.y++;
         if (input.down) {
           score += 1;
           onScore(score);
         }
-      } else {
-        lockPiece();
       }
     }
   }

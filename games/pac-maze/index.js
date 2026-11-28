@@ -3,68 +3,114 @@ import { createGameLoop } from '../_shared/loop.js';
 import { sfx } from '../_shared/sfx.js';
 
 /**
- * 5. 小精靈迷宮 (Pac-Maze 復刻版)
- * 點陣迷宮收集能量豆、吃大力丸反擊巡邏幽靈連擊加分
+ * 5. 小精靈迷宮 (Pac-Maze 優化版)
+ * - 修正出生卡牆問題，改用流暢網格轉向與即時 180° 迴轉
+ * - 霓虹迷宮牆、4 隻差異化 AI 幽靈、大力丸反擊連擊 (200/400/800/1600)、獎勵櫻桃與關卡加速
  */
 export function createPacMazeGame(context) {
   const { container, onScore, onGameOver } = context;
 
-  // 15x17 maze: # wall, . pellet, o power pellet, ' ' empty, - ghost gate
-  const MAZE_TEMPLATE = [
-    '###############',
-    '#o.....#.....o#',
-    '#.##.#.#.#.##.#',
-    '#.............#',
-    '#.##.#.###.#.##',
-    '#....#..#..#..#',
-    '####.## # ##.##',
-    '   #.#     #.# ',
-    '####.# -#- #.####'.slice(0, 15),
-    '    .  # #  .  ',
-    '####.# ### #.####'.slice(0, 15),
-    '   #.#     #.# ',
-    '####.# ### #.####'.slice(0, 15),
-    '#......#......#',
-    '#.##.#.#.#.##.#',
-    '#o...#...#...o#',
-    '###############'
+  // 15x17 左右對稱、四通八達的經典迷宮（# 牆壁, . 能量豆, o 大力丸, ' ' 空地, = 幽靈屋出口門）
+  const BOARD_LAYOUT = [
+    '###############', // 0
+    '#o.....#.....o#', // 1
+    '#.##.#.#.#.##.#', // 2
+    '#.............#', // 3
+    '#.##.#.###.#.##', // 4
+    '#....#..#..#..#', // 5
+    '###.## # ##.###', // 6 (c=7 open)
+    '###.#  =  #.###', // 7 (c=5..9 open, c=7 gate)
+    '....... .......', // 8 (左右循環隧道，全列暢通！)
+    '###.# ### #.###', // 9
+    '###.#     #.###', // 10
+    '###.#.###.#.###', // 11
+    '#......#......#', // 12
+    '#.##.#.#.#.##.#', // 13
+    '#o..... .....o#', // 14 (r=14, c=7 Pac-Man 出生點)
+    '#.............#', // 15
+    '###############'  // 16
   ];
 
-  const ROWS = MAZE_TEMPLATE.length;
+  const ROWS = BOARD_LAYOUT.length; // 17
   const COLS = 15;
   const TILE = 24;
-  const WIDTH = COLS * TILE;
-  const HEIGHT = ROWS * TILE;
+  const TOP_HUD = 26;
+  const WIDTH = COLS * TILE; // 360
+  const HEIGHT = TOP_HUD + ROWS * TILE; // 434
 
   const { canvas, ctx } = createRetroCanvas(container, WIDTH, HEIGHT);
 
   let grid = [];
   let pac = null;
   let ghosts = [];
+  let floatTexts = [];
+  let bonusFruit = null;
+  let pelletsEaten = 0;
   let score = 0;
   let lives = 3;
   let level = 1;
   let frightenedTimer = 0;
   let ghostCombo = 0;
   let mouthPhase = 0;
+  let readyTimer = 0;
+  let time = 0;
 
-  const GHOST_COLORS = ['#ef4444', '#f472b6', '#38bdf8', '#fb923c'];
+  const GHOST_DEFS = [
+    { name: 'blinky', color: '#ef4444', col: 7, row: 6, delay: 0 },
+    { name: 'pinky',  color: '#f472b6', col: 6, row: 8, delay: 1.5 },
+    { name: 'inky',   color: '#38bdf8', col: 8, row: 8, delay: 3.0 },
+    { name: 'clyde',  color: '#fb923c', col: 7, row: 8, delay: 4.5 }
+  ];
+
+  function tileCenter(c, r) {
+    return {
+      x: c * TILE + TILE / 2,
+      y: TOP_HUD + r * TILE + TILE / 2
+    };
+  }
+
+  function isWallTile(r, c, allowGate = false) {
+    if (r < 0 || r >= ROWS) return true;
+    const wc = ((c % COLS) + COLS) % COLS;
+    const ch = grid[r][wc];
+    if (ch === '#') return true;
+    if (ch === '=' && !allowGate) return true;
+    return false;
+  }
 
   function loadMaze() {
-    grid = MAZE_TEMPLATE.map((row) => row.split(''));
+    grid = BOARD_LAYOUT.map((row) => row.split(''));
+    pelletsEaten = 0;
+    bonusFruit = null;
+    floatTexts = [];
     resetActors();
   }
 
   function resetActors() {
-    pac = { r: 13, c: 7, x: 7 * TILE + TILE / 2, y: 13 * TILE + TILE / 2, dir: { x: 0, y: 0 }, nextDir: { x: -1, y: 0 } };
-    ghosts = [
-      { x: 7 * TILE + TILE / 2, y: 7 * TILE + TILE / 2, dir: { x: 1, y: 0 }, color: GHOST_COLORS[0], eaten: false },
-      { x: 6 * TILE + TILE / 2, y: 9 * TILE + TILE / 2, dir: { x: 0, y: -1 }, color: GHOST_COLORS[1], eaten: false },
-      { x: 8 * TILE + TILE / 2, y: 9 * TILE + TILE / 2, dir: { x: 0, y: -1 }, color: GHOST_COLORS[2], eaten: false },
-      { x: 7 * TILE + TILE / 2, y: 9 * TILE + TILE / 2, dir: { x: -1, y: 0 }, color: GHOST_COLORS[3], eaten: false }
-    ];
+    const pStart = tileCenter(7, 14);
+    pac = {
+      x: pStart.x,
+      y: pStart.y,
+      dir: { x: -1, y: 0 },
+      nextDir: { x: -1, y: 0 }
+    };
+
+    ghosts = GHOST_DEFS.map((gd) => {
+      const pos = tileCenter(gd.col, gd.row);
+      return {
+        name: gd.name,
+        color: gd.color,
+        x: pos.x,
+        y: pos.y,
+        dir: { x: gd.col <= 7 ? -1 : 1, y: 0 },
+        releaseTimer: gd.delay,
+        lastDecisionTile: ''
+      };
+    });
+
     frightenedTimer = 0;
     ghostCombo = 0;
+    readyTimer = 0.9;
   }
 
   function resetGame() {
@@ -75,82 +121,123 @@ export function createPacMazeGame(context) {
     onScore(0);
   }
 
-  function isWall(r, c) {
-    if (r < 0 || r >= ROWS) return true;
-    const wc = ((c % COLS) + COLS) % COLS;
-    return grid[r][wc] === '#';
+  function addFloatText(text, x, y, color = '#facc15') {
+    floatTexts.push({ text, x, y, color, life: 0.9 });
   }
 
-  function canStep(x, y, dir, speedDt) {
-    const nx = x + dir.x * speedDt;
-    const ny = y + dir.y * speedDt;
-    const margin = TILE * 0.42;
-    const pts = [
-      [nx - margin, ny - margin],
-      [nx + margin, ny - margin],
-      [nx - margin, ny + margin],
-      [nx + margin, ny + margin]
-    ];
-    for (const [px, py] of pts) {
-      const c = Math.floor(px / TILE);
-      const r = Math.floor(py / TILE);
-      if (isWall(r, c)) return false;
+  function moveActorOnGrid(actor, dir, dist, allowGate = false) {
+    const nx = actor.x + dir.x * dist;
+    const ny = actor.y + dir.y * dist;
+    const col = Math.floor(actor.x / TILE);
+    const row = Math.floor((actor.y - TOP_HUD) / TILE);
+    const center = tileCenter(col, row);
+
+    // 檢查前方下一格是否為牆
+    const aheadX = nx + dir.x * (TILE * 0.45);
+    const aheadY = ny + dir.y * (TILE * 0.45);
+    const aheadC = Math.floor(aheadX / TILE);
+    const aheadR = Math.floor((aheadY - TOP_HUD) / TILE);
+
+    if (isWallTile(aheadR, aheadC, allowGate)) {
+      actor.x = center.x;
+      actor.y = center.y;
+      return false;
     }
+
+    actor.x = nx;
+    actor.y = ny;
+
+    // 水平隧道循環
+    if (actor.x < 0) actor.x += WIDTH;
+    if (actor.x >= WIDTH) actor.x -= WIDTH;
     return true;
   }
 
-  function snapCenter(val) {
-    return Math.floor(val / TILE) * TILE + TILE / 2;
-  }
-
   function update(dt) {
-    mouthPhase += dt * 10;
+    time += dt;
+    mouthPhase += dt * 12;
+
+    for (let i = floatTexts.length - 1; i >= 0; i--) {
+      floatTexts[i].y -= 24 * dt;
+      floatTexts[i].life -= dt;
+      if (floatTexts[i].life <= 0) floatTexts.splice(i, 1);
+    }
+
+    if (readyTimer > 0) {
+      readyTimer -= dt;
+      return;
+    }
+
     if (frightenedTimer > 0) {
       frightenedTimer -= dt;
       if (frightenedTimer <= 0) ghostCombo = 0;
     }
 
-    const pacSpeed = 104 + Math.min(30, (level - 1) * 6);
-    const centerX = snapCenter(pac.x);
-    const centerY = snapCenter(pac.y);
+    // ===== Pac-Man 移動與流暢轉彎 =====
+    const pacSpeed = 112 + Math.min(36, (level - 1) * 7);
+    const pCol = ((Math.floor(pac.x / TILE) % COLS) + COLS) % COLS;
+    const pRow = Math.floor((pac.y - TOP_HUD) / TILE);
+    const pCenter = tileCenter(pCol, pRow);
 
-    // Turn when near tile center
-    if (Math.abs(pac.x - centerX) < 4 && Math.abs(pac.y - centerY) < 4) {
-      if (canStep(centerX, centerY, pac.nextDir, 4)) {
-        pac.x = centerX;
-        pac.y = centerY;
+    // 即時 180° 迴轉
+    if (pac.nextDir.x === -pac.dir.x && pac.nextDir.y === -pac.dir.y) {
+      pac.dir = { ...pac.nextDir };
+    } else if (pac.nextDir.x !== pac.dir.x || pac.nextDir.y !== pac.dir.y) {
+      const nearX = Math.abs(pac.x - pCenter.x) <= 6;
+      const nearY = Math.abs(pac.y - pCenter.y) <= 6;
+      if (nearX && nearY && !isWallTile(pRow + pac.nextDir.y, pCol + pac.nextDir.x, false)) {
+        pac.x = pCenter.x;
+        pac.y = pCenter.y;
         pac.dir = { ...pac.nextDir };
       }
     }
 
-    if (canStep(pac.x, pac.y, pac.dir, pacSpeed * dt)) {
-      pac.x += pac.dir.x * pacSpeed * dt;
-      pac.y += pac.dir.y * pacSpeed * dt;
-    }
+    moveActorOnGrid(pac, pac.dir, pacSpeed * dt, false);
 
-    // Wrap horizontal tunnels
-    if (pac.x < 0) pac.x += WIDTH;
-    if (pac.x >= WIDTH) pac.x -= WIDTH;
-
-    // Eat pellets
-    const pr = Math.floor(pac.y / TILE);
-    const pc = ((Math.floor(pac.x / TILE) % COLS) + COLS) % COLS;
-    const cell = grid[pr]?.[pc];
+    // 吃豆子與大力丸
+    const curCol = ((Math.floor(pac.x / TILE) % COLS) + COLS) % COLS;
+    const curRow = Math.floor((pac.y - TOP_HUD) / TILE);
+    const cell = grid[curRow]?.[curCol];
     if (cell === '.') {
-      grid[pr][pc] = ' ';
+      grid[curRow][curCol] = ' ';
+      pelletsEaten++;
       score += 10;
       onScore(score);
       sfx.blip();
+      if (pelletsEaten === 40 && !bonusFruit) {
+        const fPos = tileCenter(7, 10);
+        bonusFruit = { x: fPos.x, y: fPos.y, ttl: 12 };
+      }
     } else if (cell === 'o') {
-      grid[pr][pc] = ' ';
+      grid[curRow][curCol] = ' ';
+      pelletsEaten++;
       score += 50;
       onScore(score);
-      frightenedTimer = Math.max(3.5, 6.5 - (level - 1) * 0.4);
+      frightenedTimer = Math.max(4.0, 7.0 - (level - 1) * 0.45);
       ghostCombo = 0;
+      // 幽靈立刻反轉逃跑
+      ghosts.forEach((g) => {
+        g.dir = { x: -g.dir.x, y: -g.dir.y };
+        g.lastDecisionTile = '';
+      });
       sfx.powerup();
     }
 
-    // Check pellets left
+    // 獎勵櫻桃
+    if (bonusFruit) {
+      bonusFruit.ttl -= dt;
+      if (bonusFruit.ttl <= 0) {
+        bonusFruit = null;
+      } else if (Math.hypot(pac.x - bonusFruit.x, pac.y - bonusFruit.y) < 16) {
+        score += 300;
+        onScore(score);
+        addFloatText('+300 🍒', bonusFruit.x, bonusFruit.y, '#f43f5e');
+        sfx.powerup();
+        bonusFruit = null;
+      }
+    }
+
+    // 檢查是否清盤過關
     let pelletsLeft = 0;
     for (let r = 0; r < ROWS; r++) {
       for (let c = 0; c < COLS; c++) {
@@ -166,52 +253,83 @@ export function createPacMazeGame(context) {
       return;
     }
 
-    // Ghosts AI
-    const gSpeed = (frightenedTimer > 0 ? 64 : 84 + Math.min(32, (level - 1) * 6));
-    const dirs = [{ x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 }];
+    // ===== 幽靈 AI =====
+    const gSpeed = frightenedTimer > 0 ? 64 : 84 + Math.min(36, (level - 1) * 7);
+    const allDirs = [
+      { x: 1, y: 0 },
+      { x: -1, y: 0 },
+      { x: 0, y: 1 },
+      { x: 0, y: -1 }
+    ];
 
     for (const g of ghosts) {
-      const gx = snapCenter(g.x);
-      const gy = snapCenter(g.y);
-      const nearCenter = Math.abs(g.x - gx) < 3.5 && Math.abs(g.y - gy) < 3.5;
+      if (g.releaseTimer > 0) {
+        g.releaseTimer -= dt;
+        continue;
+      }
 
-      if (nearCenter) {
-        const valid = dirs.filter((d) => {
+      const gc = ((Math.floor(g.x / TILE) % COLS) + COLS) % COLS;
+      const gr = Math.floor((g.y - TOP_HUD) / TILE);
+      const gCenter = tileCenter(gc, gr);
+      const tileKey = `${gr},${gc}`;
+
+      if (
+        Math.abs(g.x - gCenter.x) <= 3.5 &&
+        Math.abs(g.y - gCenter.y) <= 3.5 &&
+        g.lastDecisionTile !== tileKey
+      ) {
+        g.lastDecisionTile = tileKey;
+        const valid = allDirs.filter((d) => {
           if (d.x === -g.dir.x && d.y === -g.dir.y) return false;
-          return canStep(gx, gy, d, 5);
+          return !isWallTile(gr + d.y, gc + d.x, true);
         });
+
         if (valid.length > 0) {
-          // Chase or flee pac
+          g.x = gCenter.x;
+          g.y = gCenter.y;
+          // 目標座標依幽靈性格區分
+          let tx = pac.x;
+          let ty = pac.y;
+          if (g.name === 'pinky') {
+            tx += pac.dir.x * TILE * 3;
+            ty += pac.dir.y * TILE * 3;
+          } else if (g.name === 'clyde' && Math.hypot(g.x - pac.x, g.y - pac.y) < TILE * 4) {
+            tx = 0;
+            ty = HEIGHT;
+          }
+
           valid.sort((a, b) => {
-            const da = Math.hypot(gx + a.x * TILE - pac.x, gy + a.y * TILE - pac.y);
-            const db = Math.hypot(gx + b.x * TILE - pac.x, gy + b.y * TILE - pac.y);
+            const da = Math.hypot(gCenter.x + a.x * TILE - tx, gCenter.y + a.y * TILE - ty);
+            const db = Math.hypot(gCenter.x + b.x * TILE - tx, gCenter.y + b.y * TILE - ty);
             return frightenedTimer > 0 ? db - da : da - db;
           });
-          g.dir = Math.random() < 0.72 ? valid[0] : valid[Math.floor(Math.random() * valid.length)];
+          g.dir = Math.random() < 0.78 ? valid[0] : valid[Math.floor(Math.random() * valid.length)];
         } else {
           g.dir = { x: -g.dir.x, y: -g.dir.y };
         }
       }
 
-      if (canStep(g.x, g.y, g.dir, gSpeed * dt)) {
-        g.x += g.dir.x * gSpeed * dt;
-        g.y += g.dir.y * gSpeed * dt;
-      } else {
-        g.dir = dirs[Math.floor(Math.random() * dirs.length)];
+      const moved = moveActorOnGrid(g, g.dir, gSpeed * dt, true);
+      if (!moved) {
+        g.lastDecisionTile = '';
+        const open = allDirs.filter((d) => !isWallTile(gr + d.y, gc + d.x, true));
+        if (open.length > 0) g.dir = open[Math.floor(Math.random() * open.length)];
       }
-      if (g.x < 0) g.x += WIDTH;
-      if (g.x >= WIDTH) g.x -= WIDTH;
 
-      // Collision with Pac
-      if (Math.hypot(g.x - pac.x, g.y - pac.y) < TILE * 0.65) {
+      // 碰撞判定
+      if (Math.hypot(g.x - pac.x, g.y - pac.y) < TILE * 0.62) {
         if (frightenedTimer > 0) {
           ghostCombo++;
           const pts = 200 * Math.pow(2, Math.min(3, ghostCombo - 1));
           score += pts;
           onScore(score);
+          addFloatText(`+${pts}`, g.x, g.y, '#38bdf8');
           sfx.coin();
-          g.x = 7 * TILE + TILE / 2;
-          g.y = 9 * TILE + TILE / 2;
+          const home = tileCenter(7, 8);
+          g.x = home.x;
+          g.y = home.y;
+          g.releaseTimer = 2.0;
+          g.lastDecisionTile = '';
         } else {
           lives--;
           sfx.hurt();
@@ -229,63 +347,118 @@ export function createPacMazeGame(context) {
   }
 
   function render() {
-    ctx.fillStyle = '#090d16';
+    ctx.fillStyle = '#060a14';
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
+    // Top HUD
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, WIDTH, TOP_HUD);
+    ctx.fillStyle = '#facc15';
+    ctx.font = 'bold 12px monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText(`LV.${level}`, 10, 17);
+    ctx.textAlign = 'center';
+    if (frightenedTimer > 0) {
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillText(`反擊時間 ${Math.ceil(frightenedTimer)}s`, WIDTH / 2, 17);
+    }
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillText('🟡'.repeat(Math.max(0, lives)), WIDTH - 10, 17);
+
+    // Maze walls & pellets
     for (let r = 0; r < ROWS; r++) {
       for (let c = 0; c < COLS; c++) {
         const ch = grid[r][c];
         const x = c * TILE;
-        const y = r * TILE;
+        const y = TOP_HUD + r * TILE;
         if (ch === '#') {
-          ctx.fillStyle = '#1d4ed8';
-          ctx.fillRect(x + 2, y + 2, TILE - 4, TILE - 4);
+          ctx.fillStyle = '#1e3a8a';
+          ctx.fillRect(x + 1, y + 1, TILE - 2, TILE - 2);
+          ctx.strokeStyle = '#3b82f6';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(x + 2, y + 2, TILE - 4, TILE - 4);
+        } else if (ch === '=') {
+          ctx.fillStyle = '#f472b6';
+          ctx.fillRect(x + 2, y + TILE / 2 - 2, TILE - 4, 4);
         } else if (ch === '.') {
           ctx.fillStyle = '#fde68a';
-          ctx.fillRect(x + TILE / 2 - 2, y + TILE / 2 - 2, 4, 4);
+          ctx.beginPath();
+          ctx.arc(x + TILE / 2, y + TILE / 2, 2.6, 0, Math.PI * 2);
+          ctx.fill();
         } else if (ch === 'o') {
+          const pulse = 5.5 + Math.sin(time * 8) * 1.4;
           ctx.fillStyle = '#facc15';
           ctx.beginPath();
-          ctx.arc(x + TILE / 2, y + TILE / 2, 6, 0, Math.PI * 2);
+          ctx.arc(x + TILE / 2, y + TILE / 2, pulse, 0, Math.PI * 2);
           ctx.fill();
         }
       }
     }
 
+    // Bonus fruit
+    if (bonusFruit) {
+      ctx.font = '16px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🍒', bonusFruit.x, bonusFruit.y + 1);
+    }
+
     // Pac-Man
-    const mouth = 0.25 + Math.abs(Math.sin(mouthPhase)) * 0.35;
+    const mouth = 0.2 + Math.abs(Math.sin(mouthPhase)) * 0.4;
     const baseAngle =
       pac.dir.x > 0 ? 0 : pac.dir.x < 0 ? Math.PI : pac.dir.y > 0 ? Math.PI / 2 : -Math.PI / 2;
     ctx.fillStyle = '#facc15';
     ctx.beginPath();
     ctx.moveTo(pac.x, pac.y);
-    ctx.arc(pac.x, pac.y, TILE * 0.42, baseAngle + mouth, baseAngle + Math.PI * 2 - mouth);
+    ctx.arc(pac.x, pac.y, TILE * 0.44, baseAngle + mouth, baseAngle + Math.PI * 2 - mouth);
     ctx.closePath();
     ctx.fill();
 
     // Ghosts
     for (const g of ghosts) {
-      const col = frightenedTimer > 0
-        ? (frightenedTimer < 2 && Math.floor(frightenedTimer * 8) % 2 === 0 ? '#f8fafc' : '#2563eb')
-        : g.color;
+      const col =
+        frightenedTimer > 0
+          ? frightenedTimer < 2 && Math.floor(frightenedTimer * 8) % 2 === 0
+            ? '#f8fafc'
+            : '#2563eb'
+          : g.color;
       ctx.fillStyle = col;
       ctx.beginPath();
-      ctx.arc(g.x, g.y - 2, TILE * 0.38, Math.PI, 0);
-      ctx.lineTo(g.x + TILE * 0.38, g.y + TILE * 0.38);
-      ctx.lineTo(g.x - TILE * 0.38, g.y + TILE * 0.38);
+      ctx.arc(g.x, g.y - 2, TILE * 0.4, Math.PI, 0);
+      ctx.lineTo(g.x + TILE * 0.4, g.y + TILE * 0.4);
+      ctx.lineTo(g.x + TILE * 0.15, g.y + TILE * 0.24);
+      ctx.lineTo(g.x, g.y + TILE * 0.4);
+      ctx.lineTo(g.x - TILE * 0.15, g.y + TILE * 0.24);
+      ctx.lineTo(g.x - TILE * 0.4, g.y + TILE * 0.4);
       ctx.closePath();
       ctx.fill();
 
-      ctx.fillStyle = '#fff';
-      ctx.fillRect(g.x - 5, g.y - 4, 4, 4);
-      ctx.fillRect(g.x + 1, g.y - 4, 4, 4);
+      // Eyes
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(g.x - 5, g.y - 5, 4, 4);
+      ctx.fillRect(g.x + 1, g.y - 5, 4, 4);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(g.x - 4 + g.dir.x, g.y - 4 + g.dir.y, 2, 2);
+      ctx.fillRect(g.x + 2 + g.dir.x, g.y - 4 + g.dir.y, 2, 2);
     }
 
-    // HUD
-    ctx.fillStyle = '#f8fafc';
-    ctx.font = 'bold 11px monospace';
-    ctx.textAlign = 'left';
-    ctx.fillText(`LV.${level}  ${'🟡'.repeat(Math.max(0, lives))}`, 8, 15);
+    // Floating score popups
+    ctx.font = 'bold 12px monospace';
+    ctx.textAlign = 'center';
+    for (const ft of floatTexts) {
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, ft.x, ft.y);
+    }
+
+    if (readyTimer > 0) {
+      ctx.fillStyle = 'rgba(6, 10, 20, 0.72)';
+      ctx.fillRect(WIDTH / 2 - 64, TOP_HUD + 10 * TILE - 12, 128, 28);
+      ctx.fillStyle = '#facc15';
+      ctx.font = 'bold 14px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('READY!', WIDTH / 2, TOP_HUD + 10 * TILE + 7);
+    }
   }
 
   const loop = createGameLoop({ update, render });
