@@ -380,7 +380,8 @@ export function createTetrisGame(context) {
       dasDir = 0;
     }
 
-    const baseInterval = Math.max(0.08, 0.72 - (level - 1) * 0.06);
+    // 每升一級落速變快 10%（指數曲線），後期加速較平緩；最快 0.1 秒一格
+    const baseInterval = Math.max(0.1, 0.72 * Math.pow(0.9, level - 1));
     const interval = input.down ? Math.min(0.05, baseInterval) : baseInterval;
 
     if (collides(current, 0, 1)) {
