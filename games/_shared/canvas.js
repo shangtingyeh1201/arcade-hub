@@ -1,5 +1,5 @@
 /**
- * 共用 Canvas 建立、RWD 等比例自適應縮放與指標座標轉換工具
+ * 共用 Canvas 建立、HiDPI 超取樣高畫質渲染、RWD 等比例縮放與指標座標轉換工具
  */
 export function fitCanvasToContainer(canvas, container) {
   if (!canvas || !container || !canvas.width || !canvas.height) return;
@@ -20,12 +20,20 @@ export function fitCanvasToContainer(canvas, container) {
   canvas.style.height = `${Math.floor(targetH)}px`;
 }
 
-export function createRetroCanvas(container, width, height) {
+export function createRetroCanvas(container, width, height, { pixelated = false } = {}) {
   const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  canvas.style.imageRendering = 'pixelated';
+  const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+  const viewH = typeof window !== 'undefined' ? window.innerHeight || height : height;
+  const displayScale = Math.max(1, (viewH * 0.85) / height);
+  // 2x~3x 高解析度超取樣，讓電腦大螢幕與高 DPI 螢幕的文字與圖形都銳利清晰
+  const backingScale = Math.min(3, Math.max(2, Math.ceil(displayScale * dpr)));
+
+  canvas.width = Math.round(width * backingScale);
+  canvas.height = Math.round(height * backingScale);
+  canvas.style.imageRendering = pixelated ? 'pixelated' : 'auto';
+
   const ctx = canvas.getContext('2d');
+  ctx.setTransform(backingScale, 0, 0, backingScale, 0, 0);
   container.appendChild(canvas);
 
   const resize = () => fitCanvasToContainer(canvas, container);
@@ -38,7 +46,6 @@ export function createRetroCanvas(container, width, height) {
   }
   window.addEventListener('resize', resize);
 
-  // Clean up observer when canvas is removed
   const origRemove = canvas.remove.bind(canvas);
   canvas.remove = () => {
     if (ro) ro.disconnect();
