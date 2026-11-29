@@ -17,6 +17,16 @@ export function createRetroPinballGame(context) {
   const BALL_R = 7.5;
   const GRAVITY = 520;
 
+  // ===== 難度參數（調整這裡即可改變整體難度）=====
+  const TUNING = {
+    slotJackpotBoost: 0.2, // 拉霸額外保底三連線機率（原 0.35，越高越簡單）
+    stopperSlot: 13, // 拉霸三連線護柱秒數（原 18）
+    stopperCards: 16, // 撲克牌全亮護柱秒數（原 20，護柱越久越簡單）
+    stopperDrops: 13, // 下層三靶全倒護柱秒數（原 18）
+    flipperRate: 26, // 擋板轉動速度
+    speedCap: 920 // 檯面球速上限
+  };
+
   const { canvas, ctx, toLocalCoords } = createRetroCanvas(container, VIEW_W, VIEW_H);
 
   // Upper & Lower static wall segments
@@ -381,14 +391,14 @@ export function createRetroPinballGame(context) {
         Math.floor(Math.random() * SLOT_SYMS.length)
       ];
       if (slotSpinTimer <= 0) {
-        // Generous match odds (35% guaranteed 3-of-a-kind)
-        if (Math.random() < 0.35) {
+        // 額外保底三連線機率見 TUNING.slotJackpotBoost
+        if (Math.random() < TUNING.slotJackpotBoost) {
           const sym = Math.floor(Math.random() * SLOT_SYMS.length);
           slotReels = [sym, sym, sym];
         }
         if (slotReels[0] === slotReels[1] && slotReels[1] === slotReels[2]) {
           addPoints(2000, 165, 510);
-          stopperTimer = 18;
+          stopperTimer = TUNING.stopperSlot;
           sfx.win();
           addFloat('護柱升起!', 165, 535, '#22c55e');
         }
@@ -405,8 +415,8 @@ export function createRetroPinballGame(context) {
     bumpers.forEach((b) => { if (b.flash > 0) b.flash = Math.max(0, b.flash - dt * 4); });
 
     if (!ball) {
-      leftAngle += (targetL - leftAngle) * Math.min(1, dt * 26);
-      rightAngle += (targetR - rightAngle) * Math.min(1, dt * 26);
+      leftAngle += (targetL - leftAngle) * Math.min(1, dt * TUNING.flipperRate);
+      rightAngle += (targetR - rightAngle) * Math.min(1, dt * TUNING.flipperRate);
       return;
     }
 
@@ -418,8 +428,8 @@ export function createRetroPinballGame(context) {
       // 擋板與球一起逐步轉動，並記錄角速度供碰撞時傳遞給球
       const prevL = leftAngle;
       const prevR = rightAngle;
-      leftAngle += (targetL - leftAngle) * Math.min(1, subDt * 26);
-      rightAngle += (targetR - rightAngle) * Math.min(1, subDt * 26);
+      leftAngle += (targetL - leftAngle) * Math.min(1, subDt * TUNING.flipperRate);
+      rightAngle += (targetR - rightAngle) * Math.min(1, subDt * TUNING.flipperRate);
       const omegaL = (leftAngle - prevL) / subDt;
       const omegaR = (rightAngle - prevR) / subDt;
 
@@ -498,7 +508,7 @@ export function createRetroPinballGame(context) {
           sfx.blip();
           if (cards.every((x) => x.lit)) {
             addPoints(1500, 165, 180);
-            stopperTimer = 20;
+            stopperTimer = TUNING.stopperCards;
             addFloat('同花順! 護柱啟動', 165, 200, '#22c55e');
             sfx.win();
             cards.forEach((x) => (x.lit = false));
@@ -530,7 +540,7 @@ export function createRetroPinballGame(context) {
           sfx.coin();
           if (dropTargets.every((x) => x.down)) {
             addPoints(1000, 240, 480);
-            stopperTimer = 18;
+            stopperTimer = TUNING.stopperDrops;
             addFloat('全倒! 護柱啟動', 220, 500, '#22c55e');
             sfx.powerup();
             dropTargets.forEach((x) => (x.down = false));
@@ -578,9 +588,9 @@ export function createRetroPinballGame(context) {
 
       // Speed cap（發射道內不限速，否則蓄力超過一半就沒有差別）
       const spd = Math.hypot(ball.vx, ball.vy);
-      if (!ball.inLane && spd > 920) {
-        ball.vx = (ball.vx / spd) * 920;
-        ball.vy = (ball.vy / spd) * 920;
+      if (!ball.inLane && spd > TUNING.speedCap) {
+        ball.vx = (ball.vx / spd) * TUNING.speedCap;
+        ball.vy = (ball.vy / spd) * TUNING.speedCap;
       }
 
       // Drain

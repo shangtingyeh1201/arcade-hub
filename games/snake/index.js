@@ -126,8 +126,10 @@ export function createSnakeGame(context) {
       return;
     }
 
-    // Self collision
-    if (snake.some((seg) => seg.x === head.x && seg.y === head.y)) {
+    // Self collision：沒吃到食物時尾巴這一步會移走，所以走進尾巴原本的格子是安全的
+    const willGrow = food && head.x === food.x && head.y === food.y;
+    const body = willGrow ? snake : snake.slice(0, -1);
+    if (body.some((seg) => seg.x === head.x && seg.y === head.y)) {
       finishGame('咬到自己了！');
       return;
     }

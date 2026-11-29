@@ -19,6 +19,7 @@ export function createTaiwanTriviaGame(context) {
   let paused = false;
   let running = false;
   let timerId = null;
+  let advanceIn = 0; // 答題後倒數換下一題（秒），由同一個計時器驅動，暫停時也會停
 
   const root = document.createElement('div');
   root.className = 'quiz-root';
@@ -34,7 +35,17 @@ export function createTaiwanTriviaGame(context) {
   function startTimer() {
     stopTimer();
     timerId = setInterval(() => {
-      if (!running || paused || locked) return;
+      if (!running || paused) return;
+      if (locked) {
+        if (advanceIn > 0) {
+          advanceIn -= 0.25;
+          if (advanceIn <= 0) {
+            index++;
+            renderQuestion();
+          }
+        }
+        return;
+      }
       timeLeft = Math.max(0, timeLeft - 0.25);
 
       const bar = root.querySelector('#tt-timer-fill');
@@ -149,11 +160,7 @@ export function createTaiwanTriviaGame(context) {
       }
     }
 
-    setTimeout(() => {
-      if (!running) return;
-      index++;
-      renderQuestion();
-    }, 1500);
+    advanceIn = 1.5;
   }
 
   const onKeyDown = (e) => {
@@ -172,6 +179,7 @@ export function createTaiwanTriviaGame(context) {
   return {
     start() {
       stopTimer();
+      advanceIn = 0;
       deck = buildQuizDeck();
       index = 0;
       score = 0;
