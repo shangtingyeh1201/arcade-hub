@@ -121,8 +121,9 @@ export const GAMES = [
     icon: '🏃',
     theme: 'linear-gradient(135deg, #f97316, #db2777)',
     orientation: 'portrait',
-    controls: 'lr',
-    hint: '快速交替點擊左右踏板（或 ←/→ 鍵）可獲得加速加成，也能連打空白鍵衝刺！',
+    controls: 'none',
+    nativeGestures: true,
+    hint: '第一下點擊開始計時！快速交替點擊左右大踏板（或 ←/→ 鍵）可獲加速加成，禁止長按偷跑！',
     load: () => import('./speed-mash/index.js').then((m) => m.createSpeedMashGame)
   },
   {
