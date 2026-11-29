@@ -4,6 +4,19 @@
  */
 export const GAMES = [
   {
+    id: 'candy-crush',
+    title: '糖果消消樂',
+    category: 'retro',
+    description: '10 大關卡挑戰！冰塊果凍、收集糖果、4 連條紋糖、炸彈與 5 連彩球 combo！',
+    icon: '🍬',
+    theme: 'linear-gradient(135deg, #ec4899, #f59e0b)',
+    orientation: 'portrait',
+    controls: 'none',
+    nativeGestures: true,
+    hint: '手指直接滑動或點擊兩顆相鄰糖果交換；4 連出條紋糖、L/T 出炸彈糖、5 連出萬用彩球！',
+    load: () => import('./candy-crush/index.js').then((m) => m.createCandyCrushGame)
+  },
+  {
     id: 'tetris',
     title: '經典俄羅斯方塊',
     category: 'retro',
