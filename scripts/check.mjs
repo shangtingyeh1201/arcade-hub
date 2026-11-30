@@ -31,6 +31,7 @@ const mockEl = () => ({
   height: 480,
   appendChild: noop,
   remove: noop,
+  setAttribute: noop,
   addEventListener: noop,
   removeEventListener: noop,
   querySelector: () => null,

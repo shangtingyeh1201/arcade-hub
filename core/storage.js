@@ -12,7 +12,8 @@ function readState() {
     const parsed = JSON.parse(raw);
     return {
       soundEnabled: parsed.soundEnabled !== false,
-      games: parsed.games && typeof parsed.games === 'object' ? parsed.games : {}
+      games: parsed.games && typeof parsed.games === 'object' ? parsed.games : {},
+      favorites: Array.isArray(parsed.favorites) ? parsed.favorites : []
     };
   } catch {
     return structuredClone(defaultState);
@@ -71,6 +72,24 @@ export const storage = {
       highScore: current.highScore,
       isNewRecord
     };
+  },
+
+  getFavorites() {
+    return readState().favorites || [];
+  },
+
+  isFavorite(gameId) {
+    return (readState().favorites || []).includes(gameId);
+  },
+
+  toggleFavorite(gameId) {
+    const state = readState();
+    const set = new Set(state.favorites || []);
+    if (set.has(gameId)) set.delete(gameId);
+    else set.add(gameId);
+    state.favorites = Array.from(set);
+    writeState(state);
+    return set.has(gameId);
   },
 
   getSummary(gameIds) {

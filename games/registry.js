@@ -1,12 +1,27 @@
 /**
  * 遊戲註冊清單 (Game Registry)
- * category: 'retro' (紅白機經典) | 'reflex' (反應競速) | 'trivia' (台灣知識)
+ * category: 'retro' (紅白機) | 'casual' (休閒小品) | 'reflex' (反應競速) | 'trivia' (台灣特色)
  */
 export const GAMES = [
   {
+    id: 'soft-serve',
+    title: '擠冰淇淋大師',
+    category: 'casual',
+    hot: true,
+    description: '限時 60 秒霜淇淋店！依序擠出鮮奶、草莓、抹茶、巧克力與綜合口味，精準停在虛線拿 PERFECT！',
+    icon: '🍦',
+    theme: 'linear-gradient(135deg, #f472b6, #fb923c)',
+    orientation: 'portrait',
+    controls: 'none',
+    nativeGestures: true,
+    hint: '按住螢幕或空白鍵持續擠霜淇淋，在綠色虛線目標高度放開即可完美出餐；擠太高會倒掉喔！',
+    load: () => import('./soft-serve/index.js').then((m) => m.createSoftServeGame)
+  },
+  {
     id: 'candy-crush',
     title: '糖果消消樂',
-    category: 'retro',
+    category: 'casual',
+    hot: true,
     description: '10 大關卡挑戰！冰塊果凍、收集糖果、4 連條紋糖、炸彈與 5 連彩球 combo！',
     icon: '🍬',
     theme: 'linear-gradient(135deg, #ec4899, #f59e0b)',
@@ -17,9 +32,66 @@ export const GAMES = [
     load: () => import('./candy-crush/index.js').then((m) => m.createCandyCrushGame)
   },
   {
+    id: 'scooter-rush',
+    title: '台北機車瀑布',
+    category: 'trivia',
+    hot: true,
+    description: '台北橋 3 線道高速通勤閃避！喝珍奶無敵衝刺、撿安全帽擋傷害！',
+    icon: '🛵',
+    theme: 'linear-gradient(135deg, #f97316, #eab308)',
+    orientation: 'portrait',
+    controls: 'none',
+    nativeGestures: true,
+    hint: '點擊左右半側螢幕或按 ← / → 切換車道閃避公車與三角錐，搶喝 🧋 珍奶開啟無敵衝刺！',
+    load: () => import('./scooter-rush/index.js').then((m) => m.createScooterRushGame)
+  },
+  {
+    id: 'arcade-hoops',
+    title: '夜市投籃機',
+    category: 'casual',
+    hot: true,
+    description: '限時 45 秒街機投籃挑戰！移動籃框、連續進球 ON FIRE 雙倍分！',
+    icon: '🏀',
+    theme: 'linear-gradient(135deg, #ea580c, #dc2626)',
+    orientation: 'portrait',
+    controls: 'none',
+    nativeGestures: true,
+    hint: '向上滑動投籃，或點擊籃框方向／按空白鍵快投；連進 3 球觸發 ON FIRE 雙倍分！',
+    load: () => import('./arcade-hoops/index.js').then((m) => m.createArcadeHoopsGame)
+  },
+  {
+    id: 'burger-stack',
+    title: '疊疊漢堡塔',
+    category: 'casual',
+    hot: true,
+    description: '抓準時機放下擺盪食材，PERFECT 完美對齊連擊疊出世界最高巨無霸漢堡！',
+    icon: '🍔',
+    theme: 'linear-gradient(135deg, #d97706, #16a34a)',
+    orientation: 'portrait',
+    controls: 'none',
+    nativeGestures: true,
+    hint: '點擊畫面或按空白鍵精準放下漢堡食材，完美對齊會保留寬度並觸發連擊加分！',
+    load: () => import('./burger-stack/index.js').then((m) => m.createBurgerStackGame)
+  },
+  {
+    id: 'snack-hole',
+    title: '吞噬黑洞',
+    category: 'casual',
+    hot: true,
+    description: '限時 60 秒大亂鬥！從糖果珍奶吃到汽車房子，黑洞越吞越大超紓壓！',
+    icon: '🕳️',
+    theme: 'linear-gradient(135deg, #6366f1, #a855f7)',
+    orientation: 'portrait',
+    controls: 'none',
+    nativeGestures: true,
+    hint: '手指拖曳或使用方向鍵／WASD 操控黑洞移動，吞噬比自己小的物件不斷變大！',
+    load: () => import('./snack-hole/index.js').then((m) => m.createSnackHoleGame)
+  },
+  {
     id: 'tetris',
     title: '經典俄羅斯方塊',
     category: 'retro',
+    hot: true,
     description: '7-Bag 公平隨機、幽靈落點預覽、Hold 暫存與消行加速挑戰！',
     icon: '🧩',
     theme: 'linear-gradient(135deg, #3b82f6, #a855f7)',

@@ -9,12 +9,17 @@ import { authService } from './auth.js';
 import { leaderboard } from './leaderboard.js';
 import { initAuthUI } from './ui-auth.js';
 import { initLeaderboardModal, renderLeaderboardRows } from './ui-leaderboard.js';
+import { renderGameThumbnail } from './thumbnails.js';
 
 // ==================== DOM References ====================
 const lobbyView = document.getElementById('lobby-view');
 const gameView = document.getElementById('game-view');
 const gameGrid = document.getElementById('game-grid');
 const categoryFilter = document.getElementById('category-filter');
+const viewTabs = document.getElementById('view-tabs');
+const searchInput = document.getElementById('lobby-search');
+const btnSearchClear = document.getElementById('btn-search-clear');
+const btnRandomGame = document.getElementById('btn-random-game');
 
 const statGameCount = document.getElementById('stat-game-count');
 const statTotalPlays = document.getElementById('stat-total-plays');
@@ -66,14 +71,17 @@ const ctrlLr = document.getElementById('ctrl-lr');
 let activeGameMeta = null;
 let activeGameInstance = null;
 let activeCategory = 'all';
+let activeView = 'all'; // 'all' | 'hot' | 'recent' | 'fav'
+let searchQuery = '';
 let isPaused = false;
 let isGameOver = false;
 let deferredInstallPrompt = null;
 
 const CATEGORY_LABELS = {
   retro: '紅白機',
+  casual: '休閒小品',
   reflex: '反應競速',
-  trivia: '台灣知識'
+  trivia: '台灣特色'
 };
 
 // ==================== Auth & Leaderboard UI ====================
@@ -102,6 +110,41 @@ function toggleSound() {
 }
 
 // ==================== Lobby Rendering ====================
+function updateCategoryCounts() {
+  const counts = { all: GAMES.length, retro: 0, casual: 0, reflex: 0, trivia: 0 };
+  for (const g of GAMES) {
+    if (g.category in counts) counts[g.category]++;
+  }
+  categoryFilter.querySelectorAll('.cat-count[data-count]').forEach((el) => {
+    const key = el.dataset.count;
+    el.textContent = String(counts[key] ?? 0);
+  });
+}
+
+function getFilteredGames() {
+  const q = searchQuery.trim().toLowerCase();
+  const favSet = new Set(storage.getFavorites());
+
+  let list = GAMES.filter((g) => {
+    if (activeCategory !== 'all' && g.category !== activeCategory) return false;
+    if (activeView === 'hot' && !g.hot) return false;
+    if (activeView === 'fav' && !favSet.has(g.id)) return false;
+    if (activeView === 'recent' && (storage.getGameStats(g.id).playCount || 0) === 0) return false;
+    if (q) {
+      const hay = `${g.title} ${g.description} ${CATEGORY_LABELS[g.category] || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  if (activeView === 'recent') {
+    list = [...list].sort(
+      (a, b) => (storage.getGameStats(b.id).lastPlayed || 0) - (storage.getGameStats(a.id).lastPlayed || 0)
+    );
+  }
+  return list;
+}
+
 function renderLobby() {
   const gameIds = GAMES.map((g) => g.id);
   const summary = storage.getSummary(gameIds);
@@ -109,22 +152,23 @@ function renderLobby() {
   statGameCount.textContent = String(GAMES.length);
   statTotalPlays.textContent = String(summary.totalPlays);
   statTotalScore.textContent = String(summary.totalHighScore);
+  updateCategoryCounts();
 
-  const filtered =
-    activeCategory === 'all'
-      ? GAMES
-      : GAMES.filter((g) => g.category === activeCategory);
-
+  const filtered = getFilteredGames();
   gameGrid.innerHTML = '';
+
+  if (filtered.length === 0) {
+    gameGrid.innerHTML = `
+      <div class="empty-grid-state">
+        <p>${activeView === 'fav' ? '還沒收藏任何遊戲，點卡片右上角的 ♡ 即可收藏！' : activeView === 'recent' ? '目前還沒有遊玩紀錄，快挑一款開玩吧！' : '找不到符合條件的遊戲，換個關鍵字試試看。'}</p>
+      </div>
+    `;
+    return;
+  }
 
   for (const game of filtered) {
     const stats = storage.getGameStats(game.id);
-    const orientationLabel =
-      game.orientation === 'landscape'
-        ? '橫向'
-        : game.orientation === 'portrait'
-          ? '直向'
-          : '不限';
+    const fav = storage.isFavorite(game.id);
     const catLabel = CATEGORY_LABELS[game.category] || '街機';
 
     const card = document.createElement('div');
@@ -133,17 +177,31 @@ function renderLobby() {
     card.tabIndex = 0;
     card.innerHTML = `
       <div class="game-card-banner" style="background: ${game.theme}">
-        <span class="game-card-cat">${catLabel}</span>
-        <span>${game.icon}</span>
-        <span class="game-card-tag">${orientationLabel}</span>
+        ${renderGameThumbnail(game)}
+        ${game.hot ? '<span class="game-card-hot">🔥 HOT</span>' : ''}
+        <button class="card-fav-btn ${fav ? 'is-fav' : ''}" type="button" aria-label="${fav ? '取消收藏' : '收藏'} ${game.title}" aria-pressed="${fav}">${fav ? '❤️' : '🤍'}</button>
       </div>
-      <h2>${game.title}</h2>
-      <p>${game.description}</p>
-      <div class="game-card-meta">
-        <span>最高 <strong>${stats.highScore}</strong> · ${stats.playCount} 次</span>
-        <button class="card-lb-btn" type="button" aria-label="查看 ${game.title} 排行榜">🏆 排行</button>
+      <div class="game-card-body">
+        <h2>${game.title}</h2>
+        <div class="game-card-tags">
+          <span class="sage-tag">${catLabel}</span>
+          ${stats.highScore > 0 ? `<span class="score-tag">最高 ${stats.highScore}</span>` : ''}
+        </div>
+        <p>${game.description}</p>
+        <div class="game-card-meta">
+          <span>▶ ${stats.playCount} 次遊玩</span>
+          <button class="card-lb-btn" type="button" aria-label="查看 ${game.title} 排行榜">🏆 排行</button>
+        </div>
       </div>
     `;
+
+    const favBtn = card.querySelector('.card-fav-btn');
+    favBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      sound.playClick();
+      storage.toggleFavorite(game.id);
+      renderLobby();
+    });
 
     const lbBtn = card.querySelector('.card-lb-btn');
     lbBtn.addEventListener('click', (e) => {
@@ -186,6 +244,40 @@ categoryFilter.addEventListener('click', (e) => {
     el.setAttribute('aria-pressed', String(active));
   });
   renderLobby();
+});
+
+viewTabs?.addEventListener('click', (e) => {
+  const btn = e.target.closest('.view-tab');
+  if (!btn) return;
+  sound.playClick();
+  activeView = btn.dataset.view || 'all';
+  viewTabs.querySelectorAll('.view-tab').forEach((el) => {
+    const active = el === btn;
+    el.classList.toggle('active', active);
+    el.setAttribute('aria-selected', String(active));
+  });
+  renderLobby();
+});
+
+searchInput?.addEventListener('input', () => {
+  searchQuery = searchInput.value;
+  btnSearchClear?.classList.toggle('hidden', !searchQuery);
+  renderLobby();
+});
+
+btnSearchClear?.addEventListener('click', () => {
+  searchQuery = '';
+  if (searchInput) searchInput.value = '';
+  btnSearchClear.classList.add('hidden');
+  renderLobby();
+});
+
+btnRandomGame?.addEventListener('click', () => {
+  sound.playClick();
+  const pool = getFilteredGames();
+  const list = pool.length > 0 ? pool : GAMES;
+  const pick = list[Math.floor(Math.random() * list.length)];
+  if (pick) authUI.requireAuth(() => launchGame(pick));
 });
 
 // ==================== Mobile Controls Layout ====================

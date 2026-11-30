@@ -1,4 +1,4 @@
-const CACHE_NAME = 'arcade-hub-v23';
+const CACHE_NAME = 'arcade-hub-v27';
 
 const CORE_ASSETS = [
   './',
@@ -6,6 +6,7 @@ const CORE_ASSETS = [
   './manifest.webmanifest',
   './styles/main.css',
   './core/app.js',
+  './core/thumbnails.js',
   './core/firebase.js',
   './core/auth.js',
   './core/leaderboard.js',
@@ -19,10 +20,15 @@ const CORE_ASSETS = [
   './games/_shared/loop.js',
   './games/_shared/canvas.js',
   './games/registry.js',
+  './games/soft-serve/index.js',
   './games/snake/index.js',
   './games/brick-breaker/index.js',
   './games/candy-crush/index.js',
   './games/candy-crush/levels.js',
+  './games/arcade-hoops/index.js',
+  './games/burger-stack/index.js',
+  './games/snack-hole/index.js',
+  './games/scooter-rush/index.js',
   './games/tetris/index.js',
   './games/fc-bubble-bobble/index.js',
   './games/fc-bubble-bobble/sprites.js',

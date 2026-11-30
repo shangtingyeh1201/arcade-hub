@@ -12,9 +12,14 @@ function isLandscapeNow() {
   return window.innerWidth > window.innerHeight;
 }
 
+function isMobileTouchDevice() {
+  const coarse = window.matchMedia?.('(pointer: coarse)')?.matches;
+  return Boolean(coarse && Math.min(window.innerWidth, window.innerHeight) <= 640);
+}
+
 function checkMismatch() {
   if (!onChangeCallback) return;
-  if (requiredOrientation === 'any' || dismissedForSession) {
+  if (requiredOrientation === 'any' || dismissedForSession || !isMobileTouchDevice()) {
     onChangeCallback(false, requiredOrientation);
     return;
   }
