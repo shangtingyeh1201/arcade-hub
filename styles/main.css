@@ -27,6 +27,7 @@ body {
   padding: 0;
   width: 100%;
   height: 100%;
+  height: 100dvh;
   background: var(--bg);
   color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
@@ -62,16 +63,18 @@ body {
   display: flex;
 }
 
-/* ==================== Lobby (9453 森林綠暖白風格) ==================== */
+/* ==================== Lobby (活力日系遊樂園配色：淺米白＋珊瑚橘＋湖水藍) ==================== */
 .lobby-9453 {
-  --l-bg: #f5f6f0;
+  --l-bg: #fffbf5;
   --l-surface: #ffffff;
-  --l-sage: #e6efe9;
-  --l-forest: #164234;
-  --l-forest-hi: #1f5a47;
-  --l-text: #163028;
-  --l-muted: #526860;
-  --l-border: rgba(22, 66, 52, 0.13);
+  --l-sage: #e0f4ff;
+  --l-forest: #0284c7;
+  --l-forest-hi: #0369a1;
+  --l-coral: #ff5e3a;
+  --l-coral-hi: #e84926;
+  --l-text: #1e293b;
+  --l-muted: #5c6f82;
+  --l-border: rgba(14, 116, 144, 0.14);
   background: var(--l-bg);
   color: var(--l-text);
   padding-top: 0;
@@ -79,10 +82,10 @@ body {
 
 .lobby-header {
   width: 100%;
-  background: var(--l-forest);
+  background: linear-gradient(135deg, #0284c7 0%, #06b6d4 100%);
   color: #ffffff;
   padding-top: var(--safe-top);
-  box-shadow: 0 2px 10px rgba(22, 66, 52, 0.16);
+  box-shadow: 0 3px 14px rgba(2, 132, 199, 0.22);
   flex-shrink: 0;
 }
 
@@ -229,13 +232,13 @@ body {
 }
 
 .icon-btn.amber-btn {
-  background: #f59e0b;
-  border-color: #f59e0b;
-  color: #163028;
+  background: #fde047;
+  border-color: #fde047;
+  color: #1e293b;
 }
 
 .icon-btn.amber-btn:hover {
-  background: #fbbf24;
+  background: #fef08a;
 }
 
 .icon-btn:active {
@@ -247,7 +250,7 @@ body {
   overflow-y: auto;
   scrollbar-gutter: stable;
   scrollbar-width: thin;
-  scrollbar-color: rgba(22, 66, 52, 0.25) transparent;
+  scrollbar-color: rgba(2, 132, 199, 0.28) transparent;
   -webkit-overflow-scrolling: touch;
 }
 
@@ -256,7 +259,7 @@ body {
 }
 
 .lobby-main::-webkit-scrollbar-thumb {
-  background: rgba(22, 66, 52, 0.25);
+  background: rgba(2, 132, 199, 0.28);
   border-radius: 999px;
 }
 
@@ -269,10 +272,10 @@ body {
   gap: 14px;
 }
 
-/* Hero + Random Picker (9453 風格) */
+/* Hero + Random Picker (活力日系遊樂園風格) */
 .hero-discovery {
-  background: var(--l-sage);
-  border: 1px solid var(--l-border);
+  background: linear-gradient(135deg, #fff0e6 0%, #e0f7ff 100%);
+  border: 1px solid rgba(255, 94, 58, 0.18);
   border-radius: 16px;
   padding: 16px 20px;
   display: flex;
@@ -286,7 +289,7 @@ body {
   margin: 0 0 4px;
   font-size: 1.3rem;
   font-weight: 800;
-  color: var(--l-forest);
+  color: #0369a1;
   letter-spacing: -0.02em;
 }
 
@@ -300,25 +303,25 @@ body {
 }
 
 .hero-stats strong {
-  color: var(--l-forest);
+  color: var(--l-coral);
   font-weight: 800;
 }
 
 .btn-random {
   border: none;
-  background: var(--l-forest);
+  background: linear-gradient(135deg, #ff5e3a 0%, #ff8a3d 100%);
   color: #ffffff;
   border-radius: 999px;
   padding: 10px 18px;
   font-size: 0.88rem;
   font-weight: 700;
   cursor: pointer;
-  box-shadow: 0 4px 12px rgba(22, 66, 52, 0.2);
-  transition: transform 0.12s ease, background 0.15s ease;
+  box-shadow: 0 4px 14px rgba(255, 94, 58, 0.3);
+  transition: transform 0.12s ease, filter 0.15s ease;
 }
 
 .btn-random:hover {
-  background: var(--l-forest-hi);
+  filter: brightness(1.06);
 }
 
 .btn-random:active {
@@ -352,21 +355,21 @@ body {
   padding: 1px 6px;
   border-radius: 999px;
   background: var(--l-sage);
-  color: var(--l-forest);
+  color: var(--l-forest-hi);
 }
 
 .filter-tab:hover {
-  border-color: var(--l-forest);
+  border-color: var(--l-coral);
 }
 
 .filter-tab.active {
-  background: var(--l-forest);
-  border-color: var(--l-forest);
+  background: var(--l-coral);
+  border-color: var(--l-coral);
   color: #ffffff;
 }
 
 .filter-tab.active .cat-count {
-  background: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.24);
   color: #ffffff;
 }
 
@@ -397,7 +400,7 @@ body {
 }
 
 .view-tab.active {
-  color: var(--l-forest);
+  color: var(--l-coral);
 }
 
 .view-tab.active::after {
@@ -408,7 +411,7 @@ body {
   bottom: -2px;
   height: 3px;
   border-radius: 999px;
-  background: var(--l-forest);
+  background: var(--l-coral);
 }
 
 /* Game Card Grid (4-col desktop, 2-col mobile, 16:9 thumbnail) */
@@ -440,6 +443,7 @@ body {
 
 .game-card {
   position: relative;
+  min-width: 0;
   background: var(--l-surface);
   border: 1px solid var(--l-border);
   border-radius: 14px;
@@ -454,8 +458,8 @@ body {
 }
 
 .game-card:hover {
-  border-color: rgba(22, 66, 52, 0.35);
-  box-shadow: 0 12px 24px rgba(22, 66, 52, 0.12);
+  border-color: rgba(255, 94, 58, 0.42);
+  box-shadow: 0 12px 26px rgba(2, 132, 199, 0.14);
   transform: translateY(-3px);
 }
 
@@ -533,7 +537,7 @@ body {
   margin: 0;
   font-size: 1rem;
   font-weight: 800;
-  color: var(--l-forest);
+  color: var(--l-text);
 }
 
 .game-card-tags {
@@ -784,6 +788,10 @@ body {
 
 /* ==================== RWD Breakpoints ==================== */
 @media (max-width: 720px) {
+  .lobby-9453,
+  .lobby-main {
+    overflow-x: hidden;
+  }
   .lobby-header-inner {
     flex-wrap: wrap;
     padding: 10px 14px;
@@ -794,60 +802,136 @@ body {
     flex-basis: 100%;
     max-width: 100%;
   }
+  .search-wrap input {
+    font-size: 16px;
+    padding: 8px 32px 8px 14px;
+  }
   .subtitle {
     display: none;
   }
   .lobby-content {
-    padding: 12px 12px 22px;
+    padding: 12px 12px calc(24px + var(--safe-bottom));
     gap: 10px;
   }
   .hero-discovery {
     padding: 12px 14px;
+    gap: 10px;
   }
   .hero-title {
-    font-size: 1.08rem;
+    font-size: 1.06rem;
+  }
+  .hero-stats {
+    font-size: 0.76rem;
   }
   .btn-random {
     width: 100%;
     text-align: center;
+    padding: 9px 14px;
+    font-size: 0.85rem;
   }
   .random-picker {
     width: 100%;
   }
+  .category-filter {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    gap: 6px;
+    padding-bottom: 2px;
+  }
+  .category-filter::-webkit-scrollbar {
+    display: none;
+  }
   .filter-tab {
-    padding: 7px 10px;
+    flex-shrink: 0;
+    padding: 7px 11px;
     font-size: 0.78rem;
+  }
+  .view-tabs {
+    gap: 16px;
+  }
+  .view-tab {
+    font-size: 0.84rem;
+  }
+  .game-grid {
+    gap: 10px;
   }
   .game-card-banner {
     font-size: 36px;
   }
+  .game-card-hot {
+    top: 6px;
+    left: 6px;
+    font-size: 0.62rem;
+    padding: 2px 6px;
+  }
+  .card-fav-btn {
+    top: 6px;
+    right: 6px;
+    width: 28px;
+    height: 28px;
+    font-size: 13px;
+  }
   .game-card-body {
     padding: 9px 10px 10px;
+    gap: 5px;
   }
   .game-card h2 {
-    font-size: 0.9rem;
+    font-size: 0.88rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .game-card p {
     font-size: 0.72rem;
+    line-height: 1.4;
+  }
+  .game-card-meta {
+    font-size: 0.68rem;
+    padding-top: 6px;
+    gap: 4px;
+  }
+  .card-lb-btn {
+    padding: 4px 8px;
+    min-height: 28px;
+    font-size: 0.68rem;
+    white-space: nowrap;
   }
 }
 
 @media (max-width: 520px) {
+  .brand {
+    gap: 7px;
+  }
   .brand-logo {
-    width: 34px;
-    height: 34px;
-    font-size: 18px;
+    width: 32px;
+    height: 32px;
+    font-size: 17px;
+    border-radius: 9px;
   }
   .brand h1 {
-    font-size: 1rem;
+    font-size: 0.96rem;
+  }
+  .header-actions {
+    gap: 5px;
+  }
+  .user-chip {
+    padding: 4px 6px 4px 8px;
+    font-size: 0.72rem;
+    gap: 4px;
   }
   .user-name {
-    max-width: 56px;
+    max-width: 52px;
+  }
+  .chip-btn {
+    padding: 2px 6px;
+    font-size: 0.68rem;
   }
   .icon-btn {
-    padding: 6px 10px;
+    padding: 6px 9px;
     min-height: 34px;
-    font-size: 0.76rem;
+    font-size: 0.74rem;
   }
   .game-hud {
     padding: 6px 8px;
@@ -874,6 +958,21 @@ body {
   }
   .lobby-footer {
     display: none;
+  }
+}
+
+@media (max-width: 380px) {
+  .brand-logo {
+    display: none;
+  }
+  .lobby-header-inner {
+    padding: 8px 10px;
+  }
+  .lobby-content {
+    padding: 10px 10px calc(20px + var(--safe-bottom));
+  }
+  .game-grid {
+    gap: 8px;
   }
 }
 
