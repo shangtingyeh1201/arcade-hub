@@ -204,28 +204,46 @@ function renderLobby() {
     });
 
     const lbBtn = card.querySelector('.card-lb-btn');
-    lbBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      sound.playClick();
-      lbModal.open(game.id);
-    });
+    if (game.externalUrl) {
+      lbBtn.textContent = '🌊 獨立雲端';
+      lbBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        sound.playClick();
+        storage.recordPlay(game.id);
+        window.location.href = game.externalUrl;
+      });
+    } else {
+      lbBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        sound.playClick();
+        lbModal.open(game.id);
+      });
+    }
 
     // 預先載入：滑鼠移入或手指按下時就開始下載遊戲模組
-    const prefetch = () => loadGameFactory(game).catch(() => {});
-    card.addEventListener('pointerenter', prefetch, { once: true });
-    card.addEventListener('pointerdown', prefetch, { once: true });
-    card.addEventListener('focus', prefetch, { once: true });
+    if (!game.externalUrl) {
+      const prefetch = () => loadGameFactory(game).catch(() => {});
+      card.addEventListener('pointerenter', prefetch, { once: true });
+      card.addEventListener('pointerdown', prefetch, { once: true });
+      card.addEventListener('focus', prefetch, { once: true });
+    }
 
-    card.addEventListener('click', () => {
+    const openGame = () => {
       sound.playClick();
+      if (game.externalUrl) {
+        storage.recordPlay(game.id);
+        window.location.href = game.externalUrl;
+        return;
+      }
       authUI.requireAuth(() => launchGame(game));
-    });
+    };
+
+    card.addEventListener('click', openGame);
 
     card.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
-        sound.playClick();
-        authUI.requireAuth(() => launchGame(game));
+        openGame();
       }
     });
 
@@ -277,7 +295,13 @@ btnRandomGame?.addEventListener('click', () => {
   const pool = getFilteredGames();
   const list = pool.length > 0 ? pool : GAMES;
   const pick = list[Math.floor(Math.random() * list.length)];
-  if (pick) authUI.requireAuth(() => launchGame(pick));
+  if (!pick) return;
+  if (pick.externalUrl) {
+    storage.recordPlay(pick.id);
+    window.location.href = pick.externalUrl;
+    return;
+  }
+  authUI.requireAuth(() => launchGame(pick));
 });
 
 // ==================== Mobile Controls Layout ====================

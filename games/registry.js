@@ -4,6 +4,20 @@
  */
 export const GAMES = [
   {
+    id: 'happy-aquarium',
+    title: '開心水族箱 3D',
+    category: 'casual',
+    hot: true,
+    description: '3D 網頁水族箱養成！買魚餵魚、收寶石賺貝幣、布置多座魚缸，還能拜訪好友偷魚、逛魚市場與全服連動愛心一番賞！',
+    icon: '🐠',
+    theme: 'linear-gradient(135deg, #0284c7, #06b6d4)',
+    orientation: 'any',
+    controls: 'none',
+    nativeGestures: true,
+    externalUrl: './games/happy-aquarium/index.html',
+    hint: '點擊魚缸餵魚與收取寶石，支援雲端存檔、好友拜訪偷魚、魚市場寄售與愛心一番賞！'
+  },
+  {
     id: 'soft-serve',
     title: '擠冰淇淋大師',
     category: 'casual',

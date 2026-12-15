@@ -4,6 +4,37 @@
  */
 
 const THUMB_SCENES = {
+  'happy-aquarium': `
+    <defs>
+      <linearGradient id="g-aq-bg" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#0284c7"/>
+        <stop offset="65%" stop-color="#0369a1"/>
+        <stop offset="100%" stop-color="#0c4a6e"/>
+      </linearGradient>
+    </defs>
+    <rect width="320" height="180" fill="url(#g-aq-bg)"/>
+    <path d="M0,152 Q80,140 160,150 T320,148 L320,180 L0,180 Z" fill="#f59e0b" opacity="0.88"/>
+    <path d="M26,158 Q36,118 28,96 Q44,120 40,158 Z" fill="#10b981"/>
+    <path d="M276,156 Q266,114 282,88 Q292,118 288,156 Z" fill="#14b8a6"/>
+    <circle cx="62" cy="48" r="5" fill="#bae6fd" opacity="0.55"/>
+    <circle cx="72" cy="30" r="3.5" fill="#e0f2fe" opacity="0.65"/>
+    <circle cx="254" cy="42" r="4.5" fill="#bae6fd" opacity="0.5"/>
+    <g transform="translate(112,86)">
+      <polygon points="-32,0 -48,-14 -48,14" fill="#fb923c"/>
+      <ellipse cx="0" cy="0" rx="34" ry="19" fill="#f97316"/>
+      <path d="M-8,-18 Q-2,0 -8,18 L2,18 Q8,0 2,-18 Z" fill="#ffffff"/>
+      <path d="M12,-14 Q16,0 12,14 L18,12 Q22,0 18,-12 Z" fill="#ffffff"/>
+      <circle cx="21" cy="-4" r="3.2" fill="#0f172a"/><circle cx="22" cy="-5" r="1.2" fill="#ffffff"/>
+    </g>
+    <g transform="translate(216,64) scale(0.8)">
+      <polygon points="28,0 44,-12 44,12" fill="#facc15"/>
+      <ellipse cx="0" cy="0" rx="30" ry="17" fill="#38bdf8"/>
+      <path d="M-12,-14 Q4,-6 14,0 Q4,8 -12,14" fill="#1d4ed8"/>
+      <circle cx="-18" cy="-4" r="3" fill="#0f172a"/><circle cx="-19" cy="-5" r="1.1" fill="#ffffff"/>
+    </g>
+    <polygon points="164,132 174,142 164,154 154,142" fill="#f472b6" stroke="#fdf2f8" stroke-width="1.5"/>
+    <polygon points="196,138 204,146 196,156 188,146" fill="#38bdf8" stroke="#e0f2fe" stroke-width="1.5"/>
+  `,
   'soft-serve': `
     <rect width="320" height="180" fill="url(#g-soft)"/>
     <defs><linearGradient id="g-soft" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#312e81"/><stop offset="100%" stop-color="#ec4899"/></linearGradient></defs>

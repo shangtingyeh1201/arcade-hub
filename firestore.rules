@@ -1,6 +1,14 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function isAqSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAqAdmin() {
+      return isAqSignedIn() && exists(/databases/$(database)/documents/aq_users/e25033) && get(/databases/$(database)/documents/aq_users/e25033).data.uid == request.auth.uid;
+    }
+
     // 各遊戲排行榜：所有人可讀取，登入者僅能寫入自己的分數，且分數不可倒退
     match /leaderboards/{gameId}/scores/{uid} {
       allow read: if true;
@@ -19,6 +27,44 @@ service cloud.firestore {
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.score is int
         && request.resource.data.score >= resource.data.score;
+    }
+
+    // ==================== 開心水族箱 (Happy Aquarium) ====================
+    match /aq_users/{accountLower} {
+      allow read: if true;
+      allow create: if isAqSignedIn() && request.resource.data.uid == request.auth.uid;
+      allow update: if isAqSignedIn() && (resource.data.uid == request.auth.uid || isAqAdmin());
+      allow delete: if isAqAdmin();
+    }
+
+    match /aq_saves/{account} {
+      allow read: if true;
+      allow write: if isAqSignedIn();
+    }
+
+    match /aq_players/{account} {
+      allow read: if true;
+      allow write: if isAqSignedIn();
+    }
+
+    match /aq_market/{listingId} {
+      allow read: if true;
+      allow write: if isAqSignedIn();
+    }
+
+    match /aq_gifts/{giftId} {
+      allow read: if isAqSignedIn();
+      allow write: if isAqSignedIn();
+    }
+
+    match /aq_kuji/{docId} {
+      allow read: if true;
+      allow write: if isAqSignedIn();
+    }
+
+    match /aq_events/{eventId} {
+      allow read: if isAqSignedIn();
+      allow write: if isAqSignedIn();
     }
   }
 }
