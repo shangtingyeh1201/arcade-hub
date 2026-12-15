@@ -4,6 +4,36 @@
  */
 
 const THUMB_SCENES = {
+  'ns-stairs': `
+    <defs>
+      <linearGradient id="g-ns-bg" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#0f172a"/>
+        <stop offset="100%" stop-color="#1e293b"/>
+      </linearGradient>
+    </defs>
+    <rect width="320" height="180" fill="url(#g-ns-bg)"/>
+    <rect x="0" y="0" width="22" height="180" fill="#334155"/>
+    <rect x="298" y="0" width="22" height="180" fill="#334155"/>
+    <polygon points="22,0 34,14 46,0 58,14 70,0 82,14 94,0 106,14 118,0 130,14 142,0 154,14 166,0 178,14 190,0 202,14 214,0 226,14 238,0 250,14 262,0 274,14 286,0 298,14 298,0" fill="#cbd5e1"/>
+    <rect x="50" y="54" width="84" height="12" rx="4" fill="#3b82f6"/>
+    <rect x="54" y="56" width="76" height="3" fill="#93c5fd"/>
+    <rect x="182" y="92" width="88" height="12" rx="6" fill="#334155" stroke="#f59e0b" stroke-width="2"/>
+    <text x="226" y="102" fill="#fde047" font-size="10" font-weight="bold" text-anchor="middle">▸ ▸ ▸ ▸</text>
+    <rect x="116" y="130" width="88" height="7" rx="3" fill="#22c55e"/>
+    <polyline points="130,144 142,136 178,144 190,136" fill="none" stroke="#94a3b8" stroke-width="2"/>
+    <rect x="44" y="156" width="76" height="9" rx="3" fill="#475569"/>
+    <polygon points="48,156 56,146 64,156 72,146 80,156 88,146 96,156 104,146 112,156" fill="#e2e8f0"/>
+    <g transform="translate(160,112)">
+      <rect x="-8" y="4" width="16" height="8" rx="2" fill="#2563eb"/>
+      <rect x="-9" y="-5" width="18" height="10" rx="3" fill="#ef4444"/>
+      <rect x="-8" y="-2" width="16" height="2.5" fill="#ffffff"/>
+      <circle cx="0" cy="-11" r="8" fill="#fed7aa"/>
+      <path d="M-8,-12 A8,8 0 0,1 8,-12 Z" fill="#dc2626"/>
+      <rect x="-1" y="-14" width="11" height="3" fill="#dc2626"/>
+      <circle cx="0" cy="-10" r="1.4" fill="#0f172a"/><circle cx="4.5" cy="-10" r="1.4" fill="#0f172a"/>
+    </g>
+    <text x="288" y="34" fill="#facc15" font-size="12" font-weight="bold" font-family="monospace" text-anchor="end">B042F</text>
+  `,
   'happy-aquarium': `
     <defs>
       <linearGradient id="g-aq-bg" x1="0" y1="0" x2="0" y2="1">

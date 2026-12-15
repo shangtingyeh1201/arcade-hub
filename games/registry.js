@@ -4,6 +4,20 @@
  */
 export const GAMES = [
   {
+    id: 'ns-stairs',
+    title: '小朋友上下樓梯',
+    category: 'retro',
+    hot: true,
+    description: '精緻懷舊雙模式！經典下樓梯閃尖刺機關，還能一鍵切換上樓梯自動連跳衝上星空！',
+    icon: '🪜',
+    theme: 'linear-gradient(135deg, #0284c7, #ef4444)',
+    orientation: 'portrait',
+    controls: 'none',
+    nativeGestures: true,
+    hint: '按住畫面左／右半側或按 ← / → 移動；右上角可隨時切換「下樓梯」與「上樓梯」雙模式！',
+    load: () => import('./ns-stairs/index.js').then((m) => m.createNsStairsGame)
+  },
+  {
     id: 'happy-aquarium',
     title: '開心水族箱 3D',
     category: 'casual',
