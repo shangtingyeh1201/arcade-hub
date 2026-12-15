@@ -9,6 +9,7 @@ import { authService } from './auth.js';
 import { leaderboard } from './leaderboard.js';
 import { initAuthUI } from './ui-auth.js';
 import { initLeaderboardModal, renderLeaderboardRows } from './ui-leaderboard.js';
+import { initAdminUI } from './ui-admin.js';
 import { renderGameThumbnail } from './thumbnails.js';
 
 // ==================== DOM References ====================
@@ -93,6 +94,7 @@ const authUI = initAuthUI({
 });
 
 const lbModal = initLeaderboardModal(GAMES, () => authService.getCurrentUser());
+initAdminUI();
 
 // ==================== Sound UI ====================
 function syncSoundButtons() {

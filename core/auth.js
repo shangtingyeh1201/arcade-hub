@@ -2,6 +2,9 @@ import { getFirebaseServices } from './firebase.js';
 
 const LOCAL_USERS_KEY = 'arcade_hub_users_v1';
 const LOCAL_SESSION_KEY = 'arcade_hub_session_v1';
+const LOCAL_CONFIG_KEY = 'arcade_hub_auth_config_v1';
+
+export const ADMIN_ACCOUNT_KEY = 'admin';
 
 export function normalizeNickname(raw) {
   return String(raw || '').trim().normalize('NFKC');
@@ -11,14 +14,20 @@ export function nicknameToKey(nickname) {
   return normalizeNickname(nickname).toLowerCase();
 }
 
-function nicknameToEmail(nickname) {
+export function isAdminUser(user) {
+  return Boolean(user && (user.role === 'admin' || nicknameToKey(user.nickname) === ADMIN_ACCOUNT_KEY));
+}
+
+function nicknameToEmail(nickname, authVersion = 0) {
   const key = nicknameToKey(nickname);
   const bytes = new TextEncoder().encode(key);
   let hex = '';
   for (const b of bytes) {
     hex += b.toString(16).padStart(2, '0');
   }
-  return `u_${hex}@arcade-hub.local`;
+  return authVersion > 0
+    ? `u_${hex}_v${authVersion}@arcade-hub.local`
+    : `u_${hex}@arcade-hub.local`;
 }
 
 // ==================== Local Fallback Helpers ====================
@@ -33,6 +42,25 @@ function readLocalUsers() {
 function writeLocalUsers(users) {
   try {
     localStorage.setItem(LOCAL_USERS_KEY, JSON.stringify(users));
+  } catch {
+    // ignore
+  }
+}
+
+function readLocalConfig() {
+  try {
+    const raw = localStorage.getItem(LOCAL_CONFIG_KEY);
+    if (!raw) return { allowSelfRegister: false };
+    const parsed = JSON.parse(raw);
+    return { allowSelfRegister: Boolean(parsed.allowSelfRegister) };
+  } catch {
+    return { allowSelfRegister: false };
+  }
+}
+
+function writeLocalConfig(cfg) {
+  try {
+    localStorage.setItem(LOCAL_CONFIG_KEY, JSON.stringify(cfg));
   } catch {
     // ignore
   }
@@ -59,9 +87,10 @@ function readSession() {
   }
 }
 
+// ==================== Crypto Helpers (Salted PBKDF2-SHA256) ====================
 async function hashPassword(password, saltHex) {
   const enc = new TextEncoder();
-  if (window.crypto?.subtle) {
+  if (typeof window !== 'undefined' && window.crypto?.subtle) {
     const keyMat = await crypto.subtle.importKey(
       'raw',
       enc.encode(password),
@@ -83,7 +112,6 @@ async function hashPassword(password, saltHex) {
       .map((b) => b.toString(16).padStart(2, '0'))
       .join('');
   }
-  // Fallback simple hash if subtle unavailable
   let h = 2166136261;
   const str = `${saltHex}:${password}`;
   for (let i = 0; i < str.length; i++) {
@@ -95,7 +123,7 @@ async function hashPassword(password, saltHex) {
 
 function randomSalt() {
   const arr = new Uint8Array(12);
-  if (window.crypto?.getRandomValues) {
+  if (typeof window !== 'undefined' && window.crypto?.getRandomValues) {
     crypto.getRandomValues(arr);
   } else {
     for (let i = 0; i < arr.length; i++) arr[i] = Math.floor(Math.random() * 256);
@@ -105,28 +133,111 @@ function randomSalt() {
     .join('');
 }
 
+// ==================== Firestore Directory Helpers ====================
+async function fetchCloudConfig(fb) {
+  try {
+    const ref = fb.fsMod.doc(fb.db, 'hub_config', 'auth');
+    const snap = await fb.fsMod.getDoc(ref);
+    if (snap.exists()) {
+      const data = snap.data();
+      return { allowSelfRegister: Boolean(data.allowSelfRegister) };
+    }
+  } catch {
+    // Fallback if rules not yet deployed or offline
+  }
+  return { allowSelfRegister: false };
+}
+
+async function fetchCloudUser(fb, key) {
+  try {
+    const ref = fb.fsMod.doc(fb.db, 'hub_users', key);
+    const snap = await fb.fsMod.getDoc(ref);
+    return snap.exists() ? snap.data() : null;
+  } catch {
+    return null;
+  }
+}
+
+async function upsertCloudUser(fb, key, data) {
+  const ref = fb.fsMod.doc(fb.db, 'hub_users', key);
+  await fb.fsMod.setDoc(ref, data, { merge: true });
+}
+
+async function ensureFirebaseAuthSession(fb, nickname, password, authVersion = 0) {
+  const email = nicknameToEmail(nickname, authVersion);
+  const { auth, authMod } = fb;
+  try {
+    const cred = await authMod.signInWithEmailAndPassword(auth, email, password);
+    return cred.user;
+  } catch (err) {
+    if (
+      err?.code === 'auth/user-not-found' ||
+      err?.code === 'auth/invalid-credential'
+    ) {
+      // Admin-created account or reset authVersion: create its Firebase Auth mirror
+      const cred = await authMod.createUserWithEmailAndPassword(auth, email, password);
+      await authMod.updateProfile(cred.user, { displayName: nickname });
+      return cred.user;
+    }
+    throw err;
+  }
+}
+
+// ==================== Local Fallback Auth ====================
 async function localLoginOrRegister(nickname, password) {
   const key = nicknameToKey(nickname);
   const users = readLocalUsers();
+  const cfg = readLocalConfig();
   const existing = users[key];
+  const now = Date.now();
 
   if (!existing) {
+    if (key !== ADMIN_ACCOUNT_KEY && !cfg.allowSelfRegister) {
+      throw new Error('目前僅限系統管理員建立帳號，請聯繫管理員開通');
+    }
     const salt = randomSalt();
-    const hash = await hashPassword(password, salt);
+    const passwordHash = await hashPassword(password, salt);
     const uid = `local_${key}`;
-    users[key] = { uid, nickname, salt, hash, createdAt: Date.now() };
+    const role = key === ADMIN_ACCOUNT_KEY ? 'admin' : 'user';
+    users[key] = {
+      key,
+      uid,
+      nickname,
+      role,
+      disabled: false,
+      salt,
+      passwordHash,
+      hash: passwordHash,
+      authVersion: 0,
+      createdAt: now,
+      updatedAt: now,
+      lastLoginAt: now
+    };
     writeLocalUsers(users);
-    const user = { uid, nickname, mode: 'local' };
+    const user = { uid, nickname, role, mode: 'local' };
     saveSession(user);
     return { status: 'registered', user };
   }
 
-  const hash = await hashPassword(password, existing.salt);
-  if (hash !== existing.hash) {
-    throw new Error('暱稱已被使用，請輸入正確密碼或更換暱稱');
+  if (existing.disabled) {
+    throw new Error('此帳號已被系統管理員停權，請聯繫管理員');
   }
 
-  const user = { uid: existing.uid, nickname: existing.nickname, mode: 'local' };
+  const storedHash = existing.passwordHash || existing.hash;
+  const hash = await hashPassword(password, existing.salt);
+  if (hash !== storedHash) {
+    throw new Error('帳號或密碼錯誤，請重新確認');
+  }
+
+  existing.lastLoginAt = now;
+  existing.role = existing.role || (key === ADMIN_ACCOUNT_KEY ? 'admin' : 'user');
+  writeLocalUsers(users);
+  const user = {
+    uid: existing.uid,
+    nickname: existing.nickname,
+    role: existing.role,
+    mode: 'local'
+  };
   saveSession(user);
   return { status: 'logged-in', user };
 }
@@ -150,6 +261,10 @@ export const authService = {
     return currentUser;
   },
 
+  isAdmin() {
+    return isAdminUser(currentUser);
+  },
+
   onChange(cb) {
     authListeners.push(cb);
     return () => {
@@ -163,17 +278,28 @@ export const authService = {
 
     return new Promise((resolve) => {
       let settled = false;
-      fb.authMod.onAuthStateChanged(fb.auth, (fbUser) => {
+      fb.authMod.onAuthStateChanged(fb.auth, async (fbUser) => {
         if (fbUser) {
           const cached = readSession();
-          const nickname =
-            fbUser.displayName || cached?.nickname || '玩家';
-          currentUser = {
-            uid: fbUser.uid,
-            nickname,
-            mode: 'cloud'
-          };
-          saveSession(currentUser);
+          const nickname = fbUser.displayName || cached?.nickname || '玩家';
+          const key = nicknameToKey(nickname);
+          const hubDoc = await fetchCloudUser(fb, key);
+
+          if (hubDoc?.disabled) {
+            // Admin disabled this account -> force sign out
+            try { await fb.authMod.signOut(fb.auth); } catch { /* ignore */ }
+            currentUser = null;
+            saveSession(null);
+          } else {
+            const role = hubDoc?.role || (key === ADMIN_ACCOUNT_KEY ? 'admin' : 'user');
+            currentUser = {
+              uid: fbUser.uid,
+              nickname: hubDoc?.nickname || nickname,
+              role,
+              mode: 'cloud'
+            };
+            saveSession(currentUser);
+          }
         } else if (currentUser?.mode === 'cloud') {
           currentUser = null;
           saveSession(null);
@@ -190,9 +316,10 @@ export const authService = {
   async loginOrRegister(rawNickname, rawPassword) {
     const nickname = normalizeNickname(rawNickname);
     const password = String(rawPassword || '');
+    const key = nicknameToKey(nickname);
 
     if (nickname.length < 2 || nickname.length > 16) {
-      throw new Error('暱稱長度須為 2 至 16 個字元');
+      throw new Error('帳號／暱稱長度須為 2 至 16 個字元');
     }
     if (password.length < 6) {
       throw new Error('密碼長度至少須 6 個字元');
@@ -206,50 +333,164 @@ export const authService = {
       return res;
     }
 
-    const email = nicknameToEmail(nickname);
+    const now = Date.now();
     const { auth, authMod } = fb;
 
     try {
-      // 先嘗試註冊：若暱稱未被使用，直接建立帳號並自動登入
-      const cred = await authMod.createUserWithEmailAndPassword(auth, email, password);
+      const hubDoc = await fetchCloudUser(fb, key);
+
+      // 1) Existing managed record in hub_users
+      if (hubDoc) {
+        if (hubDoc.disabled) {
+          throw new Error('此帳號已被系統管理員停權，請聯繫管理員');
+        }
+        const computed = await hashPassword(password, hubDoc.salt);
+        if (computed !== hubDoc.passwordHash) {
+          throw new Error('帳號或密碼錯誤，請重新確認');
+        }
+
+        const authVersion = Number(hubDoc.authVersion) || 0;
+        const fbUser = await ensureFirebaseAuthSession(fb, hubDoc.nickname || nickname, password, authVersion);
+        const role = hubDoc.role || (key === ADMIN_ACCOUNT_KEY ? 'admin' : 'user');
+
+        // Keep UID & lastLoginAt synced
+        try {
+          await upsertCloudUser(fb, key, { uid: fbUser.uid, lastLoginAt: now, updatedAt: now });
+        } catch {
+          // Non-fatal if rules haven't been updated yet
+        }
+
+        currentUser = { uid: fbUser.uid, nickname: hubDoc.nickname || nickname, role, mode: 'cloud' };
+        saveSession(currentUser);
+        notifyListeners();
+        return { status: 'logged-in', user: currentUser };
+      }
+
+      // 2) First-time System Admin activation (`admin`)
+      if (key === ADMIN_ACCOUNT_KEY) {
+        let fbUser;
+        try {
+          const cred = await authMod.createUserWithEmailAndPassword(auth, nicknameToEmail(nickname, 0), password);
+          await authMod.updateProfile(cred.user, { displayName: nickname });
+          fbUser = cred.user;
+        } catch (err) {
+          if (err?.code === 'auth/email-already-in-use') {
+            const cred = await authMod.signInWithEmailAndPassword(auth, nicknameToEmail(nickname, 0), password);
+            fbUser = cred.user;
+          } else {
+            throw err;
+          }
+        }
+        const salt = randomSalt();
+        const passwordHash = await hashPassword(password, salt);
+        try {
+          await upsertCloudUser(fb, key, {
+            key,
+            uid: fbUser.uid,
+            nickname,
+            role: 'admin',
+            disabled: false,
+            salt,
+            passwordHash,
+            authVersion: 0,
+            createdAt: now,
+            updatedAt: now,
+            lastLoginAt: now
+          });
+          await fb.fsMod.setDoc(
+            fb.fsMod.doc(fb.db, 'hub_config', 'auth'),
+            { allowSelfRegister: false, updatedAt: now, updatedBy: key },
+            { merge: true }
+          );
+        } catch {
+          // Even if Firestore rules aren't deployed yet, allow admin login
+        }
+        currentUser = { uid: fbUser.uid, nickname, role: 'admin', mode: 'cloud' };
+        saveSession(currentUser);
+        notifyListeners();
+        return { status: 'registered', user: currentUser };
+      }
+
+      // 3) Check if this is a legacy Firebase Auth user (registered before hub_users existed)
+      const legacyEmail = nicknameToEmail(nickname, 0);
+      try {
+        const cred = await authMod.signInWithEmailAndPassword(auth, legacyEmail, password);
+        const resolvedName = cred.user.displayName || nickname;
+        const salt = randomSalt();
+        const passwordHash = await hashPassword(password, salt);
+        try {
+          await upsertCloudUser(fb, key, {
+            key,
+            uid: cred.user.uid,
+            nickname: resolvedName,
+            role: 'user',
+            disabled: false,
+            salt,
+            passwordHash,
+            authVersion: 0,
+            createdAt: now,
+            updatedAt: now,
+            lastLoginAt: now
+          });
+        } catch {
+          // ignore
+        }
+        currentUser = { uid: cred.user.uid, nickname: resolvedName, role: 'user', mode: 'cloud' };
+        saveSession(currentUser);
+        notifyListeners();
+        return { status: 'logged-in', user: currentUser };
+      } catch (legacyErr) {
+        if (legacyErr?.code === 'auth/wrong-password') {
+          throw new Error('帳號或密碼錯誤，請重新確認');
+        }
+        // Not an existing legacy user -> check self-registration policy
+      }
+
+      // 4) Brand-new user: enforce allowSelfRegister policy
+      const cfg = await fetchCloudConfig(fb);
+      if (!cfg.allowSelfRegister) {
+        throw new Error('目前僅限系統管理員建立帳號，請聯繫管理員開通');
+      }
+
+      const cred = await authMod.createUserWithEmailAndPassword(auth, legacyEmail, password);
       await authMod.updateProfile(cred.user, { displayName: nickname });
-      currentUser = { uid: cred.user.uid, nickname, mode: 'cloud' };
+      const salt = randomSalt();
+      const passwordHash = await hashPassword(password, salt);
+      try {
+        await upsertCloudUser(fb, key, {
+          key,
+          uid: cred.user.uid,
+          nickname,
+          role: 'user',
+          disabled: false,
+          salt,
+          passwordHash,
+          authVersion: 0,
+          createdAt: now,
+          updatedAt: now,
+          lastLoginAt: now
+        });
+      } catch {
+        // ignore
+      }
+      currentUser = { uid: cred.user.uid, nickname, role: 'user', mode: 'cloud' };
       saveSession(currentUser);
       notifyListeners();
       return { status: 'registered', user: currentUser };
     } catch (err) {
-      if (err?.code === 'auth/email-already-in-use') {
-        // 暱稱已存在 -> 嘗試以密碼登入
-        try {
-          const cred = await authMod.signInWithEmailAndPassword(auth, email, password);
-          const resolvedName = cred.user.displayName || nickname;
-          currentUser = { uid: cred.user.uid, nickname: resolvedName, mode: 'cloud' };
-          saveSession(currentUser);
-          notifyListeners();
-          return { status: 'logged-in', user: currentUser };
-        } catch (signInErr) {
-          if (
-            signInErr?.code === 'auth/wrong-password' ||
-            signInErr?.code === 'auth/invalid-credential'
-          ) {
-            throw new Error('暱稱已被使用，請輸入正確密碼或更換暱稱');
-          }
-          if (signInErr?.code === 'auth/too-many-requests') {
-            throw new Error('嘗試次數過多，請稍後再試');
-          }
-          throw new Error(`登入失敗：${signInErr?.message || '請稍後再試'}`);
-        }
-      }
-
       if (err?.code === 'auth/network-request-failed') {
-        // 離線狀態降級使用本機帳號驗證
         const res = await localLoginOrRegister(nickname, password);
         currentUser = res.user;
         notifyListeners();
         return res;
       }
-
-      throw new Error(`註冊失敗：${err?.message || '請稍後再試'}`);
+      if (err?.code === 'auth/too-many-requests') {
+        throw new Error('嘗試次數過多，請稍後再試');
+      }
+      if (err?.code === 'auth/invalid-credential' || err?.code === 'auth/wrong-password') {
+        throw new Error('帳號或密碼錯誤，請重新確認');
+      }
+      throw err instanceof Error ? err : new Error('登入失敗，請稍後再試');
     }
   },
 
@@ -265,5 +506,232 @@ export const authService = {
     currentUser = null;
     saveSession(null);
     notifyListeners();
+  }
+};
+
+// ==================== Admin Management API ====================
+function assertAdmin() {
+  if (!isAdminUser(currentUser)) {
+    throw new Error('權限不足：僅系統管理員（admin）可執行此操作');
+  }
+}
+
+function wrapFirestoreError(err) {
+  if (err?.code === 'permission-denied') {
+    return new Error('雲端權限尚未更新：請先將最新 firestore.rules 發布至 Firebase Console！');
+  }
+  return err instanceof Error ? err : new Error('操作失敗，請稍後再試');
+}
+
+export const adminService = {
+  async getAuthConfig() {
+    assertAdmin();
+    const fb = await getFirebaseServices();
+    if (!fb.online || currentUser?.mode === 'local') {
+      return readLocalConfig();
+    }
+    return fetchCloudConfig(fb);
+  },
+
+  async setAllowSelfRegister(allowed) {
+    assertAdmin();
+    const allowSelfRegister = Boolean(allowed);
+    const fb = await getFirebaseServices();
+    if (!fb.online || currentUser?.mode === 'local') {
+      writeLocalConfig({ allowSelfRegister });
+      return { allowSelfRegister };
+    }
+    try {
+      await fb.fsMod.setDoc(
+        fb.fsMod.doc(fb.db, 'hub_config', 'auth'),
+        { allowSelfRegister, updatedAt: Date.now(), updatedBy: currentUser.nickname },
+        { merge: true }
+      );
+      return { allowSelfRegister };
+    } catch (err) {
+      throw wrapFirestoreError(err);
+    }
+  },
+
+  async listUsers() {
+    assertAdmin();
+    const fb = await getFirebaseServices();
+    if (!fb.online || currentUser?.mode === 'local') {
+      const users = readLocalUsers();
+      return Object.values(users)
+        .map((u) => ({
+          key: u.key || nicknameToKey(u.nickname),
+          uid: u.uid,
+          nickname: u.nickname,
+          role: u.role || (nicknameToKey(u.nickname) === ADMIN_ACCOUNT_KEY ? 'admin' : 'user'),
+          disabled: Boolean(u.disabled),
+          createdAt: u.createdAt || 0,
+          updatedAt: u.updatedAt || 0,
+          lastLoginAt: u.lastLoginAt || 0
+        }))
+        .sort((a, b) => (b.role === 'admin') - (a.role === 'admin') || (b.lastLoginAt || 0) - (a.lastLoginAt || 0));
+    }
+
+    try {
+      const snap = await fb.fsMod.getDocs(fb.fsMod.collection(fb.db, 'hub_users'));
+      const rows = [];
+      snap.forEach((docSnap) => {
+        const u = docSnap.data();
+        rows.push({
+          key: u.key || docSnap.id,
+          uid: u.uid || '',
+          nickname: u.nickname || docSnap.id,
+          role: u.role || (docSnap.id === ADMIN_ACCOUNT_KEY ? 'admin' : 'user'),
+          disabled: Boolean(u.disabled),
+          createdAt: u.createdAt || 0,
+          updatedAt: u.updatedAt || 0,
+          lastLoginAt: u.lastLoginAt || 0
+        });
+      });
+      return rows.sort((a, b) => (b.role === 'admin') - (a.role === 'admin') || (b.lastLoginAt || 0) - (a.lastLoginAt || 0));
+    } catch (err) {
+      throw wrapFirestoreError(err);
+    }
+  },
+
+  async createUser(rawNickname, rawPassword) {
+    assertAdmin();
+    const nickname = normalizeNickname(rawNickname);
+    const password = String(rawPassword || '');
+    const key = nicknameToKey(nickname);
+
+    if (nickname.length < 2 || nickname.length > 16) {
+      throw new Error('帳號／暱稱長度須為 2 至 16 個字元');
+    }
+    if (password.length < 6) {
+      throw new Error('初始密碼長度至少須 6 個字元');
+    }
+    if (key === ADMIN_ACCOUNT_KEY) {
+      throw new Error('無法重複建立系統管理員帳號');
+    }
+
+    const salt = randomSalt();
+    const passwordHash = await hashPassword(password, salt);
+    const now = Date.now();
+    const record = {
+      key,
+      uid: `pending_${key}`,
+      nickname,
+      role: 'user',
+      disabled: false,
+      salt,
+      passwordHash,
+      authVersion: 1,
+      createdAt: now,
+      updatedAt: now,
+      lastLoginAt: 0
+    };
+
+    const fb = await getFirebaseServices();
+    if (!fb.online || currentUser?.mode === 'local') {
+      const users = readLocalUsers();
+      if (users[key]) throw new Error(`帳號「${nickname}」已存在`);
+      users[key] = { ...record, hash: passwordHash };
+      writeLocalUsers(users);
+      return record;
+    }
+
+    try {
+      const existing = await fetchCloudUser(fb, key);
+      if (existing) throw new Error(`帳號「${nickname}」已存在`);
+      await upsertCloudUser(fb, key, record);
+      return record;
+    } catch (err) {
+      throw wrapFirestoreError(err);
+    }
+  },
+
+  async resetUserPassword(key, rawNewPassword) {
+    assertAdmin();
+    const password = String(rawNewPassword || '');
+    if (password.length < 6) {
+      throw new Error('新密碼長度至少須 6 個字元');
+    }
+
+    const salt = randomSalt();
+    const passwordHash = await hashPassword(password, salt);
+    const now = Date.now();
+
+    const fb = await getFirebaseServices();
+    if (!fb.online || currentUser?.mode === 'local') {
+      const users = readLocalUsers();
+      if (!users[key]) throw new Error('找不到該帳號');
+      users[key].salt = salt;
+      users[key].passwordHash = passwordHash;
+      users[key].hash = passwordHash;
+      users[key].authVersion = (Number(users[key].authVersion) || 0) + 1;
+      users[key].updatedAt = now;
+      writeLocalUsers(users);
+      return true;
+    }
+
+    try {
+      const existing = await fetchCloudUser(fb, key);
+      if (!existing) throw new Error('找不到該帳號');
+      const nextVersion = (Number(existing.authVersion) || 0) + 1;
+      await upsertCloudUser(fb, key, {
+        salt,
+        passwordHash,
+        authVersion: nextVersion,
+        updatedAt: now
+      });
+      return true;
+    } catch (err) {
+      throw wrapFirestoreError(err);
+    }
+  },
+
+  async setUserDisabled(key, disabled) {
+    assertAdmin();
+    if (key === ADMIN_ACCOUNT_KEY) {
+      throw new Error('無法停權系統管理員帳號');
+    }
+
+    const fb = await getFirebaseServices();
+    if (!fb.online || currentUser?.mode === 'local') {
+      const users = readLocalUsers();
+      if (!users[key]) throw new Error('找不到該帳號');
+      users[key].disabled = Boolean(disabled);
+      users[key].updatedAt = Date.now();
+      writeLocalUsers(users);
+      return true;
+    }
+
+    try {
+      await upsertCloudUser(fb, key, {
+        disabled: Boolean(disabled),
+        updatedAt: Date.now()
+      });
+      return true;
+    } catch (err) {
+      throw wrapFirestoreError(err);
+    }
+  },
+
+  async deleteUser(key) {
+    assertAdmin();
+    if (key === ADMIN_ACCOUNT_KEY) {
+      throw new Error('無法刪除系統管理員帳號');
+    }
+
+    const fb = await getFirebaseServices();
+    if (!fb.online || currentUser?.mode === 'local') {
+      const users = readLocalUsers();
+      delete users[key];
+      writeLocalUsers(users);
+      return true;
+    }
+
+    try {
+      await fb.fsMod.deleteDoc(fb.fsMod.doc(fb.db, 'hub_users', key));
+      return true;
+    } catch (err) {
+      throw wrapFirestoreError(err);
+    }
   }
 };

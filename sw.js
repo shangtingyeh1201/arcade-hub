@@ -1,4 +1,4 @@
-const CACHE_NAME = 'arcade-hub-v38';
+const CACHE_NAME = 'arcade-hub-v39';
 
 const CORE_ASSETS = [
   './',
@@ -11,6 +11,7 @@ const CORE_ASSETS = [
   './core/auth.js',
   './core/leaderboard.js',
   './core/ui-auth.js',
+  './core/ui-admin.js',
   './core/ui-leaderboard.js',
   './core/game-interface.js',
   './core/storage.js',

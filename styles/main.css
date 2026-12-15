@@ -1492,3 +1492,268 @@ body.in-game {
     grid-template-rows: 40px 40px;
   }
 }
+
+
+/* ==================== System Admin Console ==================== */
+.icon-btn.admin-btn {
+  background: linear-gradient(135deg, #f43f5e, #e11d48);
+  border-color: rgba(255, 255, 255, 0.35);
+  color: #ffffff;
+}
+
+.icon-btn.admin-btn:hover {
+  filter: brightness(1.08);
+}
+
+.admin-modal-card {
+  width: min(94vw, 560px);
+  max-height: 88dvh;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: left;
+}
+
+.admin-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.admin-head h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.admin-summary {
+  margin: 2px 0 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.admin-policy-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid var(--border);
+  cursor: pointer;
+}
+
+.admin-policy-box strong {
+  display: block;
+  font-size: 0.86rem;
+  color: var(--text);
+}
+
+.admin-policy-sub {
+  display: block;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.admin-switch {
+  width: 20px;
+  height: 20px;
+  accent-color: #38bdf8;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.admin-create-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 8px;
+}
+
+.admin-create-form input,
+.admin-search,
+.admin-reset-input {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border-hi);
+  background: rgba(15, 23, 42, 0.85);
+  color: var(--text);
+  font-size: 0.84rem;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.admin-create-form input:focus,
+.admin-search:focus,
+.admin-reset-input:focus {
+  border-color: var(--primary);
+}
+
+.admin-create-btn {
+  padding: 8px 14px;
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+
+.admin-feedback {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.admin-feedback.is-ok {
+  background: rgba(34, 197, 94, 0.16);
+  border: 1px solid rgba(34, 197, 94, 0.4);
+  color: #86efac;
+}
+
+.admin-feedback.is-error {
+  background: rgba(244, 63, 94, 0.16);
+  border: 1px solid rgba(244, 63, 94, 0.4);
+  color: #fda4af;
+}
+
+.admin-user-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  max-height: 38dvh;
+  min-height: 90px;
+}
+
+.admin-empty {
+  text-align: center;
+  padding: 20px 10px;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.admin-user-row {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.admin-user-row.is-disabled {
+  opacity: 0.72;
+  border-color: rgba(244, 63, 94, 0.35);
+}
+
+.admin-user-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.admin-user-title strong {
+  font-size: 0.92rem;
+  color: #f8fafc;
+}
+
+.admin-badge {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.badge-admin {
+  background: rgba(244, 63, 94, 0.22);
+  color: #fda4af;
+}
+
+.badge-user {
+  background: rgba(56, 189, 248, 0.18);
+  color: #7dd3fc;
+}
+
+.badge-ok {
+  background: rgba(34, 197, 94, 0.18);
+  color: #86efac;
+}
+
+.badge-off {
+  background: rgba(244, 63, 94, 0.25);
+  color: #fb7185;
+}
+
+.admin-user-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 3px;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.admin-user-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.admin-act-btn {
+  border: 1px solid var(--border-hi);
+  background: rgba(30, 41, 59, 0.85);
+  color: #f8fafc;
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.admin-act-btn.act-primary {
+  background: var(--primary-strong);
+  border-color: var(--primary);
+}
+
+.admin-act-btn.act-warn {
+  border-color: rgba(245, 158, 11, 0.5);
+  color: #fcd34d;
+}
+
+.admin-act-btn.act-ok {
+  border-color: rgba(34, 197, 94, 0.5);
+  color: #86efac;
+}
+
+.admin-act-btn.act-danger {
+  border-color: rgba(244, 63, 94, 0.5);
+  color: #fda4af;
+}
+
+.admin-reset-box {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding-top: 4px;
+}
+
+@media (max-width: 520px) {
+  .admin-create-form {
+    grid-template-columns: 1fr;
+  }
+  .admin-create-form input,
+  .admin-search,
+  .admin-reset-input {
+    font-size: 16px;
+  }
+  .admin-reset-box {
+    flex-wrap: wrap;
+  }
+}

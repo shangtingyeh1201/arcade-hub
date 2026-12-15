@@ -9,6 +9,36 @@ service cloud.firestore {
       return isAqSignedIn() && exists(/databases/$(database)/documents/aq_users/e25033) && get(/databases/$(database)/documents/aq_users/e25033).data.uid == request.auth.uid;
     }
 
+    function isHubAdmin() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/hub_users/admin)
+        && get(/databases/$(database)/documents/hub_users/admin).data.uid == request.auth.uid;
+    }
+
+    // ==================== Arcade Hub 系統管理員帳號管控 ====================
+    match /hub_users/{accountKey} {
+      allow read: if true;
+      allow create: if isHubAdmin()
+        || (request.auth != null
+          && request.resource.data.uid == request.auth.uid
+          && (accountKey != 'admin' || !exists(/databases/$(database)/documents/hub_users/admin)));
+      allow update: if isHubAdmin()
+        || (request.auth != null
+          && resource.data.disabled != true
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.disabled == resource.data.disabled
+          && request.resource.data.passwordHash == resource.data.passwordHash
+          && request.resource.data.salt == resource.data.salt);
+      allow delete: if isHubAdmin();
+    }
+
+    match /hub_config/{docId} {
+      allow read: if true;
+      allow write: if isHubAdmin()
+        || (docId == 'auth' && request.auth != null && !exists(/databases/$(database)/documents/hub_config/auth));
+    }
+
     // 各遊戲排行榜：所有人可讀取，登入者僅能寫入自己的分數，且分數不可倒退
     match /leaderboards/{gameId}/scores/{uid} {
       allow read: if true;

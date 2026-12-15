@@ -44,6 +44,9 @@
             <button id="btn-open-login" class="icon-btn primary-outline" aria-label="登入或註冊">
               👤 登入
             </button>
+            <button id="btn-open-admin" class="icon-btn admin-btn hidden" title="系統管理員帳號管控" aria-label="帳號管理">
+              🛡️ 管理
+            </button>
             <button id="btn-open-leaderboard" class="icon-btn amber-btn" title="各遊戲排行榜" aria-label="排行榜">
               🏆 排行
             </button>
@@ -249,12 +252,12 @@
     <!-- ==================== 登入 / 註冊對話框 ==================== -->
     <div id="auth-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-label="玩家登入">
       <div class="overlay-card">
-        <h2>🎮 玩家登入 / 註冊</h2>
-        <p class="overlay-desc">首次輸入未使用的暱稱與密碼將自動建立帳號；再次遊玩輸入相同暱稱與密碼即可延續紀錄。</p>
+        <h2>🎮 玩家登入</h2>
+        <p class="overlay-desc">請輸入帳號／暱稱與密碼登入；若尚未擁有帳號，請聯繫系統管理員開通。</p>
         <form id="auth-form" class="auth-form">
           <label class="field-label">
-            <span>玩家暱稱（2–16 字元）</span>
-            <input id="auth-nickname" type="text" minlength="2" maxlength="16" required placeholder="例如：小智87" autocomplete="username" />
+            <span>帳號／暱稱（2–16 字元）</span>
+            <input id="auth-nickname" type="text" minlength="2" maxlength="16" required placeholder="請輸入帳號或暱稱" autocomplete="username" />
           </label>
           <label class="field-label">
             <span>密碼（至少 6 碼）</span>
@@ -277,6 +280,43 @@
         <ul id="lb-modal-list" class="lb-list"></ul>
         <div class="overlay-actions">
           <button id="lb-close" type="button" class="btn-secondary">關閉</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== 系統管理員帳號管控後台 ==================== -->
+    <div id="admin-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-label="系統管理員帳號管控">
+      <div class="overlay-card admin-modal-card">
+        <div class="admin-head">
+          <div>
+            <h2>🛡️ 系統管理員後台</h2>
+            <p id="admin-summary" class="admin-summary">讀取帳號清單中...</p>
+          </div>
+          <button id="btn-admin-refresh" type="button" class="admin-act-btn" title="重新整理">🔄 重整</button>
+        </div>
+
+        <label class="admin-policy-box">
+          <div>
+            <strong>開放玩家自由註冊</strong>
+            <span id="admin-register-status" class="admin-policy-sub">已關閉自由註冊（僅限管理員開帳）</span>
+          </div>
+          <input id="admin-allow-register" type="checkbox" class="admin-switch" />
+        </label>
+
+        <form id="admin-create-form" class="admin-create-form">
+          <input id="admin-new-nick" type="text" minlength="2" maxlength="16" required placeholder="新玩家帳號／暱稱" autocomplete="off" />
+          <input id="admin-new-pass" type="password" minlength="6" maxlength="32" required placeholder="初始密碼（至少 6 碼）" autocomplete="new-password" />
+          <button type="submit" class="btn-primary admin-create-btn">➕ 開帳</button>
+        </form>
+
+        <p id="admin-feedback" class="admin-feedback hidden" role="status"></p>
+
+        <input id="admin-user-search" type="search" class="admin-search" placeholder="🔍 搜尋玩家帳號..." aria-label="搜尋玩家帳號" />
+
+        <ul id="admin-user-list" class="admin-user-list"></ul>
+
+        <div class="overlay-actions">
+          <button id="btn-close-admin" type="button" class="btn-secondary">關閉後台</button>
         </div>
       </div>
     </div>
