@@ -28,13 +28,17 @@ body {
   width: 100%;
   height: 100%;
   height: 100dvh;
-  background: var(--bg);
+  background: #fffbf5;
   color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
   overflow: hidden;
   touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
+}
+
+body.in-game {
+  background: var(--bg);
 }
 
 .hidden {
@@ -78,6 +82,7 @@ body {
   background: var(--l-bg);
   color: var(--l-text);
   padding-top: 0;
+  padding-bottom: 0;
 }
 
 .lobby-header {
@@ -87,6 +92,19 @@ body {
   padding-top: var(--safe-top);
   box-shadow: 0 3px 14px rgba(2, 132, 199, 0.22);
   flex-shrink: 0;
+}
+
+/* iOS PWA 獨立模式（加入主畫面）：避開動態島與系統頂部毛玻璃漸層，讓標題列完全清晰 */
+@media (display-mode: standalone) {
+  .lobby-header {
+    padding-top: calc(var(--safe-top) + 28px);
+  }
+  #game-view {
+    padding-top: 0;
+  }
+  #game-view .game-hud {
+    padding-top: calc(var(--safe-top) + 14px);
+  }
 }
 
 .lobby-header-inner {

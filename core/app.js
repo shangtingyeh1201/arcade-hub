@@ -338,6 +338,8 @@ async function launchGame(gameMeta) {
   lobbyView.setAttribute('aria-hidden', 'true');
   gameView.classList.add('view-active');
   gameView.setAttribute('aria-hidden', 'false');
+  document.body.classList.add('in-game');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#0f172a');
 
   const stats = storage.recordPlay(gameMeta.id);
   hudGameTitle.textContent = gameMeta.title;
@@ -497,6 +499,8 @@ function returnToLobby() {
   gameView.setAttribute('aria-hidden', 'true');
   lobbyView.classList.add('view-active');
   lobbyView.setAttribute('aria-hidden', 'false');
+  document.body.classList.remove('in-game');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#0284c7');
 
   renderLobby();
 }
