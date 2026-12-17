@@ -305,8 +305,8 @@ export const authService = {
           const key = nicknameToKey(nickname);
           const hubDoc = await fetchCloudUser(fb, key);
 
-          if (hubDoc?.disabled) {
-            // Admin disabled this account -> force sign out
+          if (hubDoc?.disabled || hubDoc?.deleted) {
+            // Admin disabled or deleted this account -> force sign out
             try { await fb.authMod.signOut(fb.auth); } catch { /* ignore */ }
             currentUser = null;
             saveSession(null);
@@ -380,6 +380,9 @@ export const authService = {
 
       // 1) Existing managed record in hub_users
       if (hubDoc) {
+        if (hubDoc.deleted) {
+          throw new Error('此帳號已被系統管理員刪除，請聯繫管理員');
+        }
         if (hubDoc.disabled) {
           throw new Error('此帳號已被系統管理員停權，請聯繫管理員');
         }
@@ -657,12 +660,17 @@ export const adminService = {
       try { await ensureAdminDoc(fb); } catch { /* surface below if rules blocked */ }
 
       const map = new Map();
+      const deletedKeys = new Set();
 
       // 1) Read managed accounts from hub_users
       const snap = await fb.fsMod.getDocs(fb.fsMod.collection(fb.db, 'hub_users'));
       snap.forEach((docSnap) => {
         const u = docSnap.data();
         const key = u.key || docSnap.id;
+        if (u.deleted) {
+          deletedKeys.add(key);
+          return;
+        }
         map.set(key, {
           key,
           uid: u.uid || '',
@@ -690,6 +698,7 @@ export const adminService = {
             const nick = normalizeNickname(d.nickname || '');
             if (!nick) return;
             const key = nicknameToKey(nick);
+            if (deletedKeys.has(key)) return;
             const scoreVal = Math.max(0, Number(d.score) || 0);
             const ts = toTimestampMs(d.updatedAt);
 
@@ -773,9 +782,15 @@ export const adminService = {
     }
 
     try {
+      await ensureAdminDoc(fb);
       const existing = await fetchCloudUser(fb, key);
-      if (existing) throw new Error(`帳號「${nickname}」已存在`);
-      await upsertCloudUser(fb, key, record);
+      if (existing && !existing.deleted) throw new Error(`帳號「${nickname}」已存在`);
+      const nextVersion = (Number(existing?.authVersion) || 0) + 1;
+      await upsertCloudUser(fb, key, {
+        ...record,
+        deleted: false,
+        authVersion: nextVersion
+      });
       return record;
     } catch (err) {
       throw wrapFirestoreError(err);
@@ -864,7 +879,7 @@ export const adminService = {
     }
   },
 
-  async deleteUser(key) {
+  async deleteUser(key, fallbackNickname = '') {
     assertAdmin();
     if (key === ADMIN_ACCOUNT_KEY) {
       throw new Error('無法刪除系統管理員帳號');
@@ -879,7 +894,19 @@ export const adminService = {
     }
 
     try {
-      await fb.fsMod.deleteDoc(fb.fsMod.doc(fb.db, 'hub_users', key));
+      await ensureAdminDoc(fb);
+      const existing = await fetchCloudUser(fb, key);
+      const now = Date.now();
+      // 使用軟刪除標記（deleted: true, disabled: true），避免舊排行榜紀錄讓帳號復活，並徹底禁止舊帳密再登入
+      await upsertCloudUser(fb, key, {
+        key,
+        nickname: existing?.nickname || fallbackNickname || key,
+        role: 'user',
+        disabled: true,
+        deleted: true,
+        deletedAt: now,
+        updatedAt: now
+      });
       return true;
     } catch (err) {
       throw wrapFirestoreError(err);

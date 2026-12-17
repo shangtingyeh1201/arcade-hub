@@ -277,7 +277,7 @@ export function initAdminUI(games = []) {
       const ok = window.confirm(`確定要刪除帳號「${user?.nickname || key}」嗎？刪除後該玩家將無法再登入。`);
       if (!ok) return;
       try {
-        await adminService.deleteUser(key);
+        await adminService.deleteUser(key, user?.nickname || key);
         sound.playScore();
         showFeedback(`已刪除帳號「${user?.nickname || key}」`);
         await refreshAll();
