@@ -20,7 +20,8 @@ function escapeHtml(str) {
     .replaceAll('"', '&quot;');
 }
 
-export function initAdminUI() {
+export function initAdminUI(games = []) {
+  const gameIds = Array.isArray(games) ? games.map((g) => g.id).filter(Boolean) : [];
   const modal = document.getElementById('admin-modal');
   const btnOpen = document.getElementById('btn-open-admin');
   const btnClose = document.getElementById('btn-close-admin');
@@ -86,10 +87,12 @@ export function initAdminUI() {
                 <strong>${escapeHtml(u.nickname)}</strong>
                 <span class="admin-badge ${isAdm ? 'badge-admin' : 'badge-user'}">${isAdm ? '🛡️ 管理員' : '👤 玩家'}</span>
                 <span class="admin-badge ${u.disabled ? 'badge-off' : 'badge-ok'}">${u.disabled ? '已停權' : '正常'}</span>
+                ${u.legacy && !isAdm ? '<span class="admin-badge badge-user">歷史帳號</span>' : ''}
               </div>
               <div class="admin-user-meta">
+                <span>遊戲：${u.gamesPlayed || 0} 款 · 總分 ${(u.totalScore || 0).toLocaleString()}</span>
                 <span>建立：${formatTime(u.createdAt)}</span>
-                <span>最後登入：${formatTime(u.lastLoginAt)}</span>
+                <span>最後活躍：${formatTime(u.lastLoginAt)}</span>
               </div>
             </div>
             <div class="admin-user-actions">
@@ -124,7 +127,7 @@ export function initAdminUI() {
     try {
       const [cfg, users] = await Promise.all([
         adminService.getAuthConfig(),
-        adminService.listUsers()
+        adminService.listUsers(gameIds)
       ]);
       if (toggleSelfReg) {
         toggleSelfReg.checked = Boolean(cfg.allowSelfRegister);
@@ -243,7 +246,7 @@ export function initAdminUI() {
       const input = row.querySelector('.admin-reset-input');
       const newPass = input?.value || '';
       try {
-        await adminService.resetUserPassword(key, newPass);
+        await adminService.resetUserPassword(key, newPass, user?.nickname || key);
         sound.playScore();
         expandedResetKey = null;
         showFeedback(`已重設「${user?.nickname || key}」的密碼，下次登入立即生效！`);
@@ -258,7 +261,7 @@ export function initAdminUI() {
     if (action === 'toggle-disable') {
       const nextDisabled = !user?.disabled;
       try {
-        await adminService.setUserDisabled(key, nextDisabled);
+        await adminService.setUserDisabled(key, nextDisabled, user?.nickname || key);
         sound.playScore();
         showFeedback(nextDisabled ? `已停權「${user?.nickname || key}」` : `已恢復「${user?.nickname || key}」登入權限`);
         await refreshAll();

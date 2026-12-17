@@ -94,7 +94,7 @@ const authUI = initAuthUI({
 });
 
 const lbModal = initLeaderboardModal(GAMES, () => authService.getCurrentUser());
-initAdminUI();
+initAdminUI(GAMES);
 
 // ==================== Sound UI ====================
 function syncSoundButtons() {

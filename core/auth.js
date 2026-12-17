@@ -292,6 +292,25 @@ export const authService = {
             saveSession(null);
           } else {
             const role = hubDoc?.role || (key === ADMIN_ACCOUNT_KEY ? 'admin' : 'user');
+            const now = Date.now();
+            // 若為舊玩家（尚未寫入 hub_users）或管理員首次同步，自動補建雲端目錄資料
+            if (!hubDoc) {
+              try {
+                await upsertCloudUser(fb, key, {
+                  key,
+                  uid: fbUser.uid,
+                  nickname,
+                  role,
+                  disabled: false,
+                  authVersion: 0,
+                  createdAt: now,
+                  updatedAt: now,
+                  lastLoginAt: now
+                });
+              } catch {
+                // ignore if rules not published yet
+              }
+            }
             currentUser = {
               uid: fbUser.uid,
               nickname: hubDoc?.nickname || nickname,
@@ -344,23 +363,42 @@ export const authService = {
         if (hubDoc.disabled) {
           throw new Error('此帳號已被系統管理員停權，請聯繫管理員');
         }
-        const computed = await hashPassword(password, hubDoc.salt);
-        if (computed !== hubDoc.passwordHash) {
-          throw new Error('帳號或密碼錯誤，請重新確認');
+        if (hubDoc.passwordHash && hubDoc.salt) {
+          const computed = await hashPassword(password, hubDoc.salt);
+          if (computed !== hubDoc.passwordHash) {
+            throw new Error('帳號或密碼錯誤，請重新確認');
+          }
+          const authVersion = Number(hubDoc.authVersion) || 0;
+          const fbUser = await ensureFirebaseAuthSession(fb, hubDoc.nickname || nickname, password, authVersion);
+          const role = hubDoc.role || (key === ADMIN_ACCOUNT_KEY ? 'admin' : 'user');
+          try {
+            await upsertCloudUser(fb, key, { uid: fbUser.uid, lastLoginAt: now, updatedAt: now });
+          } catch {
+            // ignore
+          }
+          currentUser = { uid: fbUser.uid, nickname: hubDoc.nickname || nickname, role, mode: 'cloud' };
+          saveSession(currentUser);
+          notifyListeners();
+          return { status: 'logged-in', user: currentUser };
         }
-
-        const authVersion = Number(hubDoc.authVersion) || 0;
-        const fbUser = await ensureFirebaseAuthSession(fb, hubDoc.nickname || nickname, password, authVersion);
+        // Legacy auto-synced hub_users doc without passwordHash yet -> verify via Firebase Auth and backfill hash
+        const legacyEmail = nicknameToEmail(hubDoc.nickname || nickname, 0);
+        const cred = await authMod.signInWithEmailAndPassword(auth, legacyEmail, password);
+        const salt = randomSalt();
+        const passwordHash = await hashPassword(password, salt);
         const role = hubDoc.role || (key === ADMIN_ACCOUNT_KEY ? 'admin' : 'user');
-
-        // Keep UID & lastLoginAt synced
         try {
-          await upsertCloudUser(fb, key, { uid: fbUser.uid, lastLoginAt: now, updatedAt: now });
+          await upsertCloudUser(fb, key, {
+            uid: cred.user.uid,
+            salt,
+            passwordHash,
+            lastLoginAt: now,
+            updatedAt: now
+          });
         } catch {
-          // Non-fatal if rules haven't been updated yet
+          // ignore
         }
-
-        currentUser = { uid: fbUser.uid, nickname: hubDoc.nickname || nickname, role, mode: 'cloud' };
+        currentUser = { uid: cred.user.uid, nickname: hubDoc.nickname || nickname, role, mode: 'cloud' };
         saveSession(currentUser);
         notifyListeners();
         return { status: 'logged-in', user: currentUser };
@@ -523,6 +561,25 @@ function wrapFirestoreError(err) {
   return err instanceof Error ? err : new Error('操作失敗，請稍後再試');
 }
 
+async function ensureAdminDoc(fb) {
+  if (!fb.online || !fb.auth.currentUser) return;
+  const existing = await fetchCloudUser(fb, ADMIN_ACCOUNT_KEY);
+  if (!existing || existing.uid !== fb.auth.currentUser.uid) {
+    const now = Date.now();
+    await upsertCloudUser(fb, ADMIN_ACCOUNT_KEY, {
+      key: ADMIN_ACCOUNT_KEY,
+      uid: fb.auth.currentUser.uid,
+      nickname: currentUser?.nickname || 'admin',
+      role: 'admin',
+      disabled: false,
+      authVersion: Number(existing?.authVersion) || 0,
+      createdAt: existing?.createdAt || now,
+      updatedAt: now,
+      lastLoginAt: now
+    });
+  }
+}
+
 export const adminService = {
   async getAuthConfig() {
     assertAdmin();
@@ -542,6 +599,7 @@ export const adminService = {
       return { allowSelfRegister };
     }
     try {
+      await ensureAdminDoc(fb);
       await fb.fsMod.setDoc(
         fb.fsMod.doc(fb.db, 'hub_config', 'auth'),
         { allowSelfRegister, updatedAt: Date.now(), updatedBy: currentUser.nickname },
@@ -553,7 +611,7 @@ export const adminService = {
     }
   },
 
-  async listUsers() {
+  async listUsers(gameIds = []) {
     assertAdmin();
     const fb = await getFirebaseServices();
     if (!fb.online || currentUser?.mode === 'local') {
@@ -565,6 +623,9 @@ export const adminService = {
           nickname: u.nickname,
           role: u.role || (nicknameToKey(u.nickname) === ADMIN_ACCOUNT_KEY ? 'admin' : 'user'),
           disabled: Boolean(u.disabled),
+          legacy: false,
+          gamesPlayed: 0,
+          totalScore: 0,
           createdAt: u.createdAt || 0,
           updatedAt: u.updatedAt || 0,
           lastLoginAt: u.lastLoginAt || 0
@@ -573,22 +634,77 @@ export const adminService = {
     }
 
     try {
+      try { await ensureAdminDoc(fb); } catch { /* surface below if rules blocked */ }
+
+      const map = new Map();
+
+      // 1) Read managed accounts from hub_users
       const snap = await fb.fsMod.getDocs(fb.fsMod.collection(fb.db, 'hub_users'));
-      const rows = [];
       snap.forEach((docSnap) => {
         const u = docSnap.data();
-        rows.push({
-          key: u.key || docSnap.id,
+        const key = u.key || docSnap.id;
+        map.set(key, {
+          key,
           uid: u.uid || '',
           nickname: u.nickname || docSnap.id,
           role: u.role || (docSnap.id === ADMIN_ACCOUNT_KEY ? 'admin' : 'user'),
           disabled: Boolean(u.disabled),
+          legacy: !u.passwordHash,
+          gamesPlayed: 0,
+          totalScore: 0,
           createdAt: u.createdAt || 0,
           updatedAt: u.updatedAt || 0,
           lastLoginAt: u.lastLoginAt || 0
         });
       });
-      return rows.sort((a, b) => (b.role === 'admin') - (a.role === 'admin') || (b.lastLoginAt || 0) - (a.lastLoginAt || 0));
+
+      // 2) Scan all game leaderboards to discover legacy players & aggregate stats
+      if (Array.isArray(gameIds) && gameIds.length > 0) {
+        const lbResults = await Promise.allSettled(
+          gameIds.map((gid) => fb.fsMod.getDocs(fb.fsMod.collection(fb.db, 'leaderboards', gid, 'scores')))
+        );
+        for (const res of lbResults) {
+          if (res.status !== 'fulfilled') continue;
+          res.value.forEach((docSnap) => {
+            const d = docSnap.data();
+            const nick = normalizeNickname(d.nickname || '');
+            if (!nick) return;
+            const key = nicknameToKey(nick);
+            const scoreVal = Math.max(0, Number(d.score) || 0);
+            const ts = Number(d.updatedAt) || 0;
+
+            let entry = map.get(key);
+            if (!entry) {
+              entry = {
+                key,
+                uid: d.uid || docSnap.id,
+                nickname: nick,
+                role: key === ADMIN_ACCOUNT_KEY ? 'admin' : 'user',
+                disabled: false,
+                legacy: true,
+                gamesPlayed: 0,
+                totalScore: 0,
+                createdAt: ts,
+                updatedAt: ts,
+                lastLoginAt: ts
+              };
+              map.set(key, entry);
+            }
+            entry.gamesPlayed += 1;
+            entry.totalScore += scoreVal;
+            if (!entry.uid && (d.uid || docSnap.id)) entry.uid = d.uid || docSnap.id;
+            if (ts > (entry.lastLoginAt || 0)) entry.lastLoginAt = ts;
+            if (!entry.createdAt || (ts > 0 && ts < entry.createdAt)) entry.createdAt = ts;
+          });
+        }
+      }
+
+      return Array.from(map.values()).sort(
+        (a, b) =>
+          (b.role === 'admin') - (a.role === 'admin') ||
+          (b.lastLoginAt || 0) - (a.lastLoginAt || 0) ||
+          (b.totalScore || 0) - (a.totalScore || 0)
+      );
     } catch (err) {
       throw wrapFirestoreError(err);
     }
@@ -646,7 +762,7 @@ export const adminService = {
     }
   },
 
-  async resetUserPassword(key, rawNewPassword) {
+  async resetUserPassword(key, rawNewPassword, fallbackNickname = '') {
     assertAdmin();
     const password = String(rawNewPassword || '');
     if (password.length < 6) {
@@ -671,13 +787,19 @@ export const adminService = {
     }
 
     try {
+      await ensureAdminDoc(fb);
       const existing = await fetchCloudUser(fb, key);
-      if (!existing) throw new Error('找不到該帳號');
-      const nextVersion = (Number(existing.authVersion) || 0) + 1;
+      const nextVersion = (Number(existing?.authVersion) || 0) + 1;
       await upsertCloudUser(fb, key, {
+        key,
+        nickname: existing?.nickname || fallbackNickname || key,
+        role: existing?.role || (key === ADMIN_ACCOUNT_KEY ? 'admin' : 'user'),
+        disabled: Boolean(existing?.disabled),
+        uid: existing?.uid || `pending_${key}`,
         salt,
         passwordHash,
         authVersion: nextVersion,
+        createdAt: existing?.createdAt || now,
         updatedAt: now
       });
       return true;
@@ -686,7 +808,7 @@ export const adminService = {
     }
   },
 
-  async setUserDisabled(key, disabled) {
+  async setUserDisabled(key, disabled, fallbackNickname = '') {
     assertAdmin();
     if (key === ADMIN_ACCOUNT_KEY) {
       throw new Error('無法停權系統管理員帳號');
@@ -703,9 +825,18 @@ export const adminService = {
     }
 
     try {
+      await ensureAdminDoc(fb);
+      const existing = await fetchCloudUser(fb, key);
+      const now = Date.now();
       await upsertCloudUser(fb, key, {
+        key,
+        nickname: existing?.nickname || fallbackNickname || key,
+        role: existing?.role || 'user',
         disabled: Boolean(disabled),
-        updatedAt: Date.now()
+        uid: existing?.uid || `pending_${key}`,
+        authVersion: Number(existing?.authVersion) || 0,
+        createdAt: existing?.createdAt || now,
+        updatedAt: now
       });
       return true;
     } catch (err) {
