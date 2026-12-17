@@ -132,6 +132,7 @@ export const leaderboard = {
       snap.forEach((docSnap) => {
         const d = docSnap.data();
         rows.push({
+          docId: docSnap.id,
           uid: d.uid || docSnap.id,
           nickname: d.nickname || '匿名玩家',
           nicknameKey: d.nicknameKey || nicknameToKey(d.nickname || ''),
@@ -157,6 +158,42 @@ export const leaderboard = {
     } catch (err) {
       console.warn('[Leaderboard] 雲端讀取失敗，改用本機快取:', err);
       return getLocalTop(gameId, limitCount);
+    }
+  },
+
+  /**
+   * 管理員刪除指定遊戲排行榜上的某筆紀錄（同步清除雲端與本機快取）
+   */
+  async deleteScore(gameId, { docId = '', uid = '', nicknameKey = '' } = {}) {
+    // 1) 移除本機快取
+    const boards = readLocalBoards();
+    if (boards[gameId]) {
+      if (nicknameKey && boards[gameId][nicknameKey]) {
+        delete boards[gameId][nicknameKey];
+      }
+      for (const [k, v] of Object.entries(boards[gameId])) {
+        if ((uid && v?.uid === uid) || (docId && v?.uid === docId)) {
+          delete boards[gameId][k];
+        }
+      }
+      writeLocalBoards(boards);
+    }
+
+    // 2) 刪除雲端 Firestore 紀錄
+    const fb = await getFirebaseServices();
+    if (!fb.online || !fb.auth.currentUser) return { synced: false };
+
+    const targetId = docId || uid;
+    if (!targetId) return { synced: false };
+
+    try {
+      await fb.fsMod.deleteDoc(fb.fsMod.doc(fb.db, 'leaderboards', gameId, 'scores', targetId));
+      return { synced: true };
+    } catch (err) {
+      if (err?.code === 'permission-denied') {
+        throw new Error('雲端權限不足：請先將含 allow delete 的最新 firestore.rules 發布至 Firebase Console！');
+      }
+      throw err instanceof Error ? err : new Error('刪除排行榜紀錄失敗');
     }
   },
 

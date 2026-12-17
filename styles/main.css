@@ -1757,3 +1757,19 @@ body.in-game {
     flex-wrap: wrap;
   }
 }
+
+.lb-del-btn {
+  border: 1px solid rgba(244, 63, 94, 0.45);
+  background: rgba(244, 63, 94, 0.16);
+  color: #fda4af;
+  border-radius: 7px;
+  padding: 3px 7px;
+  font-size: 0.78rem;
+  cursor: pointer;
+  margin-left: 6px;
+  flex-shrink: 0;
+}
+
+.lb-del-btn:hover {
+  background: rgba(244, 63, 94, 0.32);
+}
