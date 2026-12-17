@@ -97,7 +97,8 @@ export function initLeaderboardModal(games, getCurrentUser) {
       await leaderboard.deleteScore(selectEl.value, {
         docId: btn.dataset.docId,
         uid: btn.dataset.uid,
-        nicknameKey: btn.dataset.key
+        nicknameKey: btn.dataset.key,
+        nickname: btn.dataset.nick
       });
       sound.playScore();
       await loadGameBoard(selectEl.value);

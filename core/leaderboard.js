@@ -162,33 +162,70 @@ export const leaderboard = {
   },
 
   /**
-   * 管理員刪除指定遊戲排行榜上的某筆紀錄（同步清除雲端與本機快取）
+   * 管理員刪除指定遊戲排行榜上的某筆紀錄（同步清除雲端所有同暱稱/UID 文件與本機快取）
    */
-  async deleteScore(gameId, { docId = '', uid = '', nicknameKey = '' } = {}) {
-    // 1) 移除本機快取
+  async deleteScore(gameId, { docId = '', uid = '', nicknameKey = '', nickname = '' } = {}) {
+    const targetKey = nicknameKey || (nickname ? nicknameToKey(nickname) : '');
+
+    // 1) 移除本機排行榜快取（比對 key、暱稱與 uid）
     const boards = readLocalBoards();
     if (boards[gameId]) {
-      if (nicknameKey && boards[gameId][nicknameKey]) {
-        delete boards[gameId][nicknameKey];
-      }
       for (const [k, v] of Object.entries(boards[gameId])) {
-        if ((uid && v?.uid === uid) || (docId && v?.uid === docId)) {
+        const vKey = v?.nicknameKey || nicknameToKey(v?.nickname || k);
+        if (
+          (targetKey && (k === targetKey || vKey === targetKey)) ||
+          (uid && v?.uid === uid) ||
+          (docId && v?.uid === docId)
+        ) {
           delete boards[gameId][k];
         }
       }
       writeLocalBoards(boards);
     }
 
-    // 2) 刪除雲端 Firestore 紀錄
+    // 2) 同步移除待上傳佇列中的同款紀錄
+    try {
+      const pending = JSON.parse(localStorage.getItem(PENDING_SYNC_KEY) || '[]');
+      if (Array.isArray(pending) && pending.length > 0) {
+        const filtered = pending.filter((item) => {
+          if (item.gameId !== gameId) return true;
+          const iKey = item.nicknameKey || nicknameToKey(item.nickname || '');
+          if (targetKey && iKey === targetKey) return false;
+          if (uid && item.uid === uid) return false;
+          return true;
+        });
+        localStorage.setItem(PENDING_SYNC_KEY, JSON.stringify(filtered));
+      }
+    } catch {
+      // ignore
+    }
+
+    // 3) 刪除雲端 Firestore 紀錄（含同暱稱的多筆不同 UID 文件）
     const fb = await getFirebaseServices();
     if (!fb.online || !fb.auth.currentUser) return { synced: false };
 
-    const targetId = docId || uid;
-    if (!targetId) return { synced: false };
-
     try {
-      await fb.fsMod.deleteDoc(fb.fsMod.doc(fb.db, 'leaderboards', gameId, 'scores', targetId));
-      return { synced: true };
+      const colRef = fb.fsMod.collection(fb.db, 'leaderboards', gameId, 'scores');
+      const idsToDelete = new Set();
+      if (docId) idsToDelete.add(docId);
+      if (uid) idsToDelete.add(uid);
+
+      // 掃描該遊戲排行榜找出所有同暱稱的文件一併刪除（避免不同 UID 重複殘留）
+      if (targetKey) {
+        const snap = await fb.fsMod.getDocs(colRef);
+        snap.forEach((docSnap) => {
+          const d = docSnap.data();
+          const dKey = d.nicknameKey || nicknameToKey(d.nickname || '');
+          if (dKey === targetKey) {
+            idsToDelete.add(docSnap.id);
+          }
+        });
+      }
+
+      for (const id of idsToDelete) {
+        await fb.fsMod.deleteDoc(fb.fsMod.doc(fb.db, 'leaderboards', gameId, 'scores', id));
+      }
+      return { synced: true, deletedCount: idsToDelete.size };
     } catch (err) {
       if (err?.code === 'permission-denied') {
         throw new Error('雲端權限不足：請先將含 allow delete 的最新 firestore.rules 發布至 Firebase Console！');
