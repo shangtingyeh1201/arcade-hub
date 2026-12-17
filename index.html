@@ -37,12 +37,12 @@
 
           <div class="header-actions">
             <div id="user-chip" class="user-chip hidden">
-              <span class="user-avatar" aria-hidden="true">👤</span>
+              <span id="user-avatar-label" class="user-avatar" aria-hidden="true">🕹️</span>
               <span id="user-nickname-label" class="user-name"></span>
               <button id="btn-logout" class="chip-btn" title="登出" aria-label="登出">登出</button>
             </div>
             <button id="btn-open-login" class="icon-btn primary-outline" aria-label="登入或註冊">
-              👤 登入
+              👤 登入 / 註冊
             </button>
             <button id="btn-open-admin" class="icon-btn admin-btn hidden" title="系統管理員帳號管控" aria-label="帳號管理">
               🛡️ 管理
@@ -103,7 +103,7 @@
       </main>
 
       <footer class="lobby-footer">
-        <p>Arcade Hub · 支援雲端排行榜與 PWA 離線遊玩 · 首次輸入暱稱與密碼即自動註冊</p>
+        <p>Arcade Hub · 支援雲端排行榜與 PWA 離線遊玩 · 登入或註冊帳號即可挑戰全站紀錄</p>
       </footer>
     </section>
 
@@ -249,26 +249,114 @@
       </div>
     </section>
 
-    <!-- ==================== 登入 / 註冊對話框 ==================== -->
-    <div id="auth-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-label="玩家登入">
-      <div class="overlay-card">
-        <h2>🎮 玩家登入</h2>
-        <p class="overlay-desc">請輸入帳號／暱稱與密碼登入；若尚未擁有帳號，請聯繫系統管理員開通。</p>
-        <form id="auth-form" class="auth-form">
-          <label class="field-label">
-            <span>帳號／暱稱（2–16 字元）</span>
-            <input id="auth-nickname" type="text" minlength="2" maxlength="16" required placeholder="請輸入帳號或暱稱" autocomplete="username" />
-          </label>
-          <label class="field-label">
-            <span>密碼（至少 6 碼）</span>
-            <input id="auth-password" type="password" minlength="6" maxlength="64" required placeholder="請輸入密碼" autocomplete="current-password" />
-          </label>
-          <p id="auth-error" class="auth-error hidden" role="alert"></p>
-          <div class="overlay-actions">
-            <button id="auth-submit" type="submit" class="btn-primary">進入大廳</button>
-            <button id="auth-cancel" type="button" class="btn-ghost">先逛逛</button>
-          </div>
-        </form>
+    <!-- ==================== 登入 / 註冊雙分頁對話框 ==================== -->
+    <div id="auth-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
+      <div class="overlay-card auth-card">
+        <div class="auth-hero">
+          <button id="auth-close-x" type="button" class="auth-close-btn" aria-label="關閉視窗">✕</button>
+          <div id="auth-avatar-preview" class="auth-avatar-badge" aria-hidden="true">🕹️</div>
+          <h2 id="auth-modal-title">歡迎回到 Arcade Hub</h2>
+          <p id="auth-modal-subtitle" class="auth-subtitle">登入帳號同步雲端成績與全站排行榜</p>
+        </div>
+
+        <div class="auth-tabs" role="tablist" aria-label="登入或註冊切換">
+          <button id="auth-tab-login" type="button" class="auth-tab active" role="tab" aria-selected="true" data-mode="login">🔑 會員登入</button>
+          <button id="auth-tab-register" type="button" class="auth-tab" role="tab" aria-selected="false" data-mode="register">✨ 免費註冊</button>
+        </div>
+
+        <div class="auth-body">
+          <!-- ===== 登入表單 ===== -->
+          <form id="auth-login-form" class="auth-form" novalidate>
+            <label class="auth-field">
+              <span class="auth-field-head">
+                <span>帳號／暱稱</span>
+                <span class="auth-field-hint">2–16 字元</span>
+              </span>
+              <input id="auth-login-nick" type="text" minlength="2" maxlength="16" required placeholder="請輸入你的帳號或暱稱" autocomplete="username" />
+            </label>
+
+            <label class="auth-field">
+              <span class="auth-field-head">
+                <span>密碼</span>
+              </span>
+              <div class="password-input-wrap">
+                <input id="auth-login-pass" type="password" minlength="6" maxlength="64" required placeholder="請輸入密碼（至少 6 碼）" autocomplete="current-password" />
+                <button type="button" class="pw-toggle-btn" data-target="auth-login-pass" aria-label="顯示或隱藏密碼" title="顯示密碼">👁️</button>
+              </div>
+            </label>
+
+            <p id="auth-login-error" class="auth-error hidden" role="alert"></p>
+
+            <button id="auth-login-submit" type="submit" class="btn-auth-primary">🚀 登入大廳</button>
+
+            <div class="auth-switch-row">
+              <span>還沒有玩家帳號？</span>
+              <button id="btn-goto-register" type="button" class="auth-link-btn">立即免費註冊 →</button>
+            </div>
+          </form>
+
+          <!-- ===== 註冊表單 ===== -->
+          <form id="auth-register-form" class="auth-form hidden" novalidate>
+            <div id="reg-policy-banner" class="reg-policy-banner hidden" role="status"></div>
+
+            <div id="reg-fields-wrap" class="reg-fields-wrap">
+              <div class="auth-field">
+                <span class="auth-field-head">
+                  <span>選擇專屬頭像</span>
+                  <span id="reg-avatar-name" class="auth-field-hint">點擊切換</span>
+                </span>
+                <div id="reg-avatar-grid" class="avatar-picker-grid" role="radiogroup" aria-label="選擇玩家頭像"></div>
+              </div>
+
+              <label class="auth-field">
+                <span class="auth-field-head">
+                  <span>玩家帳號／暱稱</span>
+                  <span id="reg-nick-status" class="field-check-status">2–16 字元</span>
+                </span>
+                <input id="auth-reg-nick" type="text" minlength="2" maxlength="16" required placeholder="例如：小宇、街機王" autocomplete="username" />
+              </label>
+
+              <label class="auth-field">
+                <span class="auth-field-head">
+                  <span>設定密碼</span>
+                  <span id="reg-pass-status" class="field-check-status">至少 6 碼</span>
+                </span>
+                <div class="password-input-wrap">
+                  <input id="auth-reg-pass" type="password" minlength="6" maxlength="64" required placeholder="請輸入 6 碼以上密碼" autocomplete="new-password" />
+                  <button type="button" class="pw-toggle-btn" data-target="auth-reg-pass" aria-label="顯示或隱藏密碼" title="顯示密碼">👁️</button>
+                </div>
+                <div class="pw-strength" aria-hidden="true">
+                  <span id="pw-bar-1" class="pw-bar"></span>
+                  <span id="pw-bar-2" class="pw-bar"></span>
+                  <span id="pw-bar-3" class="pw-bar"></span>
+                  <span id="pw-strength-label" class="pw-strength-label"></span>
+                </div>
+              </label>
+
+              <label class="auth-field">
+                <span class="auth-field-head">
+                  <span>確認密碼</span>
+                  <span id="reg-confirm-status" class="field-check-status">再輸入一次</span>
+                </span>
+                <div class="password-input-wrap">
+                  <input id="auth-reg-confirm" type="password" minlength="6" maxlength="64" required placeholder="請再次輸入相同密碼" autocomplete="new-password" />
+                  <button type="button" class="pw-toggle-btn" data-target="auth-reg-confirm" aria-label="顯示或隱藏密碼" title="顯示密碼">👁️</button>
+                </div>
+              </label>
+
+              <p id="auth-reg-error" class="auth-error hidden" role="alert"></p>
+
+              <button id="auth-reg-submit" type="submit" class="btn-auth-register">🎉 建立帳號並進入大廳</button>
+            </div>
+
+            <div class="auth-switch-row">
+              <span>已經有帳號了？</span>
+              <button id="btn-goto-login" type="button" class="auth-link-btn">返回會員登入 →</button>
+            </div>
+          </form>
+
+          <button id="auth-cancel" type="button" class="auth-guest-btn">先逛逛，稍後再登入</button>
+        </div>
       </div>
     </div>
 

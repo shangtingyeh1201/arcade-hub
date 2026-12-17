@@ -6,6 +6,19 @@ const LOCAL_CONFIG_KEY = 'arcade_hub_auth_config_v1';
 
 export const ADMIN_ACCOUNT_KEY = 'admin';
 
+export const AVATAR_CHOICES = [
+  '🕹️', '👾', '🦊', '🐱', '🐼',
+  '🐸', '🦄', '🚀', '⭐', '🍦'
+];
+
+export const DEFAULT_AVATAR = '🕹️';
+
+export function sanitizeAvatar(raw) {
+  const str = String(raw || '').trim();
+  if (AVATAR_CHOICES.includes(str)) return str;
+  return DEFAULT_AVATAR;
+}
+
 export function normalizeNickname(raw) {
   return String(raw || '').trim().normalize('NFKC');
 }
@@ -204,14 +217,36 @@ async function ensureFirebaseAuthSession(fb, nickname, password, authVersion = 0
 }
 
 // ==================== Local Fallback Auth ====================
-async function localLoginOrRegister(nickname, password) {
+async function localLoginOrRegister(nickname, password, options = {}) {
+  const { mode = 'auto', avatar } = options;
   const key = nicknameToKey(nickname);
   const users = readLocalUsers();
   const cfg = readLocalConfig();
   const existing = users[key];
   const now = Date.now();
 
-  if (!existing) {
+  if (mode === 'register') {
+    if (key === ADMIN_ACCOUNT_KEY) {
+      throw new Error('admin 為系統保留帳號，請直接從登入分頁登入');
+    }
+    if (!cfg.allowSelfRegister) {
+      throw new Error('目前尚未開放自由註冊，請聯繫系統管理員開通帳號');
+    }
+    if (existing && !existing.deleted) {
+      throw new Error('此帳號／暱稱已被註冊，請直接登入或換一個名稱');
+    }
+    if (existing?.deleted) {
+      throw new Error('此帳號已被系統管理員停用，請換一個名稱或聯繫管理員');
+    }
+  }
+
+  if (!existing || existing.deleted) {
+    if (existing?.deleted) {
+      throw new Error('此帳號已被系統管理員刪除，請聯繫管理員');
+    }
+    if (mode === 'login' && key !== ADMIN_ACCOUNT_KEY) {
+      throw new Error('查無此帳號，請確認拼字或切換至「註冊」建立新帳號');
+    }
     if (key !== ADMIN_ACCOUNT_KEY && !cfg.allowSelfRegister) {
       throw new Error('目前僅限系統管理員建立帳號，請聯繫管理員開通');
     }
@@ -219,12 +254,15 @@ async function localLoginOrRegister(nickname, password) {
     const passwordHash = await hashPassword(password, salt);
     const uid = `local_${key}`;
     const role = key === ADMIN_ACCOUNT_KEY ? 'admin' : 'user';
+    const chosenAvatar = sanitizeAvatar(avatar);
     users[key] = {
       key,
       uid,
       nickname,
+      avatar: chosenAvatar,
       role,
       disabled: false,
+      deleted: false,
       salt,
       passwordHash,
       hash: passwordHash,
@@ -234,7 +272,7 @@ async function localLoginOrRegister(nickname, password) {
       lastLoginAt: now
     };
     writeLocalUsers(users);
-    const user = { uid, nickname, role, mode: 'local' };
+    const user = { uid, nickname, avatar: chosenAvatar, role, mode: 'local' };
     saveSession(user);
     return { status: 'registered', user };
   }
@@ -255,6 +293,7 @@ async function localLoginOrRegister(nickname, password) {
   const user = {
     uid: existing.uid,
     nickname: existing.nickname,
+    avatar: sanitizeAvatar(existing.avatar),
     role: existing.role,
     mode: 'local'
   };
@@ -334,6 +373,7 @@ export const authService = {
             currentUser = {
               uid: fbUser.uid,
               nickname: hubDoc?.nickname || nickname,
+              avatar: sanitizeAvatar(hubDoc?.avatar || cached?.avatar),
               role,
               mode: 'cloud'
             };
@@ -352,7 +392,29 @@ export const authService = {
     });
   },
 
-  async loginOrRegister(rawNickname, rawPassword) {
+  async getAuthPolicy() {
+    const fb = await getFirebaseServices();
+    if (!fb.online) {
+      return readLocalConfig();
+    }
+    const cfg = await fetchCloudConfig(fb);
+    writeLocalConfig(cfg);
+    return cfg;
+  },
+
+  async login(rawNickname, rawPassword) {
+    return this.loginOrRegister(rawNickname, rawPassword, { mode: 'login' });
+  },
+
+  async register(rawNickname, rawPassword, options = {}) {
+    return this.loginOrRegister(rawNickname, rawPassword, {
+      mode: 'register',
+      avatar: options.avatar
+    });
+  },
+
+  async loginOrRegister(rawNickname, rawPassword, options = {}) {
+    const { mode = 'auto', avatar } = options;
     const nickname = normalizeNickname(rawNickname);
     const password = String(rawPassword || '');
     const key = nicknameToKey(nickname);
@@ -363,10 +425,13 @@ export const authService = {
     if (password.length < 6) {
       throw new Error('密碼長度至少須 6 個字元');
     }
+    if (mode === 'register' && key === ADMIN_ACCOUNT_KEY) {
+      throw new Error('admin 為系統保留帳號，請直接從登入分頁登入');
+    }
 
     const fb = await getFirebaseServices();
     if (!fb.online) {
-      const res = await localLoginOrRegister(nickname, password);
+      const res = await localLoginOrRegister(nickname, password, { mode, avatar });
       currentUser = res.user;
       notifyListeners();
       return res;
@@ -377,6 +442,65 @@ export const authService = {
 
     try {
       const hubDoc = await fetchCloudUser(fb, key);
+
+      // 0) Explicit register mode: prevent overwriting existing accounts
+      if (mode === 'register') {
+        const cfg = await fetchCloudConfig(fb);
+        writeLocalConfig(cfg);
+        if (!cfg.allowSelfRegister) {
+          throw new Error('目前尚未開放自由註冊，請聯繫系統管理員開通帳號');
+        }
+        if (hubDoc && !hubDoc.deleted) {
+          throw new Error('此帳號／暱稱已被註冊，請直接登入或換一個名稱');
+        }
+        if (hubDoc?.deleted) {
+          throw new Error('此帳號已被系統管理員停用，請換一個名稱或聯繫管理員');
+        }
+
+        const chosenAvatar = sanitizeAvatar(avatar);
+        const legacyEmail = nicknameToEmail(nickname, 0);
+        let cred;
+        try {
+          cred = await authMod.createUserWithEmailAndPassword(auth, legacyEmail, password);
+        } catch (regErr) {
+          if (regErr?.code === 'auth/email-already-in-use') {
+            throw new Error('此帳號／暱稱已被註冊，請切換至「登入」分頁登入');
+          }
+          throw regErr;
+        }
+        await authMod.updateProfile(cred.user, { displayName: nickname });
+        const salt = randomSalt();
+        const passwordHash = await hashPassword(password, salt);
+        try {
+          await upsertCloudUser(fb, key, {
+            key,
+            uid: cred.user.uid,
+            nickname,
+            avatar: chosenAvatar,
+            role: 'user',
+            disabled: false,
+            deleted: false,
+            salt,
+            passwordHash,
+            authVersion: 0,
+            createdAt: now,
+            updatedAt: now,
+            lastLoginAt: now
+          });
+        } catch {
+          // ignore
+        }
+        currentUser = {
+          uid: cred.user.uid,
+          nickname,
+          avatar: chosenAvatar,
+          role: 'user',
+          mode: 'cloud'
+        };
+        saveSession(currentUser);
+        notifyListeners();
+        return { status: 'registered', user: currentUser };
+      }
 
       // 1) Existing managed record in hub_users
       if (hubDoc) {
@@ -399,7 +523,13 @@ export const authService = {
           } catch {
             // ignore
           }
-          currentUser = { uid: fbUser.uid, nickname: hubDoc.nickname || nickname, role, mode: 'cloud' };
+          currentUser = {
+            uid: fbUser.uid,
+            nickname: hubDoc.nickname || nickname,
+            avatar: sanitizeAvatar(hubDoc.avatar),
+            role,
+            mode: 'cloud'
+          };
           saveSession(currentUser);
           notifyListeners();
           return { status: 'logged-in', user: currentUser };
@@ -421,7 +551,13 @@ export const authService = {
         } catch {
           // ignore
         }
-        currentUser = { uid: cred.user.uid, nickname: hubDoc.nickname || nickname, role, mode: 'cloud' };
+        currentUser = {
+          uid: cred.user.uid,
+          nickname: hubDoc.nickname || nickname,
+          avatar: sanitizeAvatar(hubDoc.avatar),
+          role,
+          mode: 'cloud'
+        };
         saveSession(currentUser);
         notifyListeners();
         return { status: 'logged-in', user: currentUser };
@@ -449,6 +585,7 @@ export const authService = {
             key,
             uid: fbUser.uid,
             nickname,
+            avatar: '🛡️',
             role: 'admin',
             disabled: false,
             salt,
@@ -466,7 +603,7 @@ export const authService = {
         } catch {
           // Even if Firestore rules aren't deployed yet, allow admin login
         }
-        currentUser = { uid: fbUser.uid, nickname, role: 'admin', mode: 'cloud' };
+        currentUser = { uid: fbUser.uid, nickname, avatar: '🛡️', role: 'admin', mode: 'cloud' };
         saveSession(currentUser);
         notifyListeners();
         return { status: 'registered', user: currentUser };
@@ -484,6 +621,7 @@ export const authService = {
             key,
             uid: cred.user.uid,
             nickname: resolvedName,
+            avatar: DEFAULT_AVATAR,
             role: 'user',
             disabled: false,
             salt,
@@ -496,7 +634,13 @@ export const authService = {
         } catch {
           // ignore
         }
-        currentUser = { uid: cred.user.uid, nickname: resolvedName, role: 'user', mode: 'cloud' };
+        currentUser = {
+          uid: cred.user.uid,
+          nickname: resolvedName,
+          avatar: DEFAULT_AVATAR,
+          role: 'user',
+          mode: 'cloud'
+        };
         saveSession(currentUser);
         notifyListeners();
         return { status: 'logged-in', user: currentUser };
@@ -504,15 +648,20 @@ export const authService = {
         if (legacyErr?.code === 'auth/wrong-password') {
           throw new Error('帳號或密碼錯誤，請重新確認');
         }
-        // Not an existing legacy user -> check self-registration policy
+        // Not an existing legacy user -> handle login-only vs auto-register
       }
 
-      // 4) Brand-new user: enforce allowSelfRegister policy
+      if (mode === 'login') {
+        throw new Error('查無此帳號，請確認拼字或切換至「註冊」建立新帳號');
+      }
+
+      // 4) Brand-new user (legacy auto mode): enforce allowSelfRegister policy
       const cfg = await fetchCloudConfig(fb);
       if (!cfg.allowSelfRegister) {
         throw new Error('目前僅限系統管理員建立帳號，請聯繫管理員開通');
       }
 
+      const chosenAvatar = sanitizeAvatar(avatar);
       const cred = await authMod.createUserWithEmailAndPassword(auth, legacyEmail, password);
       await authMod.updateProfile(cred.user, { displayName: nickname });
       const salt = randomSalt();
@@ -522,8 +671,10 @@ export const authService = {
           key,
           uid: cred.user.uid,
           nickname,
+          avatar: chosenAvatar,
           role: 'user',
           disabled: false,
+          deleted: false,
           salt,
           passwordHash,
           authVersion: 0,
@@ -534,13 +685,19 @@ export const authService = {
       } catch {
         // ignore
       }
-      currentUser = { uid: cred.user.uid, nickname, role: 'user', mode: 'cloud' };
+      currentUser = {
+        uid: cred.user.uid,
+        nickname,
+        avatar: chosenAvatar,
+        role: 'user',
+        mode: 'cloud'
+      };
       saveSession(currentUser);
       notifyListeners();
       return { status: 'registered', user: currentUser };
     } catch (err) {
       if (err?.code === 'auth/network-request-failed') {
-        const res = await localLoginOrRegister(nickname, password);
+        const res = await localLoginOrRegister(nickname, password, { mode, avatar });
         currentUser = res.user;
         notifyListeners();
         return res;
