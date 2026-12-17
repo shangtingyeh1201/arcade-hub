@@ -18,6 +18,26 @@ export function isAdminUser(user) {
   return Boolean(user && (user.role === 'admin' || nicknameToKey(user.nickname) === ADMIN_ACCOUNT_KEY));
 }
 
+function toTimestampMs(val) {
+  if (!val) return 0;
+  if (typeof val === 'number') {
+    if (!Number.isFinite(val) || val <= 0) return 0;
+    return val < 1e11 ? Math.round(val * 1000) : val;
+  }
+  if (typeof val?.toMillis === 'function') {
+    const ms = val.toMillis();
+    return Number.isFinite(ms) ? ms : 0;
+  }
+  if (typeof val?.seconds === 'number') {
+    return Math.round(val.seconds * 1000);
+  }
+  if (typeof val === 'string') {
+    const parsed = Date.parse(val);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+  return 0;
+}
+
 function nicknameToEmail(nickname, authVersion = 0) {
   const key = nicknameToKey(nickname);
   const bytes = new TextEncoder().encode(key);
@@ -652,9 +672,9 @@ export const adminService = {
           legacy: !u.passwordHash,
           gamesPlayed: 0,
           totalScore: 0,
-          createdAt: u.createdAt || 0,
-          updatedAt: u.updatedAt || 0,
-          lastLoginAt: u.lastLoginAt || 0
+          createdAt: toTimestampMs(u.createdAt),
+          updatedAt: toTimestampMs(u.updatedAt),
+          lastLoginAt: toTimestampMs(u.lastLoginAt)
         });
       });
 
@@ -671,7 +691,7 @@ export const adminService = {
             if (!nick) return;
             const key = nicknameToKey(nick);
             const scoreVal = Math.max(0, Number(d.score) || 0);
-            const ts = Number(d.updatedAt) || 0;
+            const ts = toTimestampMs(d.updatedAt);
 
             let entry = map.get(key);
             if (!entry) {

@@ -1,14 +1,15 @@
 import { adminService, authService } from './auth.js';
 import { sound } from './sound.js';
 
-function formatTime(ts) {
-  if (!ts) return '尚未登入';
+function formatTime(ts, emptyText = '尚未登入') {
+  if (!ts) return emptyText;
   try {
     const d = new Date(ts);
+    if (Number.isNaN(d.getTime())) return emptyText;
     const pad = (n) => String(n).padStart(2, '0');
     return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   } catch {
-    return '-';
+    return emptyText;
   }
 }
 
@@ -91,8 +92,8 @@ export function initAdminUI(games = []) {
               </div>
               <div class="admin-user-meta">
                 <span>遊戲：${u.gamesPlayed || 0} 款 · 總分 ${(u.totalScore || 0).toLocaleString()}</span>
-                <span>建立：${formatTime(u.createdAt)}</span>
-                <span>最後活躍：${formatTime(u.lastLoginAt)}</span>
+                <span>${u.legacy ? '最早紀錄' : '建立'}：${formatTime(u.createdAt, '歷史帳號')}</span>
+                <span>最後活躍：${formatTime(u.lastLoginAt, '尚未登入')}</span>
               </div>
             </div>
             <div class="admin-user-actions">
