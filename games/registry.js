@@ -32,6 +32,34 @@ export const GAMES = [
     hint: '點擊魚缸餵魚與收取寶石，支援雲端存檔、好友拜訪偷魚、魚市場寄售與愛心一番賞！'
   },
   {
+    id: 'boba-merge',
+    title: '珍奶合成杯',
+    category: 'casual',
+    hot: true,
+    description: '相同配料碰在一起就會合成變大！完成客人點單、善用搖一搖，挑戰做出珍奶王！',
+    icon: '🧋',
+    theme: 'linear-gradient(135deg, #d97706, #a78bda)',
+    orientation: 'portrait',
+    controls: 'none',
+    nativeGestures: true,
+    hint: '左右拖曳瞄準、放開投下配料；堆過紅色虛線太久就結束。完成點單可獲得「搖一搖」。鍵盤：←/→ 移動、空白鍵投下、↑ 搖一搖。',
+    load: () => import('./boba-merge/index.js').then((m) => m.createBobaMergeGame)
+  },
+  {
+    id: 'night-mouse',
+    title: '夜市抓偷吃鼠',
+    category: 'reflex',
+    hot: true,
+    description: '45 秒敲打蒸籠裡的偷吃鼠！鍋蓋鼠要敲兩下，黃金鼠跑得快，千萬別打到店貓！',
+    icon: '🐭',
+    theme: 'linear-gradient(135deg, #4338ca, #f43f5e)',
+    orientation: 'portrait',
+    controls: 'none',
+    nativeGestures: true,
+    hint: '點擊冒出來的老鼠，戴紅項圈的店貓不能打！連續抓到 10 隻進入狂熱時間，分數加倍。鍵盤可按 1–9。',
+    load: () => import('./night-mouse/index.js').then((m) => m.createNightMouseGame)
+  },
+  {
     id: 'goldfish-scoop',
     title: '夜市撈金魚',
     category: 'trivia',

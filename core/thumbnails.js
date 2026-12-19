@@ -65,6 +65,27 @@ const THUMB_SCENES = {
     <polygon points="164,132 174,142 164,154 154,142" fill="#f472b6" stroke="#fdf2f8" stroke-width="1.5"/>
     <polygon points="196,138 204,146 196,156 188,146" fill="#38bdf8" stroke="#e0f2fe" stroke-width="1.5"/>
   `,
+  'boba-merge': `
+    <rect width="320" height="180" fill="#f6d3ad"/>
+    <polygon points="76,26 92,170 228,170 244,26" fill="#fffaf0"/>
+    <circle cx="128" cy="134" r="35" fill="#fcd34d"/><path d="M97,118 A35,35 0 0,1 159,118 Z" fill="#92400e"/>
+    <circle cx="194" cy="138" r="31" fill="#7fb850"/>
+    <circle cx="166" cy="88" r="22" fill="#fb9b3c"/><circle cx="208" cy="88" r="18" fill="#a78bda"/>
+    <circle cx="118" cy="82" r="16" fill="#b4233a"/><circle cx="160" cy="40" r="13" fill="#3b1d0f"/>
+    <g fill="#2b1408"><circle cx="118" cy="134" r="3.4"/><circle cx="138" cy="134" r="3.4"/><circle cx="185" cy="138" r="3"/><circle cx="203" cy="138" r="3"/><circle cx="159" cy="88" r="2.4"/><circle cx="173" cy="88" r="2.4"/><circle cx="202" cy="88" r="2"/><circle cx="214" cy="88" r="2"/></g>
+    <path d="M76,26 L92,170 L228,170 L244,26" fill="none" stroke="#b45309" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>
+  `,
+  'night-mouse': `
+    <rect width="320" height="180" fill="#312e81"/>
+    <g><circle cx="130" cy="16" r="8" fill="#facc15"/><circle cx="180" cy="18" r="8" fill="#f43f5e"/><circle cx="230" cy="16" r="8" fill="#facc15"/></g>
+    <g fill="#94a3b8"><rect x="66" y="72" width="68" height="76" rx="32"/><circle cx="72" cy="74" r="17"/><circle cx="128" cy="74" r="17"/></g>
+    <g fill="#f9a8d4"><circle cx="72" cy="74" r="9"/><circle cx="128" cy="74" r="9"/></g>
+    <circle cx="88" cy="100" r="5" fill="#1e293b"/><circle cx="112" cy="100" r="5" fill="#1e293b"/><circle cx="100" cy="112" r="4.5" fill="#ec4899"/>
+    <g fill="#f59e0b"><rect x="196" y="76" width="66" height="72" rx="30"/><polygon points="198,96 198,56 222,80"/><polygon points="260,96 260,56 236,80"/></g>
+    <circle cx="217" cy="104" r="5" fill="#1e293b"/><circle cx="241" cy="104" r="5" fill="#1e293b"/><rect x="196" y="126" width="66" height="8" fill="#dc2626"/>
+    <rect x="44" y="138" width="112" height="32" rx="12" fill="#d97706"/><rect x="172" y="138" width="112" height="32" rx="12" fill="#d97706"/>
+    <g transform="rotate(24 152 54)"><rect x="148" y="52" width="8" height="46" fill="#78350f"/><rect x="122" y="34" width="60" height="28" rx="8" fill="#ef4444"/></g>
+  `,
   'goldfish-scoop': `
     <rect width="320" height="180" fill="#7c2d12"/>
     <rect x="14" y="30" width="292" height="138" rx="18" fill="#0e7490" stroke="#38bdf8" stroke-width="4"/>

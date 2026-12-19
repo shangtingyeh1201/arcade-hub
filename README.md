@@ -2,7 +2,7 @@
 
 這是一個零建置依賴（純 HTML5 / CSS / ES Modules）的 **PWA 小遊戲大廳**，串接 **Firebase Authentication + Firestore 雲端排行榜**（離線時自動降級為本機模式），可直接部署到 GitHub Pages 並在手機／電腦上遊玩。
 
-## 收錄遊戲（共 23 款）
+## 收錄遊戲（共 25 款）
 
 - **🕹️ 紅白機經典**
   - 🪜 小朋友上下樓梯 (`ns-stairs`)
@@ -16,6 +16,7 @@
   - 🐍 霓虹貪食蛇 (`snake`)
   - 🧱 霓虹打磚塊 (`brick-breaker`)
 - **🍬 休閒小品**
+  - 🧋 珍奶合成杯 (`boba-merge`)
   - 🐠 開心水族箱 3D (`happy-aquarium`)
   - 🍦 擠冰淇淋大師 (`soft-serve`)
   - 🍬 糖果消消樂 (`candy-crush`)
@@ -23,6 +24,7 @@
   - 🍔 疊疊漢堡塔 (`burger-stack`)
   - 🕳️ 吞噬黑洞 (`snack-hole`)
 - **⚡ 反應競速**
+  - 🐭 夜市抓偷吃鼠 (`night-mouse`)
   - ⚡ 極速反應王 (`reflex-duel`)
   - 🏃 手速極限衝刺賽 (`speed-mash`)
   - 🏎️ 公路賽車競速 (`road-fighter`)
