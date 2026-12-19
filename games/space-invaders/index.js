@@ -30,7 +30,12 @@ export function createSpaceInvadersGame(context) {
   let bunkers = [];
   let stars = [];
   let shootCooldown = 0;
-  const input = { left: false, right: false };
+  let invuln = 0;
+  let marchFrame = 0;
+  let particles = [];
+  let floats = [];
+  let firePointer = null;
+  const input = { left: false, right: false, fire: false };
 
   function initStars() {
     stars = Array.from({ length: 40 }, () => ({
@@ -75,6 +80,7 @@ export function createSpaceInvadersGame(context) {
           color: colors[r],
           alive: true,
           diving: false,
+          returning: false,
           diveVx: 0,
           diveVy: 0
         });
@@ -86,6 +92,7 @@ export function createSpaceInvadersGame(context) {
     playerBullets = [];
     enemyBullets = [];
     ufo = null;
+    initBunkers();
   }
 
   function resetGame() {
@@ -95,10 +102,38 @@ export function createSpaceInvadersGame(context) {
     playerX = WIDTH / 2;
     input.left = false;
     input.right = false;
+    input.fire = false;
+    firePointer = null;
+    invuln = 0;
+    shootCooldown = 0;
+    ufoTimer = 10;
+    particles = [];
+    floats = [];
     initStars();
-    initBunkers();
     initWave();
     onScore(0);
+  }
+
+  function burst(x, y, color, count = 9) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const v = 30 + Math.random() * 100;
+      particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, color, life: 0.4 });
+    }
+  }
+
+  /** 玩家受傷；回傳 true 代表遊戲結束 */
+  function hurtPlayer() {
+    if (invuln > 0) return false;
+    lives--;
+    invuln = 1.6;
+    burst(playerX, PLAYER_Y, '#38bdf8', 18);
+    sfx.hurt();
+    if (lives > 0) return false;
+    loop.stop();
+    render();
+    onGameOver(score, `戰機墜毀（第 ${wave} 波）`);
+    return true;
   }
 
   function firePlayer() {
@@ -118,16 +153,39 @@ export function createSpaceInvadersGame(context) {
   };
 
   const onPointerDown = (e) => {
+    if (!loop.isRunning() || loop.isPaused()) return;
     const { x } = toLocalCoords(e.clientX, e.clientY);
     playerX = Math.max(18, Math.min(WIDTH - 18, x));
+    firePointer = e.pointerId; // 按住畫面可邊拖曳邊連射
     firePlayer();
+  };
+
+  const onPointerEnd = (e) => {
+    if (e.pointerId === firePointer) firePointer = null;
   };
 
   canvas.addEventListener('pointermove', onPointerMove);
   canvas.addEventListener('pointerdown', onPointerDown);
+  window.addEventListener('pointerup', onPointerEnd);
+  window.addEventListener('pointercancel', onPointerEnd);
 
   function update(dt) {
     if (shootCooldown > 0) shootCooldown -= dt;
+    if (invuln > 0) invuln -= dt;
+    if (input.fire || firePointer !== null) firePlayer();
+
+    for (const s of stars) s.y = (s.y + s.s * 14 * dt) % HEIGHT;
+    for (const p of particles) {
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= dt;
+    }
+    particles = particles.filter((p) => p.life > 0);
+    for (const f of floats) {
+      f.y -= 22 * dt;
+      f.life -= dt;
+    }
+    floats = floats.filter((f) => f.life > 0);
 
     if (input.left) playerX -= 220 * dt;
     if (input.right) playerX += 220 * dt;
@@ -159,9 +217,10 @@ export function createSpaceInvadersGame(context) {
     alienMoveTimer += dt;
     if (alienMoveTimer >= stepInterval) {
       alienMoveTimer = 0;
+      marchFrame ^= 1;
       let hitEdge = false;
       for (const a of aliveAliens) {
-        if (a.diving) continue;
+        if (a.diving || a.returning) continue;
         if ((alienDir > 0 && a.x + 12 >= WIDTH - 14) || (alienDir < 0 && a.x - 12 <= 14)) {
           hitEdge = true;
           break;
@@ -170,10 +229,10 @@ export function createSpaceInvadersGame(context) {
       for (const a of aliveAliens) {
         if (hitEdge) {
           a.homeY += 12;
-          if (!a.diving) a.y += 12;
+          if (!a.diving && !a.returning) a.y += 12;
         } else {
           a.homeX += alienDir * 8;
-          if (!a.diving) a.x += alienDir * 8;
+          if (!a.diving && !a.returning) a.x += alienDir * 8;
         }
       }
       if (hitEdge) alienDir *= -1;
@@ -184,7 +243,7 @@ export function createSpaceInvadersGame(context) {
     diveTimer -= dt;
     if (diveTimer <= 0) {
       diveTimer = Math.max(1.0, 2.8 - wave * 0.2);
-      const candidates = aliveAliens.filter((a) => !a.diving);
+      const candidates = aliveAliens.filter((a) => !a.diving && !a.returning);
       if (candidates.length > 0) {
         const diver = candidates[Math.floor(Math.random() * candidates.length)];
         diver.diving = true;
@@ -197,19 +256,35 @@ export function createSpaceInvadersGame(context) {
       if (a.diving) {
         a.x += a.diveVx * dt;
         a.y += a.diveVy * dt;
-        if (Math.random() < 0.025) {
+        if (a.y < PLAYER_Y - 70 && Math.random() < 1.5 * dt) {
           enemyBullets.push({ x: a.x, y: a.y + 10, vy: 190 });
         }
         if (a.y > HEIGHT + 20) {
+          // 沒擊落的俯衝機從上方繞回編隊
           a.diving = false;
-          a.x = a.homeX;
-          a.y = a.homeY;
+          a.returning = true;
+          a.y = -16;
+        } else if (Math.abs(a.x - playerX) < 22 && Math.abs(a.y - PLAYER_Y) < 14 && invuln <= 0) {
+          a.alive = false;
+          burst(a.x, a.y, a.color);
+          if (hurtPlayer()) return;
         }
-      } else if (Math.random() < (0.0012 + wave * 0.0003)) {
+        continue;
+      }
+      if (a.returning) {
+        a.x = a.homeX;
+        a.y += 150 * dt;
+        if (a.y >= a.homeY) {
+          a.y = a.homeY;
+          a.returning = false;
+        }
+        continue;
+      }
+      if (Math.random() < (0.022 + wave * 0.012) * dt) {
         enemyBullets.push({ x: a.x, y: a.y + 10, vy: 170 + wave * 10 });
       }
 
-      // Alien reached player line
+      // 只有編隊推進到底才算登陸，俯衝機不算
       if (a.y + 8 >= PLAYER_Y - 6) {
         loop.stop();
         render();
@@ -246,8 +321,11 @@ export function createSpaceInvadersGame(context) {
 
       // Hit UFO
       if (ufo && Math.abs(b.x - ufo.x) < 18 && Math.abs(b.y - ufo.y) < 10) {
-        score += 100 + Math.floor(Math.random() * 3) * 100;
+        const pts = 100 + Math.floor(Math.random() * 3) * 100;
+        score += pts;
         onScore(score);
+        floats.push({ x: Math.max(24, Math.min(WIDTH - 24, ufo.x)), y: ufo.y + 14, text: `+${pts}`, life: 0.9 });
+        burst(ufo.x, ufo.y, '#facc15', 16);
         sfx.powerup();
         ufo = null;
         playerBullets.splice(i, 1);
@@ -256,9 +334,11 @@ export function createSpaceInvadersGame(context) {
 
       // Hit alien
       for (const a of aliveAliens) {
-        if (Math.abs(b.x - a.x) < 13 && Math.abs(b.y - a.y) < 10) {
+        if (a.alive && Math.abs(b.x - a.x) < 13 && Math.abs(b.y - a.y) < 10) {
           a.alive = false;
           score += a.diving ? a.pts * 2 : a.pts;
+          burst(a.x, a.y, a.color);
+          if (a.diving) floats.push({ x: a.x, y: a.y, text: `+${a.pts * 2}`, life: 0.8 });
           onScore(score);
           sfx.explode();
           playerBullets.splice(i, 1);
@@ -293,14 +373,7 @@ export function createSpaceInvadersGame(context) {
 
       if (Math.abs(b.x - playerX) < 14 && Math.abs(b.y - PLAYER_Y) < 10) {
         enemyBullets.splice(i, 1);
-        lives--;
-        sfx.hurt();
-        if (lives <= 0) {
-          loop.stop();
-          render();
-          onGameOver(score, `戰機墜毀（第 ${wave} 波）`);
-          return;
-        }
+        if (hurtPlayer()) return;
       }
     }
   }
@@ -337,24 +410,47 @@ export function createSpaceInvadersGame(context) {
     // Aliens (8-bit pixel style)
     for (const a of aliens) {
       if (!a.alive) continue;
+      const leg = marchFrame ? 3 : 0;
       ctx.fillStyle = a.color;
       ctx.fillRect(a.x - 9, a.y - 6, 18, 10);
       ctx.fillRect(a.x - 11, a.y - 2, 22, 6);
+      ctx.fillRect(a.x - 7, a.y - 9, 2, 3);
+      ctx.fillRect(a.x + 5, a.y - 9, 2, 3);
+      ctx.fillRect(a.x - 9 + leg, a.y + 4, 3, 4);
+      ctx.fillRect(a.x + 6 - leg, a.y + 4, 3, 4);
       ctx.fillStyle = '#060913';
       ctx.fillRect(a.x - 5, a.y - 3, 3, 3);
       ctx.fillRect(a.x + 2, a.y - 3, 3, 3);
     }
 
     // Player ship
-    ctx.fillStyle = '#38bdf8';
-    ctx.fillRect(playerX - 14, PLAYER_Y, 28, 8);
-    ctx.fillRect(playerX - 4, PLAYER_Y - 7, 8, 7);
+    if (invuln <= 0 || Math.floor(invuln * 10) % 2 === 0) {
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(playerX - 14, PLAYER_Y, 28, 8);
+      ctx.fillRect(playerX - 4, PLAYER_Y - 7, 8, 7);
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fillRect(playerX - 1.5, PLAYER_Y - 4, 3, 6);
+      ctx.fillStyle = '#fb923c';
+      ctx.fillRect(playerX - 8, PLAYER_Y + 8, 4, 3);
+      ctx.fillRect(playerX + 4, PLAYER_Y + 8, 4, 3);
+    }
 
     // Bullets
     ctx.fillStyle = '#facc15';
     for (const b of playerBullets) ctx.fillRect(b.x - 1.5, b.y - 6, 3, 10);
     ctx.fillStyle = '#f43f5e';
     for (const b of enemyBullets) ctx.fillRect(b.x - 2, b.y - 4, 4, 8);
+
+    for (const p of particles) {
+      ctx.globalAlpha = Math.max(0, p.life / 0.4);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(p.x - 1.5, p.y - 1.5, 3, 3);
+    }
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#facc15';
+    ctx.font = 'bold 13px sans-serif';
+    ctx.textAlign = 'center';
+    for (const f of floats) ctx.fillText(f.text, f.x, f.y);
   }
 
   const loop = createGameLoop({ update, render });
@@ -367,6 +463,8 @@ export function createSpaceInvadersGame(context) {
     pause() {
       input.left = false;
       input.right = false;
+      input.fire = false;
+      firePointer = null;
       loop.pause();
     },
     resume() {
@@ -376,13 +474,18 @@ export function createSpaceInvadersGame(context) {
       loop.stop();
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointerup', onPointerEnd);
+      window.removeEventListener('pointercancel', onPointerEnd);
       canvas.remove();
     },
     handleInput(action, pressed) {
       if (!loop.isRunning() || loop.isPaused()) return;
       if (action === 'left') input.left = pressed;
       else if (action === 'right') input.right = pressed;
-      else if ((action === 'action' || action === 'up') && pressed) firePlayer();
+      else if (action === 'action' || action === 'up') {
+        input.fire = pressed;
+        if (pressed) firePlayer();
+      }
     }
   };
 }

@@ -660,44 +660,58 @@ document.querySelectorAll('.pad-btn[data-action]').forEach((btn) => {
   btn.addEventListener('pointercancel', release);
 });
 
+// 滑動轉方向鍵：只給有十字鍵的遊戲使用。左右鍵類遊戲自己處理拖曳，
+// 若再轉成方向鍵會在放手後持續移動。
+const SWIPE_CONTROLS = new Set(['dpad', 'dpad-action', 'platformer']);
+const SWIPE_THRESHOLD = 24;
+const SWIPE_HOLD_MS = 160;
 let swipeStart = null;
+let swipeRelease = null;
+
+function endSwipePress() {
+  if (!swipeRelease) return;
+  clearTimeout(swipeRelease.timer);
+  const { action, game } = swipeRelease;
+  swipeRelease = null;
+  if (game === activeGameInstance) dispatchGameInput(action, false);
+}
+
+function pressFromSwipe(action) {
+  endSwipePress();
+  dispatchGameInput(action, true);
+  swipeRelease = { action, game: activeGameInstance, timer: setTimeout(endSwipePress, SWIPE_HOLD_MS) };
+}
 
 gameContainer.addEventListener(
   'touchstart',
   (e) => {
-    if (e.touches.length !== 1) return;
-    swipeStart = {
-      x: e.touches[0].clientX,
-      y: e.touches[0].clientY
-    };
-  },
-  { passive: true }
-);
-
-gameContainer.addEventListener(
-  'touchend',
-  (e) => {
-    if (!swipeStart || e.changedTouches.length === 0) return;
-    // 自帶觸控手勢的遊戲（如俄羅斯方塊）不使用全域滑動轉方向鍵，避免重複觸發或按鍵卡住
-    if (activeGameMeta?.nativeGestures) {
-      swipeStart = null;
-      return;
-    }
-    const dx = e.changedTouches[0].clientX - swipeStart.x;
-    const dy = e.changedTouches[0].clientY - swipeStart.y;
     swipeStart = null;
-
-    const threshold = 26;
-    if (Math.abs(dx) < threshold && Math.abs(dy) < threshold) return;
-
-    if (Math.abs(dx) > Math.abs(dy)) {
-      dispatchGameInput(dx > 0 ? 'right' : 'left', true);
-    } else {
-      dispatchGameInput(dy > 0 ? 'down' : 'up', true);
-    }
+    if (e.touches.length !== 1 || !activeGameMeta) return;
+    if (activeGameMeta.nativeGestures || !SWIPE_CONTROLS.has(activeGameMeta.controls)) return;
+    swipeStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
   },
   { passive: true }
 );
+
+// 滑動途中就轉向，不必等手指離開；之後以目前位置為新起點，可一筆連續轉彎
+gameContainer.addEventListener(
+  'touchmove',
+  (e) => {
+    if (!swipeStart || e.touches.length !== 1) return;
+    const { clientX, clientY } = e.touches[0];
+    const dx = clientX - swipeStart.x;
+    const dy = clientY - swipeStart.y;
+    if (Math.abs(dx) < SWIPE_THRESHOLD && Math.abs(dy) < SWIPE_THRESHOLD) return;
+    swipeStart = { x: clientX, y: clientY };
+    if (Math.abs(dx) > Math.abs(dy)) pressFromSwipe(dx > 0 ? 'right' : 'left');
+    else pressFromSwipe(dy > 0 ? 'down' : 'up');
+  },
+  { passive: true }
+);
+
+for (const type of ['touchend', 'touchcancel']) {
+  gameContainer.addEventListener(type, () => { swipeStart = null; }, { passive: true });
+}
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && activeGameInstance && !isPaused && !isGameOver) {

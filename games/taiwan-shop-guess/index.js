@@ -51,10 +51,7 @@ export function createTaiwanShopGuessGame(context) {
       if (locked) {
         if (advanceIn > 0) {
           advanceIn -= 0.25;
-          if (advanceIn <= 0) {
-            index++;
-            renderQuestion();
-          }
+          if (advanceIn <= 0) goNext();
         }
         return;
       }
@@ -132,7 +129,7 @@ export function createTaiwanShopGuessGame(context) {
         <h3 style="margin:0;font-size:0.98rem;line-height:1.4;text-align:center;">請問這個招牌配色與幾何特徵是哪一家店？</h3>
       </div>
 
-      <div id="ts-feedback" style="min-height:36px;font-size:0.8rem;text-align:center;color:#94a3b8;"></div>
+      <div id="ts-feedback" style="min-height:84px;font-size:0.8rem;text-align:center;color:#94a3b8;"></div>
 
       <div id="ts-options" class="quiz-options">
         ${shop.options
@@ -213,7 +210,24 @@ export function createTaiwanShopGuessGame(context) {
       }
     }
 
-    advanceIn = 1.5;
+    // 答錯多留時間看招牌與解說；也可按「下一題」或空白鍵直接跳過
+    advanceIn = isCorrect ? 2.5 : 4;
+    if (fb) {
+      const next = document.createElement('button');
+      next.type = 'button';
+      next.textContent = '下一題 ▶';
+      next.style.cssText =
+        'display:block;margin:8px auto 0;padding:8px 18px;min-height:36px;border-radius:999px;border:1px solid rgba(148,163,184,0.4);background:#1e293b;color:#f8fafc;font-weight:700;cursor:pointer;';
+      next.addEventListener('click', goNext);
+      fb.appendChild(next);
+    }
+  }
+
+  function goNext() {
+    if (!locked || !running || paused) return;
+    advanceIn = 0;
+    index++;
+    renderQuestion();
   }
 
   const onKeyDown = (e) => {
@@ -259,6 +273,8 @@ export function createTaiwanShopGuessGame(context) {
       window.removeEventListener('keydown', onKeyDown);
       root.remove();
     },
-    handleInput() {}
+    handleInput(action, pressed) {
+      if (action === 'action' && pressed) goNext();
+    }
   };
 }

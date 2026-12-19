@@ -188,7 +188,7 @@ export const GAMES = [
     theme: 'linear-gradient(135deg, #ca8a04, #16a34a)',
     orientation: 'any',
     controls: 'dpad-action',
-    hint: 'WASD / 方向鍵移動戰車，空白鍵 / A 鍵開火；撿取星星可升級砲彈擊穿鋼板！',
+    hint: 'WASD / 方向鍵移動戰車，按住空白鍵 / 動作鍵連續開火；撿取星星可升級砲彈擊穿鋼板！',
     load: () => import('./battle-city/index.js').then((m) => m.createBattleCityGame)
   },
   {
@@ -212,7 +212,7 @@ export const GAMES = [
     theme: 'linear-gradient(135deg, #10b981, #1d4ed8)',
     orientation: 'portrait',
     controls: 'lr',
-    hint: '左右鍵或拖曳移動戰機，空白鍵或點擊發射雷射，擊落俯衝敵機可得雙倍分數！',
+    hint: '左右鍵或拖曳移動戰機，按住空白鍵或畫面可連續發射，擊落俯衝敵機可得雙倍分數！',
     load: () => import('./space-invaders/index.js').then((m) => m.createSpaceInvadersGame)
   },
   {

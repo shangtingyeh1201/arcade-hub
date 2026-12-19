@@ -228,7 +228,11 @@ export function createReflexDuelGame(context) {
       loop.pause();
     },
     resume() {
-      if (state === 'go') goTimestamp = performance.now();
+      // 在綠燈／假動作時暫停會重新預備，避免用暫停換取反應時間
+      if (state === 'go' || state === 'decoy') {
+        state = 'wait';
+        timer = 0.9 + Math.random() * 1.8;
+      }
       loop.resume();
     },
     destroy() {

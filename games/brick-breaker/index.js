@@ -388,8 +388,9 @@ export function createBrickBreakerGame(context) {
           if (fireballTimer <= 0) {
             const overlapX = Math.min(ball.x + BALL_R - b.x, b.x + b.w - (ball.x - BALL_R));
             const overlapY = Math.min(ball.y + BALL_R - b.y, b.y + b.h - (ball.y - BALL_R));
-            if (overlapX < overlapY) ball.vx = -ball.vx;
-            else ball.vy = -ball.vy;
+            // 依球在磚塊的哪一側決定方向，避免移動磚讓球在磚內來回抖動
+            if (overlapX < overlapY) ball.vx = Math.abs(ball.vx) * (ball.x < b.x + b.w / 2 ? -1 : 1);
+            else ball.vy = Math.abs(ball.vy) * (ball.y < b.y + b.h / 2 ? -1 : 1);
           }
 
           if (fireballTimer > 0) {

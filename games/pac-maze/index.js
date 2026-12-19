@@ -104,6 +104,7 @@ export function createPacMazeGame(context) {
         y: pos.y,
         dir: { x: gd.col <= 7 ? -1 : 1, y: 0 },
         releaseTimer: gd.delay,
+        scared: false, // 每隻幽靈各自記錄；被吃掉重生後不再受同一顆大力丸影響
         lastDecisionTile: ''
       };
     });
@@ -170,7 +171,10 @@ export function createPacMazeGame(context) {
 
     if (frightenedTimer > 0) {
       frightenedTimer -= dt;
-      if (frightenedTimer <= 0) ghostCombo = 0;
+      if (frightenedTimer <= 0) {
+        ghostCombo = 0;
+        for (const g of ghosts) g.scared = false;
+      }
     }
 
     // ===== Pac-Man 移動與流暢轉彎 =====
@@ -217,6 +221,7 @@ export function createPacMazeGame(context) {
       ghostCombo = 0;
       // 幽靈立刻反轉逃跑
       ghosts.forEach((g) => {
+        g.scared = true;
         g.dir = { x: -g.dir.x, y: -g.dir.y };
         g.lastDecisionTile = '';
       });
@@ -254,7 +259,6 @@ export function createPacMazeGame(context) {
     }
 
     // ===== 幽靈 AI =====
-    const gSpeed = frightenedTimer > 0 ? 64 : 84 + Math.min(36, (level - 1) * 7);
     const allDirs = [
       { x: 1, y: 0 },
       { x: -1, y: 0 },
@@ -263,6 +267,7 @@ export function createPacMazeGame(context) {
     ];
 
     for (const g of ghosts) {
+      const gSpeed = g.scared ? 64 : 84 + Math.min(36, (level - 1) * 7);
       if (g.releaseTimer > 0) {
         g.releaseTimer -= dt;
         continue;
@@ -301,7 +306,7 @@ export function createPacMazeGame(context) {
           valid.sort((a, b) => {
             const da = Math.hypot(gCenter.x + a.x * TILE - tx, gCenter.y + a.y * TILE - ty);
             const db = Math.hypot(gCenter.x + b.x * TILE - tx, gCenter.y + b.y * TILE - ty);
-            return frightenedTimer > 0 ? db - da : da - db;
+            return g.scared ? db - da : da - db;
           });
           g.dir = Math.random() < 0.78 ? valid[0] : valid[Math.floor(Math.random() * valid.length)];
         } else {
@@ -318,7 +323,8 @@ export function createPacMazeGame(context) {
 
       // 碰撞判定
       if (Math.hypot(g.x - pac.x, g.y - pac.y) < TILE * 0.62) {
-        if (frightenedTimer > 0) {
+        if (g.scared) {
+          g.scared = false;
           ghostCombo++;
           const pts = 200 * Math.pow(2, Math.min(3, ghostCombo - 1));
           score += pts;
@@ -402,6 +408,7 @@ export function createPacMazeGame(context) {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('🍒', bonusFruit.x, bonusFruit.y + 1);
+      ctx.textBaseline = 'alphabetic'; // 還原，否則 HUD 與加分文字會跑位
     }
 
     // Pac-Man
@@ -418,7 +425,7 @@ export function createPacMazeGame(context) {
     // Ghosts
     for (const g of ghosts) {
       const col =
-        frightenedTimer > 0
+        g.scared
           ? frightenedTimer < 2 && Math.floor(frightenedTimer * 8) % 2 === 0
             ? '#f8fafc'
             : '#2563eb'
