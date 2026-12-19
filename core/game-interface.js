@@ -28,7 +28,7 @@
  * 註冊檔 (games/registry.js) 每個遊戲的設定欄位：
  *   - id           : string  — 唯一識別碼（同時作為存檔與排行榜鍵名）
  *   - title        : string  — 顯示名稱
- *   - category     : 'retro' | 'reflex' | 'trivia' — 分類
+ *   - category     : 'retro' | 'casual' | 'reflex' | 'trivia' — 分類
  *   - description  : string  — 一句話介紹
  *   - icon         : string  — Emoji 或圖示
  *   - theme        : string  — 卡片背景漸層 CSS

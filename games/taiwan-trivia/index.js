@@ -3,7 +3,7 @@ import { buildQuizDeck } from './questions.js';
 
 /**
  * 10. 台灣小知識大挑戰 (Taiwan Trivia — 台灣小知識為主)
- * 內建 30 題夜市美食、台灣地標、冷知識與在地文化問答，限時 15 秒搶答與連對加分
+ * 內建 60 題夜市美食、台灣地標、冷知識與在地文化問答，限時 15 秒搶答與連對加分
  */
 export function createTaiwanTriviaGame(context) {
   const { container, onScore, onGameOver } = context;
@@ -39,10 +39,7 @@ export function createTaiwanTriviaGame(context) {
       if (locked) {
         if (advanceIn > 0) {
           advanceIn -= 0.25;
-          if (advanceIn <= 0) {
-            index++;
-            renderQuestion();
-          }
+          if (advanceIn <= 0) goNext();
         }
         return;
       }
@@ -88,11 +85,11 @@ export function createTaiwanTriviaGame(context) {
       </div>
 
       <div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:12px;padding:8px 4px;">
-        <div style="font-size:2.4rem;text-align:center;">🇹🇼</div>
+        <div style="font-size:2.4rem;text-align:center;">🧋</div>
         <h3 style="margin:0;font-size:1.08rem;line-height:1.5;text-align:center;">${q.question}</h3>
       </div>
 
-      <div id="tt-feedback" style="min-height:42px;font-size:0.82rem;text-align:center;color:#94a3b8;line-height:1.4;"></div>
+      <div id="tt-feedback" style="min-height:88px;font-size:0.82rem;text-align:center;color:#94a3b8;line-height:1.4;"></div>
 
       <div id="tt-options" class="quiz-options">
         ${q.options
@@ -160,7 +157,24 @@ export function createTaiwanTriviaGame(context) {
       }
     }
 
-    advanceIn = 1.5;
+    // 答錯多留時間看解說；也可按「下一題」或空白鍵直接跳過
+    advanceIn = isCorrect ? 2.5 : 4;
+    if (fb) {
+      const next = document.createElement('button');
+      next.type = 'button';
+      next.textContent = '下一題 ▶';
+      next.style.cssText =
+        'display:block;margin:8px auto 0;padding:8px 18px;min-height:36px;border-radius:999px;border:1px solid rgba(148,163,184,0.4);background:#1e293b;color:#f8fafc;font-weight:700;cursor:pointer;';
+      next.addEventListener('click', goNext);
+      fb.appendChild(next);
+    }
+  }
+
+  function goNext() {
+    if (!locked || !running || paused) return;
+    advanceIn = 0;
+    index++;
+    renderQuestion();
   }
 
   const onKeyDown = (e) => {
@@ -203,6 +217,8 @@ export function createTaiwanTriviaGame(context) {
       window.removeEventListener('keydown', onKeyDown);
       root.remove();
     },
-    handleInput() {}
+    handleInput(action, pressed) {
+      if (action === 'action' && pressed) goNext();
+    }
   };
 }

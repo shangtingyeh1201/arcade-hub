@@ -1,5 +1,5 @@
 /**
- * 全平台 20 款小遊戲專屬「16:9 實機畫面感」精美 SVG 封面生成器
+ * 全平台小遊戲專屬「16:9 實機畫面感」精美 SVG 封面生成器
  * 100% 本地向量程式繪製（無外部圖片連結），支援 4K/Retina 銳利顯示。
  */
 
@@ -64,6 +64,17 @@ const THUMB_SCENES = {
     </g>
     <polygon points="164,132 174,142 164,154 154,142" fill="#f472b6" stroke="#fdf2f8" stroke-width="1.5"/>
     <polygon points="196,138 204,146 196,156 188,146" fill="#38bdf8" stroke="#e0f2fe" stroke-width="1.5"/>
+  `,
+  'goldfish-scoop': `
+    <rect width="320" height="180" fill="#7c2d12"/>
+    <rect x="14" y="30" width="292" height="138" rx="18" fill="#0e7490" stroke="#38bdf8" stroke-width="4"/>
+    <g fill="none" stroke="#67e8f9" stroke-width="2" opacity="0.4"><ellipse cx="80" cy="130" rx="34" ry="10"/><ellipse cx="256" cy="64" rx="30" ry="9"/></g>
+    <g fill="#f97316"><ellipse cx="78" cy="78" rx="22" ry="11"/><polygon points="58,78 38,64 38,92"/><ellipse cx="256" cy="130" rx="22" ry="11"/><polygon points="276,130 296,116 296,144"/></g>
+    <g fill="#facc15"><ellipse cx="166" cy="98" rx="20" ry="10"/><polygon points="148,98 130,86 130,110"/></g>
+    <circle cx="92" cy="75" r="2.6" fill="#0f172a"/><circle cx="242" cy="127" r="2.6" fill="#0f172a"/><circle cx="179" cy="95" r="2.6" fill="#0f172a"/>
+    <line x1="194" y1="126" x2="236" y2="172" stroke="#f43f5e" stroke-width="10" stroke-linecap="round"/>
+    <circle cx="164" cy="98" r="40" fill="#ffffff" fill-opacity="0.35" stroke="#f43f5e" stroke-width="6"/>
+    <g><circle cx="50" cy="14" r="9" fill="#ef4444"/><circle cx="124" cy="14" r="9" fill="#facc15"/><circle cx="198" cy="14" r="9" fill="#ef4444"/><circle cx="272" cy="14" r="9" fill="#facc15"/></g>
   `,
   'soft-serve': `
     <rect width="320" height="180" fill="url(#g-soft)"/>

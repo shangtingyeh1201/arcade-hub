@@ -32,6 +32,20 @@ export const GAMES = [
     hint: '點擊魚缸餵魚與收取寶石，支援雲端存檔、好友拜訪偷魚、魚市場寄售與愛心一番賞！'
   },
   {
+    id: 'goldfish-scoop',
+    title: '夜市撈金魚',
+    category: 'trivia',
+    hot: true,
+    description: '限時 60 秒夜市撈魚攤！紙網泡水會變薄，看準時機一次撈起多隻金魚！',
+    icon: '🎣',
+    theme: 'linear-gradient(135deg, #0891b2, #f97316)',
+    orientation: 'portrait',
+    controls: 'none',
+    nativeGestures: true,
+    hint: '按住畫面把紙網放進水裡，移到魚的下方再放開撈起；泡太久、動太快紙都會破！鍵盤：方向鍵移動、按住空白鍵下網。',
+    load: () => import('./goldfish-scoop/index.js').then((m) => m.createGoldfishScoopGame)
+  },
+  {
     id: 'soft-serve',
     title: '擠冰淇淋大師',
     category: 'casual',
@@ -235,14 +249,14 @@ export const GAMES = [
     theme: 'linear-gradient(135deg, #ef4444, #f59e0b)',
     orientation: 'portrait',
     controls: 'lr',
-    hint: '左右鍵、底部大按鍵或直接拖曳閃避車流，按住「⚡ 動作 / 上鍵」渦輪加速，記得吃綠色 F 燃料罐！',
+    hint: '左右鍵、底部大按鍵或直接拖曳閃避車流，按住「⚡ 動作 / 上鍵」渦輪加速，記得吃綠色 F 燃料罐，貼身超車還有加分！',
     load: () => import('./road-fighter/index.js').then((m) => m.createRoadFighterGame)
   },
   {
     id: 'taiwan-trivia',
     title: '台灣小知識大挑戰',
     category: 'trivia',
-    description: '夜市美食、台灣地標與在地冷知識 30 題隨機抽考，限時 15 秒搶答！',
+    description: '夜市美食、台灣地標與在地冷知識 60 題隨機抽考，限時 15 秒搶答！',
     icon: '🧋',
     theme: 'linear-gradient(135deg, #14b8a6, #6366f1)',
     orientation: 'any',
@@ -266,12 +280,12 @@ export const GAMES = [
     id: 'snake',
     title: '霓虹貪食蛇',
     category: 'retro',
-    description: '經典街機貪食蛇，支援觸控滑動與虛擬方向鍵。',
+    description: '吃果實衝 COMBO、搶限時金色果實，還有緩速與護盾道具幫你撐更久！',
     icon: '🐍',
     theme: 'linear-gradient(135deg, #0ea5e9, #22c55e)',
     orientation: 'portrait',
     controls: 'dpad',
-    hint: '使用方向鍵、底部十字鍵或直接在畫面上滑動控制方向。',
+    hint: '方向鍵、底部十字鍵或滑動畫面轉向；4 秒內連吃可累積 COMBO，護盾能抵擋一次撞擊！',
     load: () => import('./snake/index.js').then((m) => m.createSnakeGame)
   },
   {

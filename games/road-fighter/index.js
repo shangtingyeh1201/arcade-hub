@@ -23,6 +23,10 @@ export function createRoadFighterGame(context) {
   let speed = 220;
   let distance = 0;
   let score = 0;
+  let bonus = 0; // 燃料罐與驚險超車加分（與里程分開累計，避免被里程重算蓋掉）
+  let nearCombo = 0;
+  let targetX = null; // 手指拖曳目標，車子會以有限速度跟過去
+  let floats = [];
   let scrollY = 0;
   let entities = []; // traffic cars, fuel cans, oil slicks
   let spawnTimer = 0;
@@ -37,6 +41,10 @@ export function createRoadFighterGame(context) {
     speed = 230;
     distance = 0;
     score = 0;
+    bonus = 0;
+    nearCombo = 0;
+    targetX = null;
+    floats = [];
     scrollY = 0;
     entities = [];
     spawnTimer = 0.5;
@@ -48,9 +56,23 @@ export function createRoadFighterGame(context) {
     onScore(0);
   }
 
+  function addFloat(text, color) {
+    floats.push({ text, color, x: car.x, y: car.y - 34, life: 0.9 });
+  }
+
+  /** 挑一個不會和上方其他物件重疊的位置，避免燃料罐生在車子裡面 */
+  function pickSpawnX() {
+    let x = 0;
+    for (let tries = 0; tries < 6; tries++) {
+      x = ROAD_LEFT + 22 + Math.random() * (ROAD_W - 44);
+      if (!entities.some((en) => en.y < 40 && Math.abs(en.x - x) < 34)) break;
+    }
+    return x;
+  }
+
   function spawnEntity() {
     const roll = Math.random();
-    const x = ROAD_LEFT + 22 + Math.random() * (ROAD_W - 44);
+    const x = pickSpawnX();
     if (roll < 0.24) {
       entities.push({ type: 'fuel', x, y: -30, w: 22, h: 26, vy: 0 });
     } else if (roll < 0.38) {
@@ -74,8 +96,12 @@ export function createRoadFighterGame(context) {
     if (!loop.isRunning() || loop.isPaused()) return;
     if (e.buttons > 0 || e.pointerType === 'touch') {
       const { x } = toLocalCoords(e.clientX, e.clientY);
-      car.x = Math.max(ROAD_LEFT + 14, Math.min(ROAD_RIGHT - 14, x));
+      targetX = Math.max(ROAD_LEFT + 14, Math.min(ROAD_RIGHT - 14, x));
     }
+  };
+
+  const onPointerEnd = () => {
+    targetX = null;
   };
 
   const onPointerDown = (e) => {
@@ -84,6 +110,8 @@ export function createRoadFighterGame(context) {
 
   canvas.addEventListener('pointermove', onPointerMove);
   canvas.addEventListener('pointerdown', onPointerDown);
+  window.addEventListener('pointerup', onPointerEnd);
+  window.addEventListener('pointercancel', onPointerEnd);
 
   function update(dt) {
     if (invuln > 0) invuln -= dt;
@@ -95,13 +123,17 @@ export function createRoadFighterGame(context) {
     const steer = slipTimer > 0 ? 100 : 230;
     if (input.left) car.x -= steer * dt;
     if (input.right) car.x += steer * dt;
+    if (targetX !== null && !input.left && !input.right) {
+      const maxMove = (slipTimer > 0 ? 110 : 620) * dt;
+      car.x += Math.max(-maxMove, Math.min(maxMove, targetX - car.x));
+    }
     car.x = Math.max(ROAD_LEFT + 14, Math.min(ROAD_RIGHT - 14, car.x));
 
     scrollY = (scrollY + speed * dt) % 40;
     distance += (speed * dt) / 10;
     fuel -= dt * (input.up ? 5.2 : 3.6);
 
-    score = Math.floor(distance * 2) + Math.floor(distance / 100) * 50;
+    score = Math.floor(distance * 2) + Math.floor(distance / 100) * 50 + bonus;
     onScore(score);
 
     if (fuel <= 0) {
@@ -112,6 +144,12 @@ export function createRoadFighterGame(context) {
       onGameOver(score, `燃料耗盡 · 行駛 ${Math.floor(distance)} m`);
       return;
     }
+
+    for (const f of floats) {
+      f.y -= 30 * dt;
+      f.life -= dt;
+    }
+    floats = floats.filter((f) => f.life > 0);
 
     spawnTimer -= dt;
     if (spawnTimer <= 0) {
@@ -139,8 +177,8 @@ export function createRoadFighterGame(context) {
       if (hit) {
         if (en.type === 'fuel') {
           fuel = Math.min(100, fuel + 28);
-          score += 50;
-          onScore(score);
+          bonus += 50;
+          addFloat('+50 燃料', '#4ade80');
           sfx.coin();
           entities.splice(i, 1);
         } else if (en.type === 'oil') {
@@ -149,6 +187,7 @@ export function createRoadFighterGame(context) {
           entities.splice(i, 1);
         } else if (invuln <= 0) {
           hp--;
+          nearCombo = 0;
           invuln = 1.4;
           speed = 140;
           sfx.explode();
@@ -160,8 +199,46 @@ export function createRoadFighterGame(context) {
             return;
           }
         }
+      } else if (en.type === 'traffic' && !en.passed && en.y > car.y + 30) {
+        // 貼身超車加分：連續驚險超車分數遞增
+        en.passed = true;
+        if (invuln <= 0 && Math.abs(car.x - en.x) < 38) {
+          nearCombo++;
+          const pts = 20 * Math.min(5, nearCombo);
+          bonus += pts;
+          addFloat(`驚險超車 +${pts}`, '#facc15');
+          sfx.blip();
+        } else {
+          nearCombo = 0;
+        }
       }
     }
+  }
+
+  function drawCar(x, y, color) {
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.beginPath();
+    ctx.roundRect(x - 11, y - 16, 26, 40, 7);
+    ctx.fill();
+    ctx.fillStyle = '#020617';
+    for (const [wx, wy] of [[-14, -14], [10, -14], [-14, 7], [10, 7]]) ctx.fillRect(x + wx, y + wy, 4, 9);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.roundRect(x - 12, y - 20, 24, 40, 7);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    ctx.fillRect(x - 2, y - 19, 4, 38);
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.roundRect(x - 8, y - 10, 16, 9, 3);
+    ctx.roundRect(x - 7, y + 7, 14, 6, 2);
+    ctx.fill();
+    ctx.fillStyle = '#fef9c3';
+    ctx.fillRect(x - 10, y - 20, 5, 3);
+    ctx.fillRect(x + 5, y - 20, 5, 3);
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(x - 10, y + 17, 5, 3);
+    ctx.fillRect(x + 5, y + 17, 5, 3);
   }
 
   function render() {
@@ -204,23 +281,31 @@ export function createRoadFighterGame(context) {
         ctx.ellipse(en.x, en.y, 14, 8, 0, 0, Math.PI * 2);
         ctx.fill();
       } else {
-        ctx.fillStyle = en.color;
-        ctx.fillRect(en.x - 12, en.y - 19, 24, 38);
-        ctx.fillStyle = '#0f172a';
-        ctx.fillRect(en.x - 8, en.y - 10, 16, 12);
+        drawCar(en.x, en.y, en.color);
       }
     }
 
     // Player car
     if (invuln <= 0 || Math.floor(invuln * 10) % 2 === 0) {
-      ctx.fillStyle = '#38bdf8';
-      ctx.fillRect(car.x - 12, car.y - 20, 24, 40);
-      ctx.fillStyle = '#f8fafc';
-      ctx.fillRect(car.x - 8, car.y - 11, 16, 12);
-      ctx.fillStyle = '#ef4444';
-      ctx.fillRect(car.x - 10, car.y + 15, 6, 4);
-      ctx.fillRect(car.x + 4, car.y + 15, 6, 4);
+      if (input.up) {
+        ctx.fillStyle = '#fb923c';
+        ctx.beginPath();
+        ctx.moveTo(car.x - 6, car.y + 20);
+        ctx.lineTo(car.x + 6, car.y + 20);
+        ctx.lineTo(car.x, car.y + 30 + Math.random() * 8);
+        ctx.fill();
+      }
+      drawCar(car.x, car.y, '#38bdf8');
     }
+
+    ctx.font = 'bold 13px sans-serif';
+    ctx.textAlign = 'center';
+    for (const f of floats) {
+      ctx.globalAlpha = Math.min(1, f.life * 2);
+      ctx.fillStyle = f.color;
+      ctx.fillText(f.text, Math.max(60, Math.min(WIDTH - 60, f.x)), f.y);
+    }
+    ctx.globalAlpha = 1;
 
     // HUD (Fuel bar & HP)
     ctx.fillStyle = 'rgba(15,23,42,0.85)';
@@ -247,6 +332,7 @@ export function createRoadFighterGame(context) {
       loop.start();
     },
     pause() {
+      targetX = null;
       input.left = false;
       input.right = false;
       input.up = false;
@@ -259,6 +345,8 @@ export function createRoadFighterGame(context) {
       loop.stop();
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointerup', onPointerEnd);
+      window.removeEventListener('pointercancel', onPointerEnd);
       canvas.remove();
     },
     handleInput(action, pressed) {
