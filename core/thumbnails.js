@@ -16,11 +16,6 @@ const block = (x, y, s, color, r = 4) => `
 
 const blocks = (cells, s, color) => cells.map(([x, y]) => block(x, y, s, color)).join('');
 
-const candyGem = (x, y, s, color) => `
-    <path d="M${x} ${y - s}L${x + s} ${y}L${x} ${y + s}L${x - s} ${y}z" fill="${color}" stroke="${color}" stroke-width="6" stroke-linejoin="round"/>
-    <path d="M${x - s} ${y}L${x} ${y + s}L${x + s} ${y}L${x} ${y + s * 0.25}z" fill="#000" opacity="0.18"/>
-    <path d="M${x - s * 0.55} ${y - s * 0.12}L${x} ${y - s * 0.68}" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity="0.7"/>`;
-
 const star = (x, y, s, color) => {
   const pts = Array.from({ length: 10 }, (_, i) => {
     const a = -Math.PI / 2 + (i * Math.PI) / 5;
@@ -153,17 +148,15 @@ const THUMB_SCENES = {
     <text x="242" y="64" fill="#4ade80" font-size="11" font-weight="bold" font-family="monospace">3.5 圈!</text>
   `,
   'candy-crush': `
-    <defs><linearGradient id="g-candy" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7c2d8e"/><stop offset="1" stop-color="#4a1d6b"/></linearGradient></defs>
+    <defs><linearGradient id="g-candy" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3fb2f2"/><stop offset="1" stop-color="#c8f0ff"/></linearGradient></defs>
     <rect width="320" height="180" fill="url(#g-candy)"/>
-    ${[0, 1, 2].map((r) => [0, 1, 2, 3, 4, 5].map((c) => `<rect x="${c * 60 - 18}" y="${r * 60 + 2}" width="56" height="56" rx="14" fill="#2b0f45" opacity="0.5"/>`).join('')).join('')}
-    ${ball(10, 30, 20, '#ff5a6e')}${candyGem(70, 30, 17, '#3bb8ff')}${star(130, 31, 19, '#ffd23f')}${ball(190, 30, 20, '#34c759')}${candyGem(250, 30, 17, '#ff9f2e')}${ball(310, 30, 20, '#ff5a6e')}
-    ${star(10, 91, 19, '#ffd23f')}
-    <rect x="46" y="66" width="228" height="48" rx="24" fill="#fff" opacity="0.28"/>
-    ${ball(70, 90, 20, '#ff5a6e')}${ball(130, 90, 20, '#ff5a6e')}
-    <circle cx="190" cy="90" r="23" fill="#fff"/>
-    ${['#ff5a6e', '#ffd23f', '#34c759', '#3bb8ff', '#b07cf7', '#ff9f2e'].map((c, i) => `<circle cx="${(190 + Math.cos(i * 1.047) * 12).toFixed(1)}" cy="${(90 + Math.sin(i * 1.047) * 12).toFixed(1)}" r="6.2" fill="${c}"/>`).join('')}
-    ${ball(250, 90, 20, '#ff5a6e')}${candyGem(310, 90, 17, '#3bb8ff')}
-    ${candyGem(10, 150, 17, '#ff9f2e')}${ball(70, 150, 20, '#34c759')}${candyGem(130, 150, 17, '#3bb8ff')}${star(190, 151, 19, '#ffd23f')}${ball(250, 150, 20, '#b07cf7')}${star(310, 151, 19, '#ffd23f')}
+    <path d="M0 180v-28q80-36 160-8t160-6v42z" fill="#6cc644"/>
+    <rect x="24" y="14" width="272" height="152" rx="16" fill="#5d2f12"/><rect x="28" y="18" width="264" height="144" rx="13" fill="#c98245"/><rect x="34" y="24" width="252" height="132" rx="8" fill="#2c4580"/>
+    ${[['#ff5c8d', '#ff9330', '#3fa9ff', '#a561f5'], ['#3fa9ff', '#ffd83d', '#ff5c8d', '#3ecf6b']].map((row, r) => row.map((c, i) => {
+      const x = 65.5 + i * 63;
+      const y = 60 + r * 65;
+      return `<path d="M${x - 24} ${y + 4}L${x - 20} ${y - 28}L${x - 7} ${y - 17}H${x + 7}L${x + 20} ${y - 28}L${x + 24} ${y + 4}Q${x + 24} ${y + 24} ${x} ${y + 24}T${x - 24} ${y + 4}z" fill="${c}" stroke="rgba(0,0,0,.35)" stroke-width="2.5" stroke-linejoin="round"/><ellipse cx="${x}" cy="${y + 13}" rx="8" ry="5.5" fill="#fff"/><path d="M${x - 2.5} ${y + 9}h5l-2.5 3z" fill="#e8486e"/><ellipse cx="${x - 10}" cy="${y + 1}" rx="4" ry="5" fill="#2b1b2e"/><ellipse cx="${x + 10}" cy="${y + 1}" rx="4" ry="5" fill="#2b1b2e"/><circle cx="${x - 11.4}" cy="${y - 1}" r="1.7" fill="#fff"/><circle cx="${x + 8.6}" cy="${y - 1}" r="1.7" fill="#fff"/>`;
+    }).join('')).join('')}
   `,
   'tetris': `
     <defs><linearGradient id="g-tetris" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d2a63"/><stop offset="1" stop-color="#3a2a7a"/></linearGradient></defs>

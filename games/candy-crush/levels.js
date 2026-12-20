@@ -1,12 +1,12 @@
 /**
- * 糖果消消樂 10 個遞增難度關卡（8x8 棋盤）
- * mask: '.' = 正常格, '#' = 空洞不可放糖果, '1' = 單層果凍, '2' = 雙層冰塊果凍
+ * 貓咪消消樂 10 個遞增難度關卡（8x8 棋盤）
+ * mask: '.' = 正常格, '#' = 空洞不可放貓咪, '1' = 單層冰塊, '2' = 雙層冰塊
  * goal: { type: 'score', target } | { type: 'jelly' } | { type: 'collect', color, target }
  */
 export const CANDY_LEVELS = [
   {
     level: 1,
-    name: '第 1 關 · 甜蜜啟程',
+    name: '第 1 關 · 喵喵啟程',
     moves: 18,
     colors: 5,
     goal: { type: 'score', target: 1200 },
@@ -23,7 +23,7 @@ export const CANDY_LEVELS = [
   },
   {
     level: 2,
-    name: '第 2 關 · 清除果凍',
+    name: '第 2 關 · 融化冰塊',
     moves: 20,
     colors: 5,
     goal: { type: 'jelly' },
@@ -40,7 +40,7 @@ export const CANDY_LEVELS = [
   },
   {
     level: 3,
-    name: '第 3 關 · 草莓大豐收',
+    name: '第 3 關 · 草莓貓集合',
     moves: 20,
     colors: 5,
     goal: { type: 'collect', color: 0, target: 18 },
@@ -74,7 +74,7 @@ export const CANDY_LEVELS = [
   },
   {
     level: 5,
-    name: '第 5 關 · 檸檬星派對',
+    name: '第 5 關 · 檸檬貓派對',
     moves: 22,
     colors: 6,
     goal: { type: 'collect', color: 2, target: 22 },
@@ -125,7 +125,7 @@ export const CANDY_LEVELS = [
   },
   {
     level: 8,
-    name: '第 8 關 · 藍莓寶石礦',
+    name: '第 8 關 · 藍莓貓集合',
     moves: 24,
     colors: 6,
     goal: { type: 'collect', color: 4, target: 26 },
@@ -142,7 +142,7 @@ export const CANDY_LEVELS = [
   },
   {
     level: 9,
-    name: '第 9 關 · 雙層果凍城',
+    name: '第 9 關 · 雙層冰雪城',
     moves: 26,
     colors: 6,
     goal: { type: 'jelly' },
@@ -159,7 +159,7 @@ export const CANDY_LEVELS = [
   },
   {
     level: 10,
-    name: '第 10 關 · 糖果王國終極戰',
+    name: '第 10 關 · 貓咪王國終極戰',
     moves: 28,
     colors: 6,
     goal: { type: 'jelly' },

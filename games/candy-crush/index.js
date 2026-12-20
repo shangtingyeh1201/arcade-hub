@@ -2,39 +2,32 @@ import { createRetroCanvas } from '../_shared/canvas.js';
 import { createGameLoop } from '../_shared/loop.js';
 import { sfx } from '../_shared/sfx.js';
 import { CANDY_LEVELS } from './levels.js';
+import { CATS, CELL, createArt, createLayout, drawBeam, drawClear, drawHud, drawPaw, drawSelect, puffy } from './art.js';
 
 /**
- * 糖果消消樂 (Candy Crush Saga 關卡制三消 — 精緻優化版)
- * - 6 種高辨識度立體糖果造型（愛心、圓糖、五角星、方糖、鑽石、紫膠囊）
+ * 貓咪消消樂（關卡制三消）
+ * - 6 種造型貓咪（草莓、橘貓、檸檬摺耳、薄荷、藍莓、葡萄），眨眼、選取時會笑
  * - 流暢交換滑動與無效交換彈回動畫、4.5 秒無操作自動閃爍提示
- * - 4 連條紋糖（附整列／整欄光束特效）、L/T 炸彈糖（衝擊波＋震動）、5 連萬用彩球
- * - 頂部進度條、連鎖 Combo 評價與 10 個遞增難度關卡
+ * - 4 連直線貓（整列／整欄光束）、L/T 炸彈貓（爆風＋震動）、5 連彩虹貓
+ * - 森林木牌介面：直式畫面在上方、寬畫面在左側並附分數溫度計（素材見 art.js）
  */
 export function createCandyCrushGame(context) {
   const { container, onScore, onGameOver } = context;
 
-  const WIDTH = 360;
-  const HEIGHT = 486;
   const ROWS = 8;
   const COLS = 8;
-  const CELL = 42;
-  const BOARD_X = (WIDTH - COLS * CELL) / 2; // 12
-  const BOARD_Y = 98;
+  const L = createLayout((container.clientWidth || 0) > (container.clientHeight || 1) * 1.1);
+  const BOARD_X = L.bx;
+  const BOARD_Y = L.by;
+  const BOARD_CX = BOARD_X + (COLS * CELL) / 2;
 
-  const CANDIES = [
-    { name: '草莓', fill: '#f43f5e', light: '#fda4af', dark: '#9f1239', shape: 'heart' },
-    { name: '橘子', fill: '#f97316', light: '#fed7aa', dark: '#9a3412', shape: 'circle' },
-    { name: '檸檬', fill: '#facc15', light: '#fef08a', dark: '#a16207', shape: 'star' },
-    { name: '青蘋', fill: '#22c55e', light: '#bbf7d0', dark: '#166534', shape: 'square' },
-    { name: '藍莓', fill: '#38bdf8', light: '#bae6fd', dark: '#0369a1', shape: 'diamond' },
-    { name: '葡萄', fill: '#a855f7', light: '#e9d5ff', dark: '#6b21a8', shape: 'pill' }
-  ];
+  const PRAISE = ['', '', 'Good!', 'Great!', 'Amazing!', 'Purrfect!'];
 
-  const PRAISE = ['', '', 'SWEET!', 'TASTY!', 'DELICIOUS!', 'DIVINE!'];
-
-  const { canvas, ctx, toLocalCoords } = createRetroCanvas(container, WIDTH, HEIGHT);
+  const { canvas, ctx, toLocalCoords } = createRetroCanvas(container, L.W, L.H);
+  const art = createArt(L, canvas.width / L.W);
+  const calm = Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
   canvas.setAttribute('role', 'application');
-  canvas.setAttribute('aria-label', '糖果消消樂 8x8 遊戲棋盤，可滑動或點擊相鄰糖果交換');
+  canvas.setAttribute('aria-label', '貓咪消消樂 8x8 遊戲棋盤，可滑動或點擊相鄰貓咪交換');
 
   let levelIdx = 0;
   let totalScore = 0;
@@ -59,6 +52,8 @@ export function createCandyCrushGame(context) {
   let particles = [];
   let floatTexts = [];
   let time = 0;
+  let pops = []; // 消除瞬間的笑臉貓（僅畫面）
+  let clearBonus = 0;
 
   function currentLvl() {
     return CANDY_LEVELS[levelIdx % CANDY_LEVELS.length];
@@ -112,11 +107,13 @@ export function createCandyCrushGame(context) {
     beams = [];
     particles = [];
     floatTexts = [];
+    pops = [];
 
     mask = Array.from({ length: ROWS }, (_, r) => lvl.mask[r].split(''));
     jelly = Array.from({ length: ROWS }, (_, r) =>
       lvl.mask[r].split('').map((ch) => (ch === '2' ? 2 : ch === '1' ? 1 : 0))
     );
+    art.setBoard(mask);
     initialJellyCount = countJelly();
     grid = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
 
@@ -145,14 +142,15 @@ export function createCandyCrushGame(context) {
     initLevel(0);
   }
 
-  function addFloat(text, x, y, color = '#facc15', size = 14) {
-    const offsetY = (floatTexts.length % 3) * -22;
-    floatTexts.push({ text, x, y: y + offsetY, color, size, life: 0.9 });
+  function addFloat(text, x, y, size = 18, tone = 'gold') {
+    const offsetY = (floatTexts.length % 3) * -26;
+    floatTexts.push({ text, x, y: y + offsetY, size, tone, life: 0.9 });
   }
 
   function spawnPopParticles(r, c, colorHex) {
     const cx = BOARD_X + c * CELL + CELL / 2;
     const cy = BOARD_Y + r * CELL + CELL / 2;
+    if (grid[r][c]) pops.push({ x: cx, y: cy, cell: { ...grid[r][c] }, t: 0 });
     for (let i = 0; i < 7; i++) {
       const a = Math.random() * Math.PI * 2;
       const spd = 55 + Math.random() * 130;
@@ -248,7 +246,7 @@ export function createCandyCrushGame(context) {
       }
       if (findMatchGroups().length === 0 && findAnyValidMove()) break;
     }
-    addFloat('自動洗牌!', WIDTH / 2, BOARD_Y + 140, '#38bdf8', 16);
+    addFloat('重新洗牌！', BOARD_CX, BOARD_Y + 140, 24, 'blue');
   }
 
   function clearCellWithEffects(r, c, toClearSet) {
@@ -324,7 +322,7 @@ export function createCandyCrushGame(context) {
         levelScore += moveBonus;
         onScore(totalScore);
         stageClearTimer = 1.8;
-        addFloat(`過關! 步數獎勵 +${moveBonus}`, WIDTH / 2, BOARD_Y + 150, '#4ade80', 17);
+        clearBonus = moveBonus;
         sfx.win();
       } else if (movesLeft <= 0) {
         loop.stop();
@@ -391,7 +389,7 @@ export function createCandyCrushGame(context) {
       clearedCount++;
       if (goal.type === 'collect' && cell.color === goal.color) collectedCount++;
       if (jelly[r][c] > 0) jelly[r][c]--;
-      spawnPopParticles(r, c, CANDIES[cell.color]?.fill || '#ffffff');
+      spawnPopParticles(r, c, CATS[cell.color]?.fill || '#ffffff');
       grid[r][c] = null;
     }
 
@@ -405,7 +403,10 @@ export function createCandyCrushGame(context) {
     onScore(totalScore);
 
     const praise = PRAISE[Math.min(PRAISE.length - 1, combo)];
-    addFloat(praise ? `${praise} +${pts}` : `+${pts}`, WIDTH / 2, BOARD_Y + 110, combo >= 3 ? '#f43f5e' : '#facc15', combo >= 3 ? 17 : 14);
+    if (praise) {
+      floatTexts = floatTexts.filter((ft) => !ft.praise);
+      floatTexts.push({ text: praise, sub: `+${pts}`, praise: true, x: BOARD_CX, y: BOARD_Y + 150, size: Math.min(46, 34 + combo * 3), tone: combo >= 4 ? 'pink' : 'gold', life: 0.9 });
+    } else addFloat(`+${pts}`, BOARD_CX, BOARD_Y + 110);
     if (spawns.length > 0 || combo >= 3) sfx.powerup();
     else sfx.coin();
 
@@ -419,11 +420,11 @@ export function createCandyCrushGame(context) {
     const b = grid[r2][c2];
     if (!a || !b) return;
 
-    // Special Combo: Rainbow + any candy
+    // Special Combo: Rainbow + any cat
     if (a.special === 'rainbow' || b.special === 'rainbow') {
       movesLeft--;
       const targetColor = a.special === 'rainbow' ? b.color : a.color;
-      // 只預先標記彩球；與條紋／炸彈糖交換時，對方的特效也要觸發
+      // 只預先標記彩虹貓；與直線／炸彈貓交換時，對方的特效也要觸發
       const toClear = new Set();
       if (a.special === 'rainbow') toClear.add(`${r1},${c1}`);
       if (b.special === 'rainbow') toClear.add(`${r2},${c2}`);
@@ -443,7 +444,7 @@ export function createCandyCrushGame(context) {
         n++;
         if (goal.type === 'collect' && cell.color === goal.color) collectedCount++;
         if (jelly[rr][cc] > 0) jelly[rr][cc]--;
-        spawnPopParticles(rr, cc, CANDIES[cell.color]?.fill || '#ffffff');
+        spawnPopParticles(rr, cc, CATS[cell.color]?.fill || '#ffffff');
         grid[rr][cc] = null;
       }
       const pts = n * 60;
@@ -451,7 +452,7 @@ export function createCandyCrushGame(context) {
       levelScore += pts;
       onScore(totalScore);
       shakeTime = 0.22;
-      addFloat(`COLOR BOMB! +${pts}`, WIDTH / 2, BOARD_Y + 130, '#f43f5e', 16);
+      addFloat(`彩虹大爆發 +${pts}`, BOARD_CX, BOARD_Y + 130, 27, 'pink');
       sfx.powerup();
       applyGravityAndRefill();
       busyTimer = 0.26;
@@ -483,7 +484,7 @@ export function createCandyCrushGame(context) {
         n++;
         if (goal.type === 'collect' && cell.color === goal.color) collectedCount++;
         if (jelly[rr][cc] > 0) jelly[rr][cc]--;
-        spawnPopParticles(rr, cc, CANDIES[cell.color]?.fill || '#facc15');
+        spawnPopParticles(rr, cc, CATS[cell.color]?.fill || '#facc15');
         grid[rr][cc] = null;
       }
       const pts = n * 55;
@@ -491,7 +492,7 @@ export function createCandyCrushGame(context) {
       levelScore += pts;
       onScore(totalScore);
       shakeTime = 0.22;
-      addFloat(`SUPER COMBO! +${pts}`, WIDTH / 2, BOARD_Y + 130, '#38bdf8', 16);
+      addFloat(`超級連擊 +${pts}`, BOARD_CX, BOARD_Y + 130, 27, 'blue');
       sfx.explode();
       applyGravityAndRefill();
       busyTimer = 0.26;
@@ -592,11 +593,16 @@ export function createCandyCrushGame(context) {
         if (cell && cell.yOffset < 0) {
           cell.fall = (cell.fall || 120) + 2300 * dt; // 重力加速落下
           cell.yOffset = Math.min(0, cell.yOffset + cell.fall * dt);
-          if (cell.yOffset === 0) cell.fall = 0;
+          if (cell.yOffset === 0) {
+            cell.fall = 0;
+            cell.landed = time; // 落地時壓扁一下
+          }
         }
       }
     }
 
+    for (const p of pops) p.t += dt / 0.22;
+    pops = pops.filter((p) => p.t < 1);
     for (let i = beams.length - 1; i >= 0; i--) {
       beams[i].life -= dt;
       if (beams[i].life <= 0) beams.splice(i, 1);
@@ -604,6 +610,7 @@ export function createCandyCrushGame(context) {
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
       p.x += p.vx * dt;
+      p.vy += 300 * dt;
       p.y += p.vy * dt;
       p.life -= dt;
       if (p.life <= 0) particles.splice(i, 1);
@@ -635,7 +642,7 @@ export function createCandyCrushGame(context) {
     if (busyTimer > 0) {
       busyTimer -= dt;
       if (busyTimer <= 0 && pendingResolve) {
-        // 等糖果全部落定才判定下一輪連鎖
+        // 等貓咪全部落定才判定下一輪連鎖
         if (grid.some((row) => row.some((cell) => cell && cell.yOffset < 0))) busyTimer = 0.001;
         else resolveMatches();
       }
@@ -649,271 +656,125 @@ export function createCandyCrushGame(context) {
     }
   }
 
-  function drawStar(cx, cy, r) {
-    ctx.beginPath();
-    for (let i = 0; i < 10; i++) {
-      const rad = i % 2 === 0 ? r : r * 0.48;
-      const a = -Math.PI / 2 + (i * Math.PI) / 5;
-      const x = cx + Math.cos(a) * rad;
-      const y = cy + Math.sin(a) * rad;
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
-    ctx.closePath();
+  const TONES = {
+    gold: ['#fff6b0', '#ffa51f', '#8a3d06'],
+    blue: ['#e6fbff', '#38b6ff', '#0d4a8a'],
+    pink: ['#fff0f6', '#ff5c9a', '#8a1248']
+  };
+
+  function hudInfo() {
+    const lvl = currentLvl();
+    const { goal } = lvl;
+    const value = goal.type === 'score' ? levelScore : goal.type === 'jelly' ? countJelly() : collectedCount;
+    return { name: lvl.name, goal, value, target: goal.target || 0, progress: goalProgress(), moves: movesLeft, score: totalScore };
   }
 
-  function drawHeart(cx, cy, r) {
-    ctx.beginPath();
-    ctx.moveTo(cx, cy + r * 0.85);
-    ctx.bezierCurveTo(cx - r * 1.25, cy + r * 0.1, cx - r * 1.1, cy - r * 0.95, cx, cy - r * 0.3);
-    ctx.bezierCurveTo(cx + r * 1.1, cy - r * 0.95, cx + r * 1.25, cy + r * 0.1, cx, cy + r * 0.85);
-    ctx.closePath();
-  }
-
-  function drawCandy(cx, cy, cell, scale = 1) {
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.scale(scale, scale);
-    const r = CELL * 0.38;
-
-    if (cell.special === 'rainbow') {
-      const grad = ctx.createRadialGradient(-4, -4, 2, 0, 0, r + 1);
-      grad.addColorStop(0, '#ffffff');
-      grad.addColorStop(0.5, `hsl(${(time * 180) % 360}, 95%, 60%)`);
-      grad.addColorStop(1, '#312e81');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(0, 0, r + 1, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.font = 'bold 14px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('🌈', 0, 1);
-      ctx.restore();
-      return;
+  function drawPiece(r, c) {
+    const cell = grid[r][c];
+    let cx = BOARD_X + c * CELL + CELL / 2;
+    let cy = BOARD_Y + r * CELL + CELL / 2 + cell.yOffset;
+    if (swapAnim) {
+      const p = Math.min(1, swapAnim.t / swapAnim.dur);
+      const frac = swapAnim.revert ? Math.sin(p * Math.PI) * 0.55 : p;
+      if (r === swapAnim.r1 && c === swapAnim.c1) {
+        cx += (swapAnim.c2 - swapAnim.c1) * CELL * frac;
+        cy += (swapAnim.r2 - swapAnim.r1) * CELL * frac;
+      } else if (r === swapAnim.r2 && c === swapAnim.c2) {
+        cx += (swapAnim.c1 - swapAnim.c2) * CELL * frac;
+        cy += (swapAnim.r1 - swapAnim.r2) * CELL * frac;
+      }
     }
-
-    const def = CANDIES[cell.color % CANDIES.length];
-    const grad = ctx.createRadialGradient(-r * 0.32, -r * 0.32, 1.5, 0, 0, r * 1.1);
-    grad.addColorStop(0, def.light);
-    grad.addColorStop(0.55, def.fill);
-    grad.addColorStop(1, def.dark);
-    ctx.fillStyle = grad;
-
-    if (def.shape === 'heart') {
-      drawHeart(0, 0, r * 0.96);
-    } else if (def.shape === 'star') {
-      drawStar(0, 0, r * 1.04);
-    } else if (def.shape === 'diamond') {
-      ctx.beginPath();
-      ctx.moveTo(0, -r);
-      ctx.lineTo(r * 0.92, 0);
-      ctx.lineTo(0, r);
-      ctx.lineTo(-r * 0.92, 0);
-      ctx.closePath();
-    } else if (def.shape === 'square') {
-      ctx.beginPath();
-      ctx.roundRect(-r * 0.84, -r * 0.84, r * 1.68, r * 1.68, 6);
-    } else if (def.shape === 'pill') {
-      ctx.beginPath();
-      ctx.roundRect(-r * 0.65, -r * 0.95, r * 1.3, r * 1.9, r * 0.65);
-    } else {
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 0.94, 0, Math.PI * 2);
+    const t = calm ? 0 : time;
+    const isSelected = selected && selected.r === r && selected.c === c;
+    const isHinted = hintPair && hintPair.some((h) => h.r === r && h.c === c);
+    let sx = 1;
+    let sy = 1;
+    const since = time - (cell.landed ?? -1);
+    if (isHinted || isSelected) {
+      sx = sy = 1 + Math.sin(time * 8) * (isHinted ? 0.1 : 0.05);
+    } else if (!calm && since < 0.2) {
+      const k = Math.sin((since / 0.2) * Math.PI) * 0.13;
+      sx = 1 + k;
+      sy = 1 - k;
+      cy += k * 14;
     }
-    ctx.fill();
-
-    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-
-    // Gloss highlight
-    ctx.fillStyle = 'rgba(255,255,255,0.55)';
-    ctx.beginPath();
-    ctx.ellipse(-r * 0.25, -r * 0.34, r * 0.26, r * 0.13, -0.45, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Special overlays
-    if (cell.special === 'h') {
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(-r + 3, -3.5, (r - 3) * 2, 2.2);
-      ctx.fillRect(-r + 3, 1.8, (r - 3) * 2, 2.2);
-    } else if (cell.special === 'v') {
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(-3.5, -r + 3, 2.2, (r - 3) * 2);
-      ctx.fillRect(1.8, -r + 3, 2.2, (r - 3) * 2);
-    } else if (cell.special === 'bomb') {
-      ctx.strokeStyle = '#fef08a';
-      ctx.lineWidth = 2.5;
-      ctx.strokeRect(-r + 1, -r + 1, (r - 1) * 2, (r - 1) * 2);
-    }
-
-    ctx.restore();
+    // 每隻貓在不同時間眨眼
+    const blink = !calm && (time + r * 1.37 + c * 2.11) % 5.3 < 0.13;
+    art.cat(ctx, cell, cx, cy, { mood: isSelected || isHinted ? 'happy' : blink ? 'blink' : 'idle', sx, sy, t });
   }
 
   function render() {
     ctx.save();
-    if (shakeTime > 0) {
-      ctx.translate((Math.random() - 0.5) * 5, (Math.random() - 0.5) * 5);
-    }
+    art.scene(ctx);
+    if (shakeTime > 0 && !calm) ctx.translate(Math.sin(time * 95) * 2.5, Math.cos(time * 83) * 2.5);
+    drawHud(ctx, L, art, hudInfo(), calm ? 0 : time);
 
-    const bg = ctx.createLinearGradient(0, 0, 0, HEIGHT);
-    bg.addColorStop(0, '#17153b');
-    bg.addColorStop(1, '#090d16');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, WIDTH, HEIGHT);
-
-    const lvl = currentLvl();
-
-    // Top level & goal HUD card with progress bar
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
-    ctx.beginPath();
-    ctx.roundRect(12, 10, WIDTH - 24, 78, 12);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(168, 85, 247, 0.45)';
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-
-    ctx.fillStyle = '#facc15';
-    ctx.font = 'bold 13px sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText(lvl.name, 22, 30);
-
-    ctx.fillStyle = movesLeft <= 5 ? '#f43f5e' : '#38bdf8';
-    ctx.font = 'bold 14px monospace';
-    ctx.textAlign = 'right';
-    ctx.fillText(`剩餘 ${movesLeft} 步`, WIDTH - 22, 30);
-
-    ctx.fillStyle = '#e2e8f0';
-    ctx.font = 'bold 12px sans-serif';
-    ctx.textAlign = 'left';
-    let goalText = '';
-    if (lvl.goal.type === 'score') {
-      goalText = `🎯 目標分數：${levelScore} / ${lvl.goal.target}`;
-    } else if (lvl.goal.type === 'jelly') {
-      goalText = `🧊 剩餘冰塊果凍：${countJelly()} 格`;
-    } else if (lvl.goal.type === 'collect') {
-      goalText = `🍬 收集${CANDIES[lvl.goal.color].name}糖：${Math.min(collectedCount, lvl.goal.target)} / ${lvl.goal.target}`;
-    }
-    ctx.fillText(goalText, 22, 54);
-
-    // Goal progress bar
-    const barX = 22;
-    const barY = 66;
-    const barW = WIDTH - 44;
-    ctx.fillStyle = '#1e293b';
-    ctx.beginPath();
-    ctx.roundRect(barX, barY, barW, 8, 4);
-    ctx.fill();
-    const prog = goalProgress();
-    if (prog > 0) {
-      const pGrad = ctx.createLinearGradient(barX, 0, barX + barW, 0);
-      pGrad.addColorStop(0, '#ec4899');
-      pGrad.addColorStop(1, '#facc15');
-      ctx.fillStyle = pGrad;
-      ctx.beginPath();
-      ctx.roundRect(barX, barY, Math.max(8, barW * prog), 8, 4);
-      ctx.fill();
-    }
-
-    // Board cells & jelly
     for (let r = 0; r < ROWS; r++) {
       for (let c = 0; c < COLS; c++) {
-        if (mask[r][c] === '#') continue;
-        const x = BOARD_X + c * CELL;
-        const y = BOARD_Y + r * CELL;
-
-        ctx.fillStyle = (r + c) % 2 === 0 ? 'rgba(30, 41, 59, 0.85)' : 'rgba(15, 23, 42, 0.85)';
-        ctx.fillRect(x + 1, y + 1, CELL - 2, CELL - 2);
-
-        if (jelly[r][c] === 2) {
-          ctx.fillStyle = 'rgba(56, 189, 248, 0.48)';
-          ctx.fillRect(x + 2, y + 2, CELL - 4, CELL - 4);
-          ctx.strokeStyle = '#bae6fd';
-          ctx.lineWidth = 2;
-          ctx.strokeRect(x + 3, y + 3, CELL - 6, CELL - 6);
-        } else if (jelly[r][c] === 1) {
-          ctx.fillStyle = 'rgba(56, 189, 248, 0.24)';
-          ctx.fillRect(x + 2, y + 2, CELL - 4, CELL - 4);
-        }
-
-        if (selected && selected.r === r && selected.c === c) {
-          ctx.strokeStyle = '#facc15';
-          ctx.lineWidth = 2.5;
-          ctx.strokeRect(x + 2, y + 2, CELL - 4, CELL - 4);
-        }
+        if (mask[r][c] !== '#' && jelly[r][c] > 0) art.ice(ctx, jelly[r][c], BOARD_X + c * CELL, BOARD_Y + r * CELL);
       }
     }
 
-    // Candies (clipped strictly inside 8x8 board so falling candies never overlap goal card!)
+    // 掉落中的貓咪只在棋盤範圍內顯示，不會蓋到木牌
     ctx.save();
     ctx.beginPath();
     ctx.rect(BOARD_X, BOARD_Y, COLS * CELL, ROWS * CELL);
     ctx.clip();
+    if (selected && grid[selected.r]?.[selected.c]) drawSelect(ctx, BOARD_X + selected.c * CELL, BOARD_Y + selected.r * CELL, calm ? 0 : time);
     for (let r = 0; r < ROWS; r++) {
       for (let c = 0; c < COLS; c++) {
-        const cell = grid[r][c];
-        if (!cell) continue;
-        let cx = BOARD_X + c * CELL + CELL / 2;
-        let cy = BOARD_Y + r * CELL + CELL / 2 + cell.yOffset;
-
-        if (swapAnim) {
-          const p = Math.min(1, swapAnim.t / swapAnim.dur);
-          const frac = swapAnim.revert ? Math.sin(p * Math.PI) * 0.55 : p;
-          if (r === swapAnim.r1 && c === swapAnim.c1) {
-            cx += (swapAnim.c2 - swapAnim.c1) * CELL * frac;
-            cy += (swapAnim.r2 - swapAnim.r1) * CELL * frac;
-          } else if (r === swapAnim.r2 && c === swapAnim.c2) {
-            cx += (swapAnim.c1 - swapAnim.c2) * CELL * frac;
-            cy += (swapAnim.r1 - swapAnim.r2) * CELL * frac;
-          }
-        }
-
-        const isHinted = hintPair && hintPair.some((h) => h.r === r && h.c === c);
-        const scale = isHinted ? 1 + Math.sin(time * 8) * 0.1 : 1;
-        drawCandy(cx, cy, cell, scale);
+        if (grid[r][c]) drawPiece(r, c);
       }
     }
+    for (const p of pops) {
+      ctx.globalAlpha = 1 - p.t;
+      const k = 1 + p.t * 0.45;
+      art.cat(ctx, p.cell, p.x, p.y, { mood: 'happy', sx: k, sy: k, t: time });
+    }
+    ctx.globalAlpha = 1;
     ctx.restore();
 
-    // Special beams & explosion rings
-    for (const bm of beams) {
-      ctx.save();
-      ctx.globalAlpha = Math.max(0, bm.life * 3.5);
-      if (bm.type === 'h') {
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(BOARD_X, bm.y - 6, COLS * CELL, 12);
-      } else if (bm.type === 'v') {
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(bm.x - 6, BOARD_Y, 12, ROWS * CELL);
-      } else if (bm.type === 'ring') {
-        ctx.strokeStyle = '#facc15';
-        ctx.lineWidth = 4;
+    for (const bm of beams) drawBeam(ctx, L, bm, 0.28);
+
+    particles.forEach((p, i) => {
+      ctx.globalAlpha = Math.min(1, p.life * 4);
+      if (i % 3 === 0) drawPaw(ctx, p.x, p.y, 4.5, p.color);
+      else {
+        ctx.fillStyle = i % 3 === 1 ? p.color : '#fff7c2';
         ctx.beginPath();
-        ctx.arc(bm.x, bm.y, (0.3 - bm.life) * 240, 0, Math.PI * 2);
-        ctx.stroke();
+        ctx.arc(p.x, p.y, 2.4, 0, Math.PI * 2);
+        ctx.fill();
       }
+    });
+
+    for (const ft of floatTexts) {
+      const age = 0.9 - ft.life;
+      const pop = calm ? 1 : age < 0.14 ? 0.5 + (age / 0.14) * 0.65 : Math.max(1, 1.15 - (age - 0.14) * 1.6);
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, ft.life * 4));
+      ctx.translate(ft.x, ft.y);
+      ctx.scale(pop, pop);
+      if (ft.praise) ctx.rotate(-0.06);
+      puffy(ctx, ft.text, 0, 0, ft.size, ...TONES[ft.tone]);
+      if (ft.sub) puffy(ctx, ft.sub, 0, ft.size * 0.82, 19, ...TONES.gold);
       ctx.restore();
     }
+    ctx.globalAlpha = 1;
 
-    for (const p of particles) {
-      ctx.fillStyle = p.color;
-      ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
-    }
-    for (const ft of floatTexts) {
-      ctx.fillStyle = '#090d16';
-      ctx.font = `bold ${ft.size}px sans-serif`;
+    if (stageClearTimer > 0) drawClear(ctx, L, art, clearBonus, 1.8 - stageClearTimer);
+
+    if (!L.wide) {
+      ctx.font = '800 12px "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(ft.text, ft.x + 1, ft.y + 1);
-      ctx.fillStyle = ft.color;
-      ctx.fillText(ft.text, ft.x, ft.y);
+      ctx.textBaseline = 'middle';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(20, 70, 20, .7)';
+      const tip = '4 連：直線貓　L／T：炸彈貓　5 連：彩虹貓';
+      ctx.strokeText(tip, L.W / 2, L.H - 16);
+      ctx.fillStyle = '#fff';
+      ctx.fillText(tip, L.W / 2, L.H - 16);
     }
-
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = '11px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('滑動或點擊相鄰糖果交換 · 4連條紋 · L/T炸彈 · 5連彩球', WIDTH / 2, HEIGHT - 16);
-
     ctx.restore();
   }
 
