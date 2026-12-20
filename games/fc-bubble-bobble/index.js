@@ -50,6 +50,8 @@ export function createFcBubbleBobbleGame(context) {
 
   const input = { left: false, right: false, up: false, fire: false };
   let jumpBuffer = 0;
+  let gatherTimer = 0; // 清場後留給玩家撿水果的時間
+  const touchDirs = new Map(); // pointerId -> 'left' | 'right'
 
   function tileAt(r, c) {
     if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return '.';
@@ -98,6 +100,7 @@ export function createFcBubbleBobbleGame(context) {
     items = [];
     popups = [];
     extendSpawnTimer = 8;
+    gatherTimer = 0;
 
     spawnPlayer(keepPowerups);
 
@@ -381,13 +384,13 @@ export function createFcBubbleBobbleGame(context) {
       }
     }
 
-    if (!hurryTriggered && stageTimer >= 28) {
+    if (gatherTimer === 0 && !hurryTriggered && stageTimer >= 28) {
       hurryTriggered = true;
       audio.hurry();
       audio.startBgm(true);
       enemies.forEach((e) => (e.angry = true));
     }
-    if (!ghostSpawned && stageTimer >= 42) {
+    if (gatherTimer === 0 && !ghostSpawned && stageTimer >= 42) {
       ghostSpawned = true;
       ghost = { x: WIDTH - 28, y: 24, w: 14, h: 14 };
       audio.hurry();
@@ -500,7 +503,8 @@ export function createFcBubbleBobbleGame(context) {
         continue;
       }
 
-      if (player) {
+      // 剛吐出的泡泡還在飛行，不能被自己碰破
+      if (player && b.phase !== 'spit') {
         const px = player.x + player.w / 2;
         const py = player.y + player.h / 2;
         if (Math.hypot(px - b.x, py - b.y) < 13) {
@@ -610,6 +614,12 @@ export function createFcBubbleBobbleGame(context) {
 
     const trappedCount = bubbles.filter((b) => b.trapped).length;
     if (enemies.length === 0 && trappedCount === 0 && screenState === 'playing') {
+      if (gatherTimer === 0) {
+        ghost = null;
+        projectiles = projectiles.filter((p) => p.kind !== 'rock');
+      }
+      gatherTimer += dt;
+      if (gatherTimer < 4 && items.some((it) => it.kind === 'fruit')) return;
       screenState = 'clear';
       clearTimer = 1.8;
       addScore(1000, WIDTH / 2, HEIGHT / 2, '#ffe600');
@@ -843,15 +853,22 @@ export function createFcBubbleBobbleGame(context) {
     }
     const { x, y } = toLocalCoords(e.clientX, e.clientY);
     if (y < 40) spitBubble();
-    else if (x < WIDTH * 0.33) input.left = true;
-    else if (x > WIDTH * 0.67) input.right = true;
+    else if (x < WIDTH * 0.33) {
+      touchDirs.set(e.pointerId, 'left');
+      input.left = true;
+    } else if (x > WIDTH * 0.67) {
+      touchDirs.set(e.pointerId, 'right');
+      input.right = true;
+    }
     else spitBubble();
   };
 
-  const onPointerUp = () => {
-    input.left = false;
-    input.right = false;
-    input.fire = false;
+  // 只放開這根手指按住的方向，不影響虛擬按鍵或鍵盤
+  const onPointerUp = (e) => {
+    const dir = touchDirs.get(e.pointerId);
+    if (!dir) return;
+    touchDirs.delete(e.pointerId);
+    if (![...touchDirs.values()].includes(dir)) input[dir] = false;
   };
 
   const onKeyExtra = (e) => {
@@ -866,6 +883,7 @@ export function createFcBubbleBobbleGame(context) {
 
   canvas.addEventListener('pointerdown', onPointerDown);
   window.addEventListener('pointerup', onPointerUp);
+  window.addEventListener('pointercancel', onPointerUp);
   window.addEventListener('keydown', onKeyExtra);
 
   return {
@@ -891,6 +909,7 @@ export function createFcBubbleBobbleGame(context) {
     },
     pause() {
       paused = true;
+      touchDirs.clear();
       input.left = false;
       input.right = false;
       input.fire = false;
@@ -912,6 +931,7 @@ export function createFcBubbleBobbleGame(context) {
       cancelLoop();
       canvas.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
       window.removeEventListener('keydown', onKeyExtra);
       canvas.remove();
     },

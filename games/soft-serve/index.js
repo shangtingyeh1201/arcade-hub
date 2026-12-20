@@ -32,6 +32,7 @@ export function createSoftServeGame(context) {
   let servedCount = 0;
   let combo = 0;
   let squeezing = false;
+  let queued = false; // 結果顯示期間提早按住，下一支直接開始擠
   let swirl = 0; // 0..6.5 rings
   let targetRings = 3.5;
   let flavor = FLAVORS[0];
@@ -49,7 +50,8 @@ export function createSoftServeGame(context) {
     targetRings = ringChoices[Math.floor(Math.random() * ringChoices.length)];
     flavor = FLAVORS[Math.floor(Math.random() * FLAVORS.length)];
     swirl = 0;
-    squeezing = false;
+    squeezing = queued;
+    queued = false;
     toppled = false;
     wobble = 0;
     sprinkles = [];
@@ -62,6 +64,7 @@ export function createSoftServeGame(context) {
     score = 0;
     servedCount = 0;
     combo = 0;
+    queued = false;
     floatTexts = [];
     nextOrder();
     onScore(0);
@@ -126,12 +129,18 @@ export function createSoftServeGame(context) {
   }
 
   const onPointerDown = (e) => {
-    if (!loop.isRunning() || loop.isPaused() || resultTimer > 0) return;
+    if (!loop.isRunning() || loop.isPaused()) return;
     e.preventDefault();
-    squeezing = true;
+    press();
   };
 
+  function press() {
+    if (resultTimer > 0) queued = true;
+    else squeezing = true;
+  }
+
   const onPointerUp = () => {
+    queued = false;
     if (squeezing && resultTimer <= 0 && loop.isRunning() && !loop.isPaused()) {
       evaluateCone();
     }
@@ -139,6 +148,7 @@ export function createSoftServeGame(context) {
 
   canvas.addEventListener('pointerdown', onPointerDown);
   window.addEventListener('pointerup', onPointerUp);
+  window.addEventListener('pointercancel', onPointerUp);
 
   function update(dt) {
     time += dt;
@@ -334,6 +344,7 @@ export function createSoftServeGame(context) {
     },
     pause() {
       squeezing = false;
+      queued = false;
       loop.pause();
     },
     resume() {
@@ -343,13 +354,14 @@ export function createSoftServeGame(context) {
       loop.stop();
       canvas.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
       canvas.remove();
     },
     handleInput(action, pressed) {
-      if (!loop.isRunning() || loop.isPaused() || resultTimer > 0) return;
+      if (!loop.isRunning() || loop.isPaused()) return;
       if (action === 'action' || action === 'down' || action === 'up') {
-        if (pressed) squeezing = true;
-        else if (squeezing) evaluateCone();
+        if (pressed) press();
+        else onPointerUp();
       }
     }
   };

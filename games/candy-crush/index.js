@@ -232,12 +232,21 @@ export function createCandyCrushGame(context) {
   function ensurePlayableBoard() {
     if (findAnyValidMove()) return;
     const lvl = currentLvl();
-    for (let r = 0; r < ROWS; r++) {
-      for (let c = 0; c < COLS; c++) {
-        if (grid[r][c] && !grid[r][c].special) {
-          grid[r][c].color = randomColor(lvl.colors);
+    // 洗到「沒有現成配對，且至少有一步可走」為止
+    for (let tries = 0; tries < 80; tries++) {
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const cell = grid[r][c];
+          if (!cell || cell.special) continue;
+          const same = (r1, c1, r2, c2) =>
+            grid[r1]?.[c1] && grid[r2]?.[c2] && grid[r1][c1].color === grid[r2][c2].color ? grid[r1][c1].color : -1;
+          const left = same(r, c - 1, r, c - 2);
+          const up = same(r - 1, c, r - 2, c);
+          do cell.color = randomColor(lvl.colors);
+          while (cell.color === left || cell.color === up);
         }
       }
+      if (findMatchGroups().length === 0 && findAnyValidMove()) break;
     }
     addFloat('自動洗牌!', WIDTH / 2, BOARD_Y + 140, '#38bdf8', 16);
   }
@@ -414,7 +423,10 @@ export function createCandyCrushGame(context) {
     if (a.special === 'rainbow' || b.special === 'rainbow') {
       movesLeft--;
       const targetColor = a.special === 'rainbow' ? b.color : a.color;
-      const toClear = new Set([`${r1},${c1}`, `${r2},${c2}`]);
+      // 只預先標記彩球；與條紋／炸彈糖交換時，對方的特效也要觸發
+      const toClear = new Set();
+      if (a.special === 'rainbow') toClear.add(`${r1},${c1}`);
+      if (b.special === 'rainbow') toClear.add(`${r2},${c2}`);
       for (let r = 0; r < ROWS; r++) {
         for (let c = 0; c < COLS; c++) {
           if (grid[r][c] && (grid[r][c].color === targetColor || (a.special === 'rainbow' && b.special === 'rainbow'))) {
@@ -568,6 +580,7 @@ export function createCandyCrushGame(context) {
   canvas.addEventListener('pointerdown', onPointerDown);
   canvas.addEventListener('pointermove', onPointerMove);
   window.addEventListener('pointerup', onPointerUp);
+  window.addEventListener('pointercancel', onPointerUp);
 
   function update(dt) {
     time += dt;
@@ -577,7 +590,9 @@ export function createCandyCrushGame(context) {
       for (let c = 0; c < COLS; c++) {
         const cell = grid[r][c];
         if (cell && cell.yOffset < 0) {
-          cell.yOffset = Math.min(0, cell.yOffset + 460 * dt);
+          cell.fall = (cell.fall || 120) + 2300 * dt; // 重力加速落下
+          cell.yOffset = Math.min(0, cell.yOffset + cell.fall * dt);
+          if (cell.yOffset === 0) cell.fall = 0;
         }
       }
     }
@@ -619,7 +634,11 @@ export function createCandyCrushGame(context) {
 
     if (busyTimer > 0) {
       busyTimer -= dt;
-      if (busyTimer <= 0 && pendingResolve) resolveMatches();
+      if (busyTimer <= 0 && pendingResolve) {
+        // 等糖果全部落定才判定下一輪連鎖
+        if (grid.some((row) => row.some((cell) => cell && cell.yOffset < 0))) busyTimer = 0.001;
+        else resolveMatches();
+      }
       return;
     }
 
@@ -906,6 +925,7 @@ export function createCandyCrushGame(context) {
       loop.start();
     },
     pause() {
+      dragStart = null;
       loop.pause();
     },
     resume() {
@@ -916,6 +936,7 @@ export function createCandyCrushGame(context) {
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
       canvas.remove();
     },
     handleInput() {}

@@ -101,6 +101,10 @@ export function createRetroPinballGame(context) {
   let charging = false;
   let leftPressed = false;
   let rightPressed = false;
+  const held = { left: false, right: false }; // 鍵盤／虛擬按鍵
+  const touches = new Map(); // pointerId -> 'left' | 'right' | 'plunger'
+  let saveTimer = 0; // 發球後的救球時間
+  let saveUsed = false;
   let leftAngle = 0.42;
   let rightAngle = Math.PI - 0.42;
   let floatTexts = [];
@@ -169,6 +173,8 @@ export function createRetroPinballGame(context) {
     bonus = null;
     score = 0;
     ballsLeft = 3;
+    saveTimer = 0;
+    saveUsed = false;
     multiplier = 1;
     stopperTimer = 0;
     bonusCooldown = 0;
@@ -178,10 +184,22 @@ export function createRetroPinballGame(context) {
     chicks.forEach((c) => (c.hatched = false));
     dropTargets.forEach((d) => (d.down = false));
     bumpers.forEach((b) => { b.flash = 0; b.state = 0; });
-    leftPressed = false;
-    rightPressed = false;
+    releaseAll();
     spawnBall();
     onScore(0);
+  }
+
+  function syncFlippers() {
+    const sides = [...touches.values()];
+    leftPressed = held.left || sides.includes('left');
+    rightPressed = held.right || sides.includes('right');
+  }
+
+  function releaseAll() {
+    held.left = false;
+    held.right = false;
+    touches.clear();
+    syncFlippers();
   }
 
   function launchPlunger() {
@@ -190,6 +208,7 @@ export function createRetroPinballGame(context) {
     const power = 840 + plungerCharge * 260;
     ball.vy = -power;
     ball.vx = -12;
+    if (!saveUsed) saveTimer = 8;
     plungerCharge = 0;
     charging = false;
     sfx.jump();
@@ -208,16 +227,13 @@ export function createRetroPinballGame(context) {
       if (bonus) bonus.px = Math.max(12, Math.min(VIEW_W - 12 - bonus.pw, x - bonus.pw / 2));
       return;
     }
-    if (ball?.inLane && x > 280) {
-      charging = true;
-      return;
-    }
     if (ball?.inLane) {
       charging = true;
+      touches.set(e.pointerId, 'plunger');
       return;
     }
-    if (x < VIEW_W / 2) leftPressed = true;
-    else rightPressed = true;
+    touches.set(e.pointerId, x < VIEW_W / 2 ? 'left' : 'right');
+    syncFlippers();
   };
 
   const onPointerMove = (e) => {
@@ -227,15 +243,19 @@ export function createRetroPinballGame(context) {
     }
   };
 
-  const onPointerUp = () => {
-    if (charging && ball?.inLane) launchPlunger();
-    leftPressed = false;
-    rightPressed = false;
+  // 逐指處理：放開一根手指不會連帶放下另一側擋板或虛擬按鍵
+  const onPointerUp = (e) => {
+    const side = touches.get(e.pointerId);
+    if (!side) return;
+    touches.delete(e.pointerId);
+    if (side === 'plunger' && charging && ball?.inLane) launchPlunger();
+    syncFlippers();
   };
 
   canvas.addEventListener('pointerdown', onPointerDown);
   canvas.addEventListener('pointermove', onPointerMove);
   window.addEventListener('pointerup', onPointerUp);
+  window.addEventListener('pointercancel', onPointerUp);
 
   function collideSegment(x1, y1, x2, y2, restitution = 0.72, extraKick = 0) {
     const dx = x2 - x1;
@@ -375,6 +395,7 @@ export function createRetroPinballGame(context) {
     }
 
     if (stopperTimer > 0) stopperTimer = Math.max(0, stopperTimer - dt);
+    if (saveTimer > 0 && !ball?.inLane) saveTimer = Math.max(0, saveTimer - dt);
     if (bonusCooldown > 0) bonusCooldown = Math.max(0, bonusCooldown - dt);
 
     for (let i = floatTexts.length - 1; i >= 0; i--) {
@@ -595,7 +616,16 @@ export function createRetroPinballGame(context) {
 
       // Drain
       if (ball.y > WORLD_H + 18) {
+        if (saveTimer > 0) {
+          saveTimer = 0;
+          saveUsed = true;
+          sfx.powerup();
+          spawnBall();
+          addFloat('救球成功！再發一次', 165, 600, '#22c55e');
+          return;
+        }
         ballsLeft--;
+        saveUsed = false;
         multiplier = 1;
         sfx.hurt();
         if (ballsLeft <= 0) {
@@ -805,7 +835,7 @@ export function createRetroPinballGame(context) {
     ctx.fillStyle = '#facc15';
     ctx.font = 'bold 11px monospace';
     ctx.textAlign = 'left';
-    ctx.fillText(`倍率 ${multiplier}X${stopperTimer > 0 ? ` · 🛡️護柱 ${Math.ceil(stopperTimer)}s` : ''}`, 10, 16);
+    ctx.fillText(`倍率 ${multiplier}X${stopperTimer > 0 ? ` · 🛡️護柱 ${Math.ceil(stopperTimer)}s` : ''}${saveTimer > 0 && !ball?.inLane ? ` · 救球 ${Math.ceil(saveTimer)}s` : ''}`, 10, 16);
     ctx.textAlign = 'right';
     ctx.fillStyle = '#f8fafc';
     ctx.fillText('⚪'.repeat(Math.max(0, ballsLeft)), VIEW_W - 10, 16);
@@ -826,8 +856,7 @@ export function createRetroPinballGame(context) {
       loop.start();
     },
     pause() {
-      leftPressed = false;
-      rightPressed = false;
+      releaseAll();
       charging = false;
       loop.pause();
     },
@@ -839,13 +868,15 @@ export function createRetroPinballGame(context) {
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
       canvas.remove();
     },
     handleInput(action, pressed) {
       if (!loop.isRunning() || loop.isPaused()) return;
-      if (action === 'left') leftPressed = pressed;
-      else if (action === 'right') rightPressed = pressed;
-      else if (action === 'action' || action === 'up' || action === 'down') {
+      if (action === 'left' || action === 'right') {
+        held[action] = pressed;
+        syncFlippers();
+      } else if (action === 'action' || action === 'up' || action === 'down') {
         if (mode === 'table' && ball?.inLane) {
           if (pressed) charging = true;
           else if (charging) launchPlunger();

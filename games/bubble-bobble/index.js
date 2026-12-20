@@ -265,7 +265,7 @@ export function createBubbleBobbleGame(context) {
     projectile = null;
 
     if (kind.type === 'bomb') {
-      const blast = [[r, c], ...neighbors(r, c)];
+      const blast = [[r, c], ...neighbors(r, c).filter(([nr, nc]) => grid[nr][nc])];
       popCells(blast, p.x, p.y);
       sfx.explode();
     } else if (kind.type === 'lightning') {
@@ -282,7 +282,10 @@ export function createBubbleBobbleGame(context) {
         const nb = grid[nr][nc];
         if (nb && nb.type === 'color') {
           const grp = findColorMatches(nr, nc, nb.color);
-          if (grp.length >= 2) bestGroup.push(...grp);
+          // 同一群可能從兩側相鄰，避免重複計分
+          for (const [gr, gc] of grp.length >= 2 ? grp : []) {
+            if (!bestGroup.some(([br, bc]) => br === gr && bc === gc)) bestGroup.push([gr, gc]);
+          }
         }
       }
       if (bestGroup.length >= 3) {
@@ -304,6 +307,18 @@ export function createBubbleBobbleGame(context) {
       ceilingOffset += ROW_H * 0.72;
       shakeTime = 0.14;
       sfx.hit();
+    }
+
+    // 只剩木箱時視為清關，讓木箱全部掉落（木箱本身無法消除）
+    const onlyCrates = grid.every((row) => row.every((cell) => !cell || cell.type === 'crate'));
+    if (onlyCrates) {
+      grid.forEach((row, rr) => row.forEach((cell, cc) => {
+        if (!cell) return;
+        const cp = cellPos(rr, cc);
+        spawnParticles(cp.x, cp.y, '#b45309', 6);
+        score += 25;
+        grid[rr][cc] = null;
+      }));
     }
 
     // Check clear or danger
@@ -353,6 +368,8 @@ export function createBubbleBobbleGame(context) {
     sfx.laser();
   }
 
+  let aimTouch = null; // 觸控：按住瞄準、放開發射
+
   const onPointerMove = (e) => {
     if (!loop.isRunning() || loop.isPaused()) return;
     const { x, y } = toLocalCoords(e.clientX, e.clientY);
@@ -377,8 +394,21 @@ export function createBubbleBobbleGame(context) {
     }
     if (y < SHOOTER_Y - 14 && y > TOP_BAR) {
       aimAngle = Math.max(-Math.PI + 0.17, Math.min(-0.17, Math.atan2(y - SHOOTER_Y, x - SHOOTER_X)));
-      shoot();
+      if (e.pointerType === 'touch') aimTouch = e.pointerId;
+      else shoot();
     }
+  };
+
+  const onPointerUp = (e) => {
+    if (e.pointerId !== aimTouch) return;
+    aimTouch = null;
+    if (!loop.isRunning() || loop.isPaused()) return;
+    const { y } = toLocalCoords(e.clientX, e.clientY);
+    if (y < SHOOTER_Y - 14) shoot(); // 拖回發射台放開＝取消
+  };
+
+  const onPointerCancel = (e) => {
+    if (e.pointerId === aimTouch) aimTouch = null;
   };
 
   const onKeyExtra = (e) => {
@@ -393,6 +423,8 @@ export function createBubbleBobbleGame(context) {
 
   canvas.addEventListener('pointermove', onPointerMove);
   canvas.addEventListener('pointerdown', onPointerDown);
+  window.addEventListener('pointerup', onPointerUp);
+  window.addEventListener('pointercancel', onPointerCancel);
   window.addEventListener('keydown', onKeyExtra);
 
   function update(dt) {
@@ -663,6 +695,7 @@ export function createBubbleBobbleGame(context) {
     pause() {
       input.left = false;
       input.right = false;
+      aimTouch = null;
       loop.pause();
     },
     resume() {
@@ -672,6 +705,8 @@ export function createBubbleBobbleGame(context) {
       loop.stop();
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerCancel);
       window.removeEventListener('keydown', onKeyExtra);
       canvas.remove();
     },

@@ -206,7 +206,7 @@ export const GAMES = [
     theme: 'linear-gradient(135deg, #06b6d4, #3b82f6)',
     orientation: 'portrait',
     controls: 'lr',
-    hint: '點擊畫面瞄準發射；按 C 或點擊左下角小泡泡可交換泡泡，右上角可切換晶透／復古風！',
+    hint: '手指按住瞄準、放開發射（滑鼠直接點擊）；按 C 或點擊左下角小泡泡可交換泡泡，右上角可切換晶透／復古風！',
     load: () => import('./bubble-bobble/index.js').then((m) => m.createBubbleBobbleGame)
   },
   {
