@@ -134,7 +134,9 @@ export function initAuthUI({ onLoginSuccess }) {
       if (!input) return;
       const showing = input.type === 'text';
       input.type = showing ? 'password' : 'text';
-      btn.textContent = showing ? '👁️' : '🙈';
+      btn.innerHTML = showing
+        ? '<svg class="ic" aria-hidden="true"><use href="#i-eye"/></svg>'
+        : '<svg class="ic" aria-hidden="true"><use href="#i-eye-off"/></svg>';
       btn.title = showing ? '顯示密碼' : '隱藏密碼';
       input.focus();
     });
@@ -144,7 +146,7 @@ export function initAuthUI({ onLoginSuccess }) {
     modal.querySelectorAll('.pw-toggle-btn').forEach((btn) => {
       const input = document.getElementById(btn.dataset.target);
       if (input) input.type = 'password';
-      btn.textContent = '👁️';
+      btn.innerHTML = '<svg class="ic" aria-hidden="true"><use href="#i-eye"/></svg>';
       btn.title = '顯示密碼';
     });
   }

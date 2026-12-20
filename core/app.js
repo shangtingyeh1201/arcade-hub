@@ -20,6 +20,11 @@ const categoryFilter = document.getElementById('category-filter');
 const viewTabs = document.getElementById('view-tabs');
 const searchInput = document.getElementById('lobby-search');
 const btnSearchClear = document.getElementById('btn-search-clear');
+const hero = document.getElementById('hero');
+const heroTitle = document.getElementById('hero-title');
+const heroDesc = document.getElementById('hero-desc');
+const heroArt = document.getElementById('hero-art');
+const btnHeroPlay = document.getElementById('btn-hero-play');
 const btnRandomGame = document.getElementById('btn-random-game');
 
 const statGameCount = document.getElementById('stat-game-count');
@@ -78,6 +83,10 @@ let isPaused = false;
 let isGameOver = false;
 let deferredInstallPrompt = null;
 
+// 圖示定義在 index.html 的 SVG symbol
+const icon = (name, cls = '') =>
+  `<svg class="ic ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+
 const CATEGORY_LABELS = {
   retro: '紅白機',
   casual: '休閒小品',
@@ -99,9 +108,9 @@ initAdminUI(GAMES);
 // ==================== Sound UI ====================
 function syncSoundButtons() {
   const enabled = storage.isSoundEnabled();
-  const icon = enabled ? '🔊' : '🔇';
-  btnSoundToggle.textContent = icon;
-  btnGameSound.textContent = icon;
+  const markup = icon(enabled ? 'sound' : 'mute');
+  btnSoundToggle.innerHTML = markup;
+  btnGameSound.innerHTML = markup;
 }
 
 function toggleSound() {
@@ -147,13 +156,46 @@ function getFilteredGames() {
   return list;
 }
 
+// 今日推薦：依日期從熱門遊戲輪流挑一款
+function getFeaturedGame() {
+  const hot = GAMES.filter((g) => g.hot);
+  const now = new Date();
+  const day = Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000);
+  return hot[day % hot.length] || GAMES[0];
+}
+
+let shownFeatured = null;
+function renderHero() {
+  hero.classList.toggle('hidden', Boolean(searchQuery.trim()));
+  const game = getFeaturedGame();
+  if (game === shownFeatured) return;
+  shownFeatured = game;
+  heroTitle.textContent = game.title;
+  heroDesc.textContent = game.description;
+  // 同一張封面也會出現在下方卡片，漸層 id 需加前綴避免衝突
+  heroArt.innerHTML = renderGameThumbnail(game)
+    .replace(/id="/g, 'id="hero-')
+    .replace(/url\(#/g, 'url(#hero-');
+}
+
+function openGame(game) {
+  sound.playClick();
+  if (game.externalUrl) {
+    storage.recordPlay(game.id);
+    window.location.href = game.externalUrl;
+    return;
+  }
+  authUI.requireAuth(() => launchGame(game));
+}
+
 function renderLobby() {
+  renderHero();
   const gameIds = GAMES.map((g) => g.id);
   const summary = storage.getSummary(gameIds);
 
   statGameCount.textContent = String(GAMES.length);
-  statTotalPlays.textContent = String(summary.totalPlays);
-  statTotalScore.textContent = String(summary.totalHighScore);
+  statTotalPlays.textContent = summary.totalPlays.toLocaleString();
+  statTotalScore.textContent = summary.totalHighScore.toLocaleString();
   updateCategoryCounts();
 
   const filtered = getFilteredGames();
@@ -178,21 +220,21 @@ function renderLobby() {
     card.setAttribute('role', 'listitem');
     card.tabIndex = 0;
     card.innerHTML = `
-      <div class="game-card-banner" style="background: ${game.theme}">
+      <div class="game-card-banner">
         ${renderGameThumbnail(game)}
-        ${game.hot ? '<span class="game-card-hot">🔥 HOT</span>' : ''}
-        <button class="card-fav-btn ${fav ? 'is-fav' : ''}" type="button" aria-label="${fav ? '取消收藏' : '收藏'} ${game.title}" aria-pressed="${fav}">${fav ? '❤️' : '🤍'}</button>
+        <button class="card-fav-btn ${fav ? 'is-fav' : ''}" type="button" aria-label="${fav ? '取消收藏' : '收藏'} ${game.title}" aria-pressed="${fav}">${icon('heart')}</button>
+        <span class="card-play" aria-hidden="true">${icon('play', 'ic-fill')}</span>
       </div>
       <div class="game-card-body">
         <h2>${game.title}</h2>
-        <div class="game-card-tags">
-          <span class="sage-tag">${catLabel}</span>
-          ${stats.highScore > 0 ? `<span class="score-tag">最高 ${stats.highScore}</span>` : ''}
-        </div>
         <p>${game.description}</p>
         <div class="game-card-meta">
-          <span>▶ ${stats.playCount} 次遊玩</span>
-          <button class="card-lb-btn" type="button" aria-label="查看 ${game.title} 排行榜">🏆 排行</button>
+          ${
+            stats.highScore > 0
+              ? `<span class="card-best">最高 ${stats.highScore.toLocaleString()}</span>`
+              : `<span>${catLabel}</span>`
+          }
+          <button class="card-lb-btn" type="button" aria-label="查看 ${game.title} 排行榜">${icon('trophy')}排行</button>
         </div>
       </div>
     `;
@@ -207,7 +249,8 @@ function renderLobby() {
 
     const lbBtn = card.querySelector('.card-lb-btn');
     if (game.externalUrl) {
-      lbBtn.textContent = '🌊 獨立雲端';
+      lbBtn.innerHTML = `${icon('cloud')}獨立雲端`;
+      lbBtn.setAttribute('aria-label', `開啟 ${game.title}（獨立雲端存檔）`);
       lbBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         sound.playClick();
@@ -230,22 +273,13 @@ function renderLobby() {
       card.addEventListener('focus', prefetch, { once: true });
     }
 
-    const openGame = () => {
-      sound.playClick();
-      if (game.externalUrl) {
-        storage.recordPlay(game.id);
-        window.location.href = game.externalUrl;
-        return;
-      }
-      authUI.requireAuth(() => launchGame(game));
-    };
-
-    card.addEventListener('click', openGame);
+    card.addEventListener('click', () => openGame(game));
 
     card.addEventListener('keydown', (e) => {
+      if (e.target !== card) return; // 卡片內的收藏、排行按鈕自行處理
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
-        openGame();
+        openGame(game);
       }
     });
 
@@ -292,18 +326,14 @@ btnSearchClear?.addEventListener('click', () => {
   renderLobby();
 });
 
+btnHeroPlay.addEventListener('click', () => openGame(getFeaturedGame()));
+heroArt.addEventListener('click', () => openGame(getFeaturedGame()));
+
 btnRandomGame?.addEventListener('click', () => {
-  sound.playClick();
   const pool = getFilteredGames();
   const list = pool.length > 0 ? pool : GAMES;
   const pick = list[Math.floor(Math.random() * list.length)];
-  if (!pick) return;
-  if (pick.externalUrl) {
-    storage.recordPlay(pick.id);
-    window.location.href = pick.externalUrl;
-    return;
-  }
-  authUI.requireAuth(() => launchGame(pick));
+  if (pick) openGame(pick);
 });
 
 // ==================== Mobile Controls Layout ====================
@@ -365,7 +395,8 @@ async function launchGame(gameMeta) {
   gameView.classList.add('view-active');
   gameView.setAttribute('aria-hidden', 'false');
   document.body.classList.add('in-game');
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#0f172a');
+  gameView.style.setProperty('--game-theme', gameMeta.theme || 'none');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#0e1422');
 
   const stats = storage.recordPlay(gameMeta.id);
   hudGameTitle.textContent = gameMeta.title;
@@ -397,8 +428,8 @@ async function launchGame(gameMeta) {
     hudScore.textContent = String(safeScore);
     hudBest.textContent = String(highScore);
 
-    finalScoreEl.textContent = String(safeScore);
-    finalBestEl.textContent = String(highScore);
+    finalScoreEl.textContent = safeScore.toLocaleString();
+    finalBestEl.textContent = highScore.toLocaleString();
     gameoverMetaEl.textContent = metaText;
     gameoverBadge.classList.toggle('hidden', !isNewRecord);
 
@@ -529,7 +560,7 @@ function returnToLobby() {
   lobbyView.classList.add('view-active');
   lobbyView.setAttribute('aria-hidden', 'false');
   document.body.classList.remove('in-game');
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#0284c7');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#141b2d');
 
   renderLobby();
 }

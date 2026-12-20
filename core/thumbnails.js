@@ -3,6 +3,33 @@
  * 100% 本地向量程式繪製（無外部圖片連結），支援 4K/Retina 銳利顯示。
  */
 
+// ==================== 共用立體造型（光源一律在左上） ====================
+const ball = (x, y, r, color) => `
+    <circle cx="${x}" cy="${y}" r="${r}" fill="${color}"/>
+    <path d="M${x - r} ${y}A${r} ${r} 0 0 0 ${x + r} ${y}A${r * 1.2} ${r * 1.2} 0 0 1 ${x - r} ${y}z" fill="#000" opacity="0.18"/>
+    <ellipse cx="${x - r * 0.35}" cy="${y - r * 0.45}" rx="${r * 0.3}" ry="${r * 0.18}" fill="#fff" opacity="0.7" transform="rotate(-35 ${x - r * 0.35} ${y - r * 0.45})"/>`;
+
+const block = (x, y, s, color, r = 4) => `
+    <rect x="${x}" y="${y}" width="${s - 2}" height="${s - 2}" rx="${r}" fill="${color}"/>
+    <rect x="${x}" y="${y + s * 0.68}" width="${s - 2}" height="${s * 0.32 - 2}" rx="${r}" fill="#000" opacity="0.2"/>
+    <rect x="${x + s * 0.14}" y="${y + s * 0.12}" width="${s * 0.6}" height="${s * 0.12}" rx="${s * 0.06}" fill="#fff" opacity="0.55"/>`;
+
+const blocks = (cells, s, color) => cells.map(([x, y]) => block(x, y, s, color)).join('');
+
+const candyGem = (x, y, s, color) => `
+    <path d="M${x} ${y - s}L${x + s} ${y}L${x} ${y + s}L${x - s} ${y}z" fill="${color}" stroke="${color}" stroke-width="6" stroke-linejoin="round"/>
+    <path d="M${x - s} ${y}L${x} ${y + s}L${x + s} ${y}L${x} ${y + s * 0.25}z" fill="#000" opacity="0.18"/>
+    <path d="M${x - s * 0.55} ${y - s * 0.12}L${x} ${y - s * 0.68}" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity="0.7"/>`;
+
+const star = (x, y, s, color) => {
+  const pts = Array.from({ length: 10 }, (_, i) => {
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    const r = i % 2 ? s * 0.52 : s;
+    return `${(x + Math.cos(a) * r).toFixed(1)},${(y + Math.sin(a) * r).toFixed(1)}`;
+  }).join(' ');
+  return `<polygon points="${pts}" fill="${color}" stroke="${color}" stroke-width="6" stroke-linejoin="round"/>`;
+};
+
 const THUMB_SCENES = {
   'ns-stairs': `
     <defs>
@@ -32,7 +59,6 @@ const THUMB_SCENES = {
       <rect x="-1" y="-14" width="11" height="3" fill="#dc2626"/>
       <circle cx="0" cy="-10" r="1.4" fill="#0f172a"/><circle cx="4.5" cy="-10" r="1.4" fill="#0f172a"/>
     </g>
-    <text x="288" y="34" fill="#facc15" font-size="12" font-weight="bold" font-family="monospace" text-anchor="end">B042F</text>
   `,
   'happy-aquarium': `
     <defs>
@@ -127,22 +153,29 @@ const THUMB_SCENES = {
     <text x="242" y="64" fill="#4ade80" font-size="11" font-weight="bold" font-family="monospace">3.5 圈!</text>
   `,
   'candy-crush': `
-    <rect width="320" height="180" fill="#17153b"/>
-    <rect x="64" y="18" width="192" height="144" rx="10" fill="#0f172a" stroke="#a855f7" stroke-width="2"/>
-    <circle cx="96" cy="48" r="14" fill="#f43f5e"/><rect x="128" y="34" width="28" height="28" rx="7" fill="#22c55e"/><polygon points="190,33 204,48 190,63 176,48" fill="#38bdf8"/><circle cx="232" cy="48" r="14" fill="#facc15"/>
-    <rect x="82" y="76" width="28" height="28" rx="7" fill="#f97316"/><circle cx="142" cy="90" r="14" fill="#f43f5e"/><circle cx="190" cy="90" r="14" fill="#f43f5e"/><circle cx="232" cy="90" r="14" fill="#f43f5e"/>
-    <rect x="124" y="86" width="124" height="8" rx="4" fill="#ffffff" opacity="0.7"/>
-    <polygon points="96,118 110,133 96,148 82,133" fill="#38bdf8"/><circle cx="142" cy="133" r="14" fill="#a855f7"/><circle cx="190" cy="133" r="14" fill="#facc15"/><rect x="218" y="119" width="28" height="28" rx="7" fill="#22c55e"/>
-    <text x="160" y="94" text-anchor="middle" fill="#facc15" font-size="15" font-weight="900" font-family="sans-serif">SWEET! +180</text>
+    <defs><linearGradient id="g-candy" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7c2d8e"/><stop offset="1" stop-color="#4a1d6b"/></linearGradient></defs>
+    <rect width="320" height="180" fill="url(#g-candy)"/>
+    ${[0, 1, 2].map((r) => [0, 1, 2, 3, 4, 5].map((c) => `<rect x="${c * 60 - 18}" y="${r * 60 + 2}" width="56" height="56" rx="14" fill="#2b0f45" opacity="0.5"/>`).join('')).join('')}
+    ${ball(10, 30, 20, '#ff5a6e')}${candyGem(70, 30, 17, '#3bb8ff')}${star(130, 31, 19, '#ffd23f')}${ball(190, 30, 20, '#34c759')}${candyGem(250, 30, 17, '#ff9f2e')}${ball(310, 30, 20, '#ff5a6e')}
+    ${star(10, 91, 19, '#ffd23f')}
+    <rect x="46" y="66" width="228" height="48" rx="24" fill="#fff" opacity="0.28"/>
+    ${ball(70, 90, 20, '#ff5a6e')}${ball(130, 90, 20, '#ff5a6e')}
+    <circle cx="190" cy="90" r="23" fill="#fff"/>
+    ${['#ff5a6e', '#ffd23f', '#34c759', '#3bb8ff', '#b07cf7', '#ff9f2e'].map((c, i) => `<circle cx="${(190 + Math.cos(i * 1.047) * 12).toFixed(1)}" cy="${(90 + Math.sin(i * 1.047) * 12).toFixed(1)}" r="6.2" fill="${c}"/>`).join('')}
+    ${ball(250, 90, 20, '#ff5a6e')}${candyGem(310, 90, 17, '#3bb8ff')}
+    ${candyGem(10, 150, 17, '#ff9f2e')}${ball(70, 150, 20, '#34c759')}${candyGem(130, 150, 17, '#3bb8ff')}${star(190, 151, 19, '#ffd23f')}${ball(250, 150, 20, '#b07cf7')}${star(310, 151, 19, '#ffd23f')}
   `,
   'tetris': `
-    <rect width="320" height="180" fill="#090d16"/>
-    <rect x="92" y="12" width="136" height="156" fill="#0f172a" stroke="#334155" stroke-width="2"/>
-    <g fill="#38bdf8"><rect x="116" y="36" width="18" height="18" rx="2"/><rect x="136" y="36" width="18" height="18" rx="2"/><rect x="156" y="36" width="18" height="18" rx="2"/><rect x="176" y="36" width="18" height="18" rx="2"/></g>
-    <g fill="#a855f7"><rect x="136" y="96" width="18" height="18" rx="2"/><rect x="116" y="116" width="18" height="18" rx="2"/><rect x="136" y="116" width="18" height="18" rx="2"/><rect x="156" y="116" width="18" height="18" rx="2"/></g>
-    <g fill="#facc15"><rect x="96" y="136" width="18" height="18" rx="2"/><rect x="116" y="136" width="18" height="18" rx="2"/><rect x="96" y="150" width="18" height="16" rx="2"/><rect x="116" y="150" width="18" height="16" rx="2"/></g>
-    <g fill="#22c55e"><rect x="156" y="136" width="18" height="18" rx="2"/><rect x="176" y="136" width="18" height="18" rx="2"/><rect x="176" y="150" width="18" height="16" rx="2"/><rect x="196" y="150" width="18" height="16" rx="2"/></g>
-    <rect x="240" y="20" width="60" height="46" rx="6" fill="#172033" stroke="#38bdf8"/><text x="270" y="34" text-anchor="middle" fill="#94a3b8" font-size="9" font-family="monospace">NEXT</text><rect x="256" y="42" width="28" height="12" rx="2" fill="#f97316"/>
+    <defs><linearGradient id="g-tetris" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d2a63"/><stop offset="1" stop-color="#3a2a7a"/></linearGradient></defs>
+    <rect width="320" height="180" fill="url(#g-tetris)"/>
+    <path d="M128 0h96v128h-96z" fill="#fff" opacity="0.06"/>
+    ${blocks([[128, 8], [160, 8], [192, 8], [160, 40]], 32, '#b07cf7')}
+    ${blocks([[0, 148], [32, 148], [0, 116], [32, 116]], 32, '#ffd23f')}
+    ${blocks([[64, 148], [96, 148], [96, 116], [128, 116]], 32, '#34c759')}
+    ${blocks([[128, 148], [160, 148], [192, 148], [224, 148]], 32, '#3bb8ff')}
+    ${blocks([[256, 148], [288, 148], [288, 116], [288, 84]], 32, '#ff9f2e')}
+    ${blocks([[224, 116], [256, 116]], 32, '#ff5a6e')}
+    ${blocks([[0, 84], [64, 116]], 32, '#ff5a6e')}
   `,
   'fc-bubble-bobble': `
     <rect width="320" height="180" fill="#000000"/>
@@ -157,11 +190,14 @@ const THUMB_SCENES = {
     <text x="222" y="53" text-anchor="middle" fill="#facc15" font-size="13" font-weight="bold" font-family="monospace">E</text>
   `,
   'bubble-bobble': `
-    <rect width="320" height="180" fill="#0f172a"/>
-    <circle cx="90" cy="34" r="16" fill="#ff4ca3"/><circle cx="124" cy="34" r="16" fill="#ff4ca3"/><circle cx="158" cy="34" r="16" fill="#ffd21f"/><circle cx="192" cy="34" r="16" fill="#2da6ff"/><circle cx="226" cy="34" r="16" fill="#48d63a"/>
-    <circle cx="107" cy="64" r="16" fill="#ffd21f"/><circle cx="141" cy="64" r="16" fill="#2da6ff"/><circle cx="175" cy="64" r="16" fill="#ff4ca3"/><circle cx="209" cy="64" r="16" fill="#b084ff"/>
-    <line x1="160" y1="158" x2="215" y2="85" stroke="#f8fafc" stroke-width="2.5" stroke-dasharray="6 5"/>
-    <circle cx="160" cy="158" r="16" fill="#ff4ca3" stroke="#ffffff" stroke-width="2"/>
+    <defs><linearGradient id="g-bubble" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#123a73"/><stop offset="1" stop-color="#1b7aa6"/></linearGradient></defs>
+    <rect width="320" height="180" fill="url(#g-bubble)"/>
+    ${['#ff5a6e', '#ffd23f', '#3bb8ff', '#3bb8ff', '#34c759', '#ff5a6e', '#ffd23f', '#b07cf7'].map((c, i) => ball(6 + i * 44, 14, 21.5, c)).join('')}
+    ${['#ffd23f', '#34c759', '#3bb8ff', '#ff5a6e', '#ff5a6e', '#b07cf7', '#34c759'].map((c, i) => ball(28 + i * 44, 52, 21.5, c)).join('')}
+    ${[[50, '#b07cf7'], [94, '#34c759'], [226, '#ffd23f'], [270, '#ffd23f']].map(([x, c]) => ball(x, 90, 21.5, c)).join('')}
+    <path d="M160 146V84" stroke="#fff" stroke-width="4" stroke-dasharray="1 11" stroke-linecap="round"/>
+    <path d="M122 180c0-22 16-36 38-36s38 14 38 36z" fill="#0d2850"/>
+    ${ball(160, 152, 21.5, '#ff5a6e')}
   `,
   'retro-pinball': `
     <rect width="320" height="180" fill="#070a1c"/>
@@ -196,50 +232,97 @@ const THUMB_SCENES = {
     <polygon points="160,144 176,162 144,162" fill="#38bdf8"/>
   `,
   'brick-breaker': `
-    <rect width="320" height="180" fill="#070b14"/>
-    <g><rect x="34" y="22" width="58" height="16" rx="4" fill="#f43f5e"/><rect x="98" y="22" width="58" height="16" rx="4" fill="#fb923c"/><rect x="162" y="22" width="58" height="16" rx="4" fill="#facc15"/><rect x="226" y="22" width="58" height="16" rx="4" fill="#4ade80"/></g>
-    <g><rect x="34" y="44" width="58" height="16" rx="4" fill="#38bdf8"/><rect x="98" y="44" width="58" height="16" rx="4" fill="#a855f7"/><rect x="162" y="44" width="58" height="16" rx="4" fill="#ec4899"/><rect x="226" y="44" width="58" height="16" rx="4" fill="#e2e8f0"/></g>
-    <circle cx="164" cy="108" r="8" fill="#fb923c"/><circle cx="152" cy="120" r="5" fill="#fb923c" opacity="0.5"/>
-    <rect x="116" y="150" width="88" height="12" rx="6" fill="#38bdf8"/>
+    <defs><linearGradient id="g-brick" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a1a5e"/><stop offset="1" stop-color="#5a2470"/></linearGradient></defs>
+    <rect width="320" height="180" fill="url(#g-brick)"/>
+    ${['#ff5a6e', '#ff9f2e', '#ffd23f', '#34c759'].map((c, r) => [0, 1, 2, 3, 4, 5].map((i) => {
+      if ((r === 3 && (i === 2 || i === 3)) || (r === 2 && i === 3)) return '';
+      const x = i * 54 - 1;
+      const y = 10 + r * 22;
+      return `<rect x="${x}" y="${y}" width="50" height="18" rx="4" fill="${c}"/><rect x="${x}" y="${y + 12}" width="50" height="6" rx="3" fill="#000" opacity="0.18"/><rect x="${x + 5}" y="${y + 3}" width="30" height="3" rx="1.5" fill="#fff" opacity="0.6"/>`;
+    }).join('')).join('')}
+    <path d="M232 156L176 96" stroke="#fff" stroke-width="12" stroke-linecap="round" opacity="0.14"/>
+    <path d="M204 126l-28-30" stroke="#fff" stroke-width="12" stroke-linecap="round" opacity="0.2"/>
+    ${ball(174, 92, 12, '#ffffff')}
+    <path d="M196 78l10-8M186 70l4-12M160 72l-6-10" stroke="#ffd23f" stroke-width="4" stroke-linecap="round"/>
+    <rect x="180" y="156" width="100" height="16" rx="8" fill="#3bb8ff"/><rect x="190" y="159" width="70" height="4" rx="2" fill="#fff" opacity="0.6"/>
   `,
   'snake': `
-    <rect width="320" height="180" fill="#090d16"/>
-    <g fill="#22c55e"><rect x="70" y="100" width="22" height="22" rx="5"/><rect x="94" y="100" width="22" height="22" rx="5"/><rect x="118" y="100" width="22" height="22" rx="5"/><rect x="118" y="76" width="22" height="22" rx="5"/><rect x="142" y="76" width="22" height="22" rx="5"/></g>
-    <rect x="166" y="76" width="24" height="24" rx="6" fill="#38bdf8"/>
-    <circle cx="236" cy="88" r="12" fill="#f43f5e"/>
+    <defs><linearGradient id="g-snake" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0c3b3a"/><stop offset="1" stop-color="#0a2a44"/></linearGradient></defs>
+    <rect width="320" height="180" fill="url(#g-snake)"/>
+    ${Array.from({ length: 40 }, (_, i) => ((i % 8) + Math.floor(i / 8)) % 2 ? '' : `<rect x="${(i % 8) * 40}" y="${Math.floor(i / 8) * 40}" width="40" height="40" fill="#fff" opacity="0.045"/>`).join('')}
+    <path d="M-10 142H70Q92 142 92 120V70Q92 46 116 46T140 70v40q0 26 26 26t26-26V92q0-20 22-20" fill="none" stroke="#14804a" stroke-width="34" stroke-linecap="round"/>
+    <path d="M-10 140H70Q90 140 90 120V70Q90 44 116 44T142 70v40q0 24 24 24t24-24V92q0-22 24-22" fill="none" stroke="#3ddc84" stroke-width="28" stroke-linecap="round"/>
+    <path d="M-10 134H68Q84 134 84 118V70Q84 38 116 38" fill="none" stroke="#b6ffd3" stroke-width="5" stroke-linecap="round" opacity="0.6"/>
+    <ellipse cx="220" cy="71" rx="25" ry="21" fill="#3ddc84"/><circle cx="226" cy="60" r="7" fill="#fff"/><circle cx="228" cy="60" r="3.5" fill="#0a2a44"/><circle cx="226" cy="82" r="7" fill="#fff"/><circle cx="228" cy="82" r="3.5" fill="#0a2a44"/>
+    <path d="M245 71h12l6-4M257 71l6 4" stroke="#ff5a6e" stroke-width="3" fill="none" stroke-linecap="round"/>
+    ${ball(288, 74, 18, '#ff5a6e')}<path d="M288 58q2-10 10-12" stroke="#7a4a25" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M291 52q12-8 18 0-8 8-18 0z" fill="#34c759"/>
   `,
   'arcade-hoops': `
-    <rect width="320" height="180" fill="#1e1b4b"/>
-    <rect x="108" y="20" width="104" height="60" rx="4" fill="#f8fafc" stroke="#ef4444" stroke-width="3"/>
-    <rect x="138" y="42" width="44" height="28" fill="none" stroke="#ef4444" stroke-width="2.5"/>
-    <line x1="126" y1="76" x2="194" y2="76" stroke="#f97316" stroke-width="6" stroke-linecap="round"/>
-    <circle cx="160" cy="126" r="24" fill="#ea580c" stroke="#7c2d12" stroke-width="2"/>
-    <text x="256" y="42" text-anchor="middle" fill="#facc15" font-size="13" font-weight="900">🔥 2X</text>
+    <defs><linearGradient id="g-hoop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b1f6e"/><stop offset="1" stop-color="#7a2a6b"/></linearGradient></defs>
+    <rect width="320" height="180" fill="url(#g-hoop)"/>
+    <path d="M60 0h44l76 180H-20zM216 0h44l80 180H140z" fill="#fff" opacity="0.06"/>
+    <path d="M0 150h320v30H0z" fill="#c46a2c"/><path d="M0 150h320v5H0z" fill="#e88f45"/>
+    <rect x="98" y="10" width="148" height="88" rx="8" fill="#fff"/><rect x="98" y="10" width="148" height="88" rx="8" fill="none" stroke="#e5352f" stroke-width="6"/>
+    <rect x="146" y="40" width="52" height="38" fill="none" stroke="#e5352f" stroke-width="5"/>
+    <path d="M138 88l10 46M154 92l5 46M172 93v46M190 92l-5 46M206 88l-10 46M142 106h60M146 122h52" stroke="#fff" stroke-width="2.6" fill="none"/>
+    <ellipse cx="172" cy="88" rx="36" ry="8" fill="none" stroke="#ff6f2e" stroke-width="6"/>
+    <path d="M30 168Q50 40 112 44" fill="none" stroke="#ffd23f" stroke-width="4" stroke-dasharray="2 12" stroke-linecap="round"/>
+    ${ball(70, 112, 34, '#f58a2c')}
+    <path d="M36 112h68M70 78v68M46 88q22 24 0 48M94 88q-22 24 0 48" stroke="#5b2a10" stroke-width="3" fill="none"/>
   `,
   'burger-stack': `
-    <rect width="320" height="180" fill="#1e293b"/>
-    <rect x="92" y="140" width="136" height="20" rx="8" fill="#d97706"/>
-    <rect x="96" y="118" width="128" height="18" rx="6" fill="#7c2d12"/>
-    <rect x="94" y="104" width="132" height="12" rx="4" fill="#facc15"/>
-    <rect x="98" y="84" width="124" height="16" rx="6" fill="#22c55e"/>
-    <rect x="102" y="62" width="116" height="18" rx="6" fill="#ef4444"/>
-    <rect x="116" y="28" width="110" height="18" rx="8" fill="#f59e0b"/>
-    <text x="160" y="54" text-anchor="middle" fill="#4ade80" font-size="12" font-weight="900">✨ PERFECT!</text>
+    <defs><linearGradient id="g-burger" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffc857"/><stop offset="1" stop-color="#ff9f45"/></linearGradient></defs>
+    <rect width="320" height="180" fill="url(#g-burger)"/>
+    <path d="M0 160h320v20H0z" fill="#b5512a"/>
+    <ellipse cx="160" cy="163" rx="92" ry="8" fill="#000" opacity="0.2"/>
+    <path d="M84 138h152v8c0 10-8 16-18 16H102c-10 0-18-6-18-16z" fill="#d98a3d"/>
+    <rect x="80" y="120" width="160" height="20" rx="10" fill="#6b3420"/><rect x="88" y="123" width="120" height="4" rx="2" fill="#94513a"/>
+    <path d="M82 108h156l-22 8-14 12-16-12H82z" fill="#ffd23f"/>
+    <path d="M76 108c6-12 16-4 22-8s14-4 20 0 14 4 20 0 14-4 20 0 14 4 20 0 14-4 20 0 14-2 20 2 22-2 26 6c-6 8-14 4-22 4H92c-8 0-12 2-16-4z" fill="#4fb84a"/>
+    <rect x="90" y="84" width="140" height="15" rx="7.5" fill="#e5483a"/><rect x="98" y="87" width="100" height="3.5" rx="1.7" fill="#ff8a7a"/>
+    <rect x="84" y="66" width="156" height="18" rx="9" fill="#6b3420"/><rect x="92" y="69" width="116" height="4" rx="2" fill="#94513a"/>
+    <path d="M94 62c0-30 28-48 70-48s70 18 70 48c0 4-4 6-8 6H102c-4 0-8-2-8-6z" fill="#e79a48"/>
+    <path d="M94 62c0-4 1-8 2-12 10 8 34 10 68 10s58-2 68-10c1 4 2 8 2 12 0 4-4 6-8 6H102c-4 0-8-2-8-6z" fill="#000" opacity="0.1"/>
+    <g fill="#fff1cf"><ellipse cx="132" cy="34" rx="5" ry="3" transform="rotate(-25 132 34)"/><ellipse cx="158" cy="25" rx="5" ry="3"/><ellipse cx="186" cy="33" rx="5" ry="3" transform="rotate(25 186 33)"/><ellipse cx="146" cy="44" rx="5" ry="3" transform="rotate(-10 146 44)"/><ellipse cx="206" cy="46" rx="5" ry="3" transform="rotate(35 206 46)"/><ellipse cx="172" cy="45" rx="5" ry="3" transform="rotate(12 172 45)"/></g>
   `,
   'snack-hole': `
-    <rect width="320" height="180" fill="#0f172a"/>
-    <circle cx="160" cy="96" r="46" fill="#000000" stroke="#a855f7" stroke-width="5"/>
-    <text x="84" y="64" font-size="24">🍩</text><text x="224" y="66" font-size="24">🧋</text>
-    <text x="86" y="142" font-size="26">🍔</text><text x="220" y="146" font-size="28">🚗</text>
+    <rect width="320" height="180" fill="#59b377"/>
+    <path d="M0 0h100v54H0zM224 0h96v54h-96zM0 136h84v44H0zM236 136h84v44h-84z" fill="#7cc98f"/>
+    <path d="M0 62h320v12H0z" fill="#fff" opacity="0.12"/>
+    <ellipse cx="160" cy="96" rx="88" ry="66" fill="#3b2a6e"/><ellipse cx="160" cy="98" rx="76" ry="56" fill="#1d1440"/><ellipse cx="160" cy="104" rx="60" ry="42" fill="#0a0718"/>
+    <path d="M74 88q10-52 86-58" fill="none" stroke="#b79bff" stroke-width="5" stroke-linecap="round"/>
+    <g transform="rotate(24 206 70)"><path d="M186 46h38l-5 46h-28z" fill="#f3d7b5"/><path d="M189 66h32l-3 26h-24z" fill="#a8683c"/><rect x="183" y="40" width="44" height="8" rx="4" fill="#fff"/><path d="M208 42l8-26" stroke="#ff5a6e" stroke-width="6" stroke-linecap="round"/><g fill="#2a160c"><circle cx="198" cy="86" r="3.5"/><circle cx="206" cy="87" r="3.5"/><circle cx="213" cy="85" r="3.5"/></g></g>
+    <g transform="rotate(-18 112 84)"><path d="M88 80c0-16 12-22 26-22s26 6 26 22z" fill="#e79a48"/><path d="M86 82h56v6H86z" fill="#4fb84a"/><rect x="86" y="88" width="56" height="8" rx="4" fill="#6b3420"/><path d="M88 96h52c0 8-4 10-10 10H98c-6 0-10-2-10-10z" fill="#d98a3d"/></g>
+    <g><path d="M22 38l18-22 18 22z" fill="#e5483a"/><rect x="26" y="36" width="28" height="22" fill="#fff3dc"/><rect x="36" y="44" width="8" height="14" fill="#9a5b34"/></g>
+    <g><rect x="262" y="142" width="46" height="18" rx="6" fill="#ff5a6e"/><path d="M270 143l6-11h18l7 11z" fill="#cdeefb"/><circle cx="273" cy="160" r="5.5" fill="#26304f"/><circle cx="298" cy="160" r="5.5" fill="#26304f"/></g>
+    <g><rect x="33" y="150" width="7" height="18" fill="#9a5b34"/><circle cx="36" cy="142" r="15" fill="#2f8f53"/><circle cx="31" cy="137" r="6" fill="#57b878"/></g>
+    <g><rect x="283" y="28" width="7" height="18" fill="#9a5b34"/><circle cx="286" cy="22" r="15" fill="#2f8f53"/><circle cx="281" cy="17" r="6" fill="#57b878"/></g>
   `,
   'scooter-rush': `
-    <rect width="320" height="180" fill="#1e293b"/>
-    <rect x="52" y="0" width="216" height="180" fill="#334155"/>
-    <line x1="124" y1="0" x2="124" y2="180" stroke="#facc15" stroke-width="4" stroke-dasharray="18 14"/>
-    <line x1="196" y1="0" x2="196" y2="180" stroke="#facc15" stroke-width="4" stroke-dasharray="18 14"/>
-    <text x="88" y="56" text-anchor="middle" font-size="30">🚌</text>
-    <text x="232" y="72" text-anchor="middle" font-size="28">🧋</text>
-    <text x="160" y="142" text-anchor="middle" font-size="34">🛵</text>
+    <defs><linearGradient id="g-scoot" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff9a5a"/><stop offset="1" stop-color="#ffd98a"/></linearGradient></defs>
+    <rect width="320" height="180" fill="url(#g-scoot)"/>
+    <circle cx="236" cy="52" r="24" fill="#fff3cf"/>
+    <path d="M0 92V50h34V30h30v34h26V44h36v48zM196 92V60h28V36h34v30h26V48h36v44z" fill="#c8606b"/>
+    <path d="M150 92V22l8-14 8 14v70z" fill="#a84a63"/>
+    <path d="M144 80h28v12h-28zM146 62h24v6h-24zM147 46h22v6h-22z" fill="#a84a63"/>
+    <path d="M0 88h320v92H0z" fill="#4a5068"/>
+    <path d="M146 88h28l58 92H88z" fill="#565d78"/>
+    <path d="M158 92h4l1 14h-6zM156 114h8l2 20h-12zM153 144h14l4 36h-22z" fill="#fff" opacity="0.85"/>
+    <g>
+      <ellipse cx="90" cy="168" rx="46" ry="6" fill="#000" opacity="0.28"/>
+      <circle cx="62" cy="156" r="13" fill="#1b2033"/><circle cx="62" cy="156" r="5.5" fill="#c9d0e0"/>
+      <circle cx="120" cy="156" r="13" fill="#1b2033"/><circle cx="120" cy="156" r="5.5" fill="#c9d0e0"/>
+      <path d="M46 150c0-14 10-20 24-20h14l6 14h10l8-32h8l6 34c-6 2-10 6-12 10H78c-2-8-12-12-18-8z" fill="#e5352f"/>
+      <path d="M46 150c2-8 8-12 16-12 8 0 14 6 16 18h30v4H78c-2-8-12-12-18-8z" fill="#000" opacity="0.16"/>
+      <path d="M56 130h32v-7H60c-4 0-5 4-4 7z" fill="#2a2f45"/>
+      <path d="M68 124c-2-20 2-32 14-34 8 0 12 6 12 12l14 10-4 8-18-8-2 12z" fill="#2f7de0"/>
+      <circle cx="88" cy="78" r="14" fill="#ffd23f"/><path d="M90 74h14c0 8-4 12-12 12z" fill="#26304f"/>
+    </g>
+    <g>
+      <ellipse cx="248" cy="152" rx="40" ry="5" fill="#000" opacity="0.25"/>
+      <rect x="212" y="98" width="72" height="50" rx="8" fill="#2fa56b"/><rect x="218" y="104" width="60" height="20" rx="4" fill="#cdeefb"/>
+      <rect x="212" y="134" width="72" height="14" rx="4" fill="#1f7a4d"/><circle cx="222" cy="132" r="4" fill="#ffd23f"/><circle cx="274" cy="132" r="4" fill="#ffd23f"/>
+    </g>
   `,
   'reflex-duel': `
     <rect width="320" height="180" fill="#064e3b"/>
@@ -248,10 +331,19 @@ const THUMB_SCENES = {
     <text x="160" y="160" text-anchor="middle" fill="#facc15" font-size="14" font-weight="bold" font-family="monospace">⚡ 184 ms</text>
   `,
   'speed-mash': `
-    <rect width="320" height="180" fill="#090d16"/>
-    <rect x="34" y="42" width="252" height="36" rx="8" fill="#1e293b"/><rect x="132" y="48" width="22" height="24" rx="4" fill="#ef4444"/>
-    <rect x="34" y="92" width="252" height="36" rx="8" fill="#1e293b"/><rect x="218" y="98" width="22" height="24" rx="4" fill="#22c55e"/>
-    <text x="160" y="158" text-anchor="middle" fill="#38bdf8" font-size="15" font-weight="900" font-family="monospace">12.4 CPS 🔥</text>
+    <rect width="320" height="180" fill="#d94b3d"/>
+    ${[0, 1, 2, 3].map((i) => `<path d="M0 ${i * 45 + 43}h320v4H0z" fill="#fff" opacity="0.75"/>`).join('')}
+    <path d="M278 0h10v180h-10z" fill="#fff"/>${Array.from({ length: 16 }, (_, i) => `<rect x="${288 + (i % 2) * 10}" y="${i * 11.25}" width="10" height="11.25" fill="#1b2033"/><rect x="${298 - (i % 2) * 10}" y="${i * 11.25}" width="10" height="11.25" fill="#fff"/>`).join('')}
+    <path d="M8 62h60M22 78h52M4 106h70M20 122h44" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity="0.5"/>
+    <ellipse cx="156" cy="164" rx="62" ry="7" fill="#000" opacity="0.22"/>
+    <path d="M140 104l-32 22-22-6" fill="none" stroke="#f0b98d" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M152 108l32 14-6 34" fill="none" stroke="#ffcfa3" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M78 110l2 20" stroke="#fff" stroke-width="13" stroke-linecap="round"/><path d="M176 158h20" stroke="#fff" stroke-width="13" stroke-linecap="round"/>
+    <path d="M134 98l22 16" stroke="#1d3f8f" stroke-width="26" stroke-linecap="round"/>
+    <path d="M146 100l22-42" stroke="#2f7de0" stroke-width="30" stroke-linecap="round"/>
+    <path d="M166 58l-30 8-10 22" fill="none" stroke="#f0b98d" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M170 62l20 22 24-12" fill="none" stroke="#ffcfa3" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="186" cy="32" r="18" fill="#ffcfa3"/><path d="M168 32a18 18 0 0 1 34-8q-18 6-34 8z" fill="#3a2418"/><path d="M168 30l35-9 2 6-36 9z" fill="#ffd23f"/><path d="M169 34l-16-2M169 35l-14 6" stroke="#ffd23f" stroke-width="5" stroke-linecap="round"/><circle cx="195" cy="34" r="2.5" fill="#1b2033"/>
   `,
   'road-fighter': `
     <rect width="320" height="180" fill="#14532d"/>
@@ -262,11 +354,17 @@ const THUMB_SCENES = {
     <rect x="148" y="114" width="26" height="46" rx="4" fill="#38bdf8"/>
   `,
   'taiwan-trivia': `
-    <rect width="320" height="180" fill="#0f2942"/>
-    <polygon points="160,16 172,46 148,46" fill="#38bdf8"/>
-    <rect x="142" y="46" width="36" height="106" rx="3" fill="#14b8a6"/>
-    <rect x="40" y="96" width="76" height="34" rx="8" fill="#facc15"/><text x="78" y="118" text-anchor="middle" fill="#0f172a" font-size="13" font-weight="900">夜市美食</text>
-    <rect x="204" y="96" width="76" height="34" rx="8" fill="#f43f5e"/><text x="242" y="118" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="900">冷知識</text>
+    <defs><linearGradient id="g-trivia" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3f6fd8"/><stop offset="1" stop-color="#f7a072"/></linearGradient></defs>
+    <rect width="320" height="180" fill="url(#g-trivia)"/>
+    <circle cx="254" cy="106" r="28" fill="#ffe9b8"/>
+    <path d="M0 140q44-46 92-22t96-8 132 4v66H0z" fill="#3e5c9e"/>
+    <path d="M0 158q60-28 130-12t190-10v44H0z" fill="#2c3f78"/>
+    <path d="M30 180v-30h26v30zM62 180v-42h22v42zM196 180v-34h26v34zM228 180v-24h30v24zM264 180v-44h22v44z" fill="#1f2c58"/>
+    <path d="M157 4h6v20h-6z" fill="#e8f4ef"/>
+    <path d="M152 24h16l3 12h-22z" fill="#7fd3bd"/>
+    ${[0, 1, 2, 3, 4, 5].map((i) => `<path d="M${143 - i * 0.6} ${36 + i * 19}h${34 + i * 1.2}l-5 19h-${24 + i * 1.2}z" fill="${i % 2 ? '#4fb39a' : '#5fc4aa'}"/><path d="M160 ${36 + i * 19}h${17 + i * 0.6}l-5 19h-12z" fill="#000" opacity="0.12"/>`).join('')}
+    <path d="M136 150h48l6 30h-60z" fill="#3d9a83"/>
+    <g><rect x="18" y="26" width="88" height="62" rx="14" fill="#fff"/><path d="M74 86l18 18V84z" fill="#fff"/><text x="62" y="75" text-anchor="middle" fill="#e5483a" font-size="50" font-weight="900" font-family="sans-serif">?</text></g>
   `,
   'taiwan-shop-guess': `
     <rect width="320" height="180" fill="#1e293b"/>

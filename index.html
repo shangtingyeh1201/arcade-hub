@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#0284c7" />
+  <meta name="theme-color" content="#141b2d" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -17,22 +17,51 @@
   <link rel="stylesheet" href="./styles/main.css" />
 </head>
 <body>
+  <!-- 介面線條圖示 -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c.6-4.4 3.8-7 8-7s7.4 2.6 8 7"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.5c0 4.6 3.1 8 7.5 9.5 4.4-1.5 7.5-4.9 7.5-9.500V6z"/></symbol>
+    <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4c0 3 1 4.5 3.5 5M17 6h3c0 3-1 4.5-3.5 5M12 14v4M8 20h8"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 20h14"/></symbol>
+    <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.5v5h3.500L12 18.500v-13L7.5 9.500zM15.5 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/></symbol>
+    <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9.5v5h3.500L12 18.500v-13L7.5 9.500zM16 10l5 5M21 10l-5 5"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.500v13l10.5-6.500z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8.5 5.500v13M15.5 5.500v13"/></symbol>
+    <symbol id="i-dice" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9 9h.01M15 9h.01M12 12h.01M9 15h.01M15 15h.01"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20S4 15.2 4 9.500A4.3 4.3 0 0 1 12 7.300a4.3 4.3 0 0 1 8 2.200C20 15.2 12 20 12 20z"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.500a2.5 2.5 0 1 1 3.6 2.300c-.8.4-1.1.9-1.1 1.700M12 16.800h.01"/></symbol>
+    <symbol id="i-pad" viewBox="0 0 24 24"><rect x="2.5" y="7" width="19" height="11" rx="5.5"/><path d="M8 10.500v4M6 12.500h4M15 13.800h.01M17.5 11.300h.01"/></symbol>
+    <symbol id="i-restart" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.5-5.800M20 3.500V8h-4.5"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 6l7 11H5z"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 18 5 7h14z"/></symbol>
+    <symbol id="i-left" viewBox="0 0 24 24"><path d="M6 12l11-7v14z"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path d="M18 12 7 19V5z"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3 5 13.500h6L10.5 21 19 10.500h-6z"/></symbol>
+    <symbol id="i-bubble" viewBox="0 0 24 24"><circle cx="10" cy="13" r="6.5"/><circle cx="18.5" cy="6" r="2.5"/><path d="M7 12a3 3 0 0 1 2.5-2.5"/></symbol>
+    <symbol id="i-jump" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+    <symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 3v11M7 10l5 5 5-5M5 20h14"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M4 4l16 16M9.5 5.800A9.7 9.7 0 0 1 12 5.500c6 0 9.5 6.5 9.5 6.500a16 16 0 0 1-3 3.700M6 7.500A16 16 0 0 0 2.5 12S6 18.5 12 18.500c1.6 0 3-.4 4.2-1"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.500h2"/></symbol>
+    <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18.500a4.5 4.5 0 0 1-.4-9 6 6 0 0 1 11.5 1.6 3.7 3.7 0 0 1-.6 7.400z"/></symbol>
+  </svg>
   <div id="app" class="app-shell">
     <!-- ==================== 大廳視圖 (Lobby — 參考 9453 小遊戲風格) ==================== -->
     <section id="lobby-view" class="view view-active lobby-9453" aria-label="遊戲大廳">
       <header class="lobby-header">
         <div class="lobby-header-inner">
           <div class="brand">
-            <div class="brand-logo" aria-hidden="true">🕹️</div>
-            <div>
-              <h1>Arcade Hub</h1>
-              <p class="subtitle">免費線上小遊戲大廳</p>
-            </div>
+            <svg class="brand-logo" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="16" fill="none" stroke="#5bc0ff" stroke-width="2.6"/><path d="M13 14v8M9 18h8" stroke="#fff" stroke-width="3" stroke-linecap="round"/><circle cx="26" cy="16" r="2.7" fill="#ff6f4d"/><circle cx="21.8" cy="20.5" r="2.7" fill="#b07cf7"/></svg>
+            <h1>Arcade Hub</h1>
           </div>
 
           <div class="search-wrap" role="search">
+            <svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>
             <input id="lobby-search" type="search" placeholder="搜尋遊戲名稱或玩法…" aria-label="搜尋遊戲" />
-            <button id="btn-search-clear" class="search-clear hidden" type="button" aria-label="清除搜尋">✕</button>
+            <button id="btn-search-clear" class="search-clear hidden" type="button" aria-label="清除搜尋"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>
           </div>
 
           <div class="header-actions">
@@ -41,92 +70,83 @@
               <span id="user-nickname-label" class="user-name"></span>
               <button id="btn-logout" class="chip-btn" title="登出" aria-label="登出">登出</button>
             </div>
-            <button id="btn-open-login" class="icon-btn primary-outline" aria-label="登入或註冊">
-              👤 登入 / 註冊
-            </button>
-            <button id="btn-open-admin" class="icon-btn admin-btn hidden" title="系統管理員帳號管控" aria-label="帳號管理">
-              🛡️ 管理
-            </button>
-            <button id="btn-open-leaderboard" class="icon-btn amber-btn" title="各遊戲排行榜" aria-label="排行榜">
-              🏆 排行
-            </button>
-            <button id="btn-install-pwa" class="icon-btn hidden" title="安裝到主畫面" aria-label="安裝 App">
-              📲 安裝
-            </button>
-            <button id="btn-sound-toggle" class="icon-btn" title="切換音效" aria-label="切換音效">
-              🔊
-            </button>
+            <button id="btn-open-login" class="icon-btn" aria-label="登入或註冊"><svg class="ic" aria-hidden="true"><use href="#i-user"/></svg>登入</button>
+            <button id="btn-open-admin" class="icon-btn can-shrink hidden" title="系統管理員帳號管控" aria-label="帳號管理"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg><span>管理</span></button>
+            <button id="btn-open-leaderboard" class="icon-btn can-shrink" title="各遊戲排行榜" aria-label="排行榜"><svg class="ic" aria-hidden="true"><use href="#i-trophy"/></svg><span>排行榜</span></button>
+            <button id="btn-install-pwa" class="icon-btn can-shrink hidden" title="安裝到主畫面" aria-label="安裝 App"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg><span>安裝</span></button>
+            <button id="btn-sound-toggle" class="icon-btn icon-only" title="切換音效" aria-label="切換音效"><svg class="ic" aria-hidden="true"><use href="#i-sound"/></svg></button>
           </div>
         </div>
       </header>
 
       <main class="lobby-main">
-        <div class="lobby-content">
-          <!-- Hero + 今天玩什麼？隨機挑一款 -->
-          <section class="hero-discovery" aria-label="探索遊戲">
-            <div class="hero-copy">
-              <p class="hero-title">找個遊戲，玩一下。</p>
+        <!-- 今日推薦（每天自動換一款）；搜尋時隱藏 -->
+        <section id="hero" class="hero" aria-label="今日推薦">
+          <div class="hero-inner">
+            <div>
+              <p class="hero-label">今日推薦</p>
+              <h2 id="hero-title" class="hero-title"></h2>
+              <p id="hero-desc" class="hero-desc"></p>
+              <div class="hero-actions">
+                <button id="btn-hero-play" class="btn-play" type="button"><svg class="ic ic-fill" aria-hidden="true"><use href="#i-play"/></svg>開始玩</button>
+                <button id="btn-random-game" class="btn-random" type="button"><svg class="ic" aria-hidden="true"><use href="#i-dice"/></svg>隨機挑一款</button>
+              </div>
               <div class="hero-stats" aria-label="統計資訊">
                 <span>收錄 <strong id="stat-game-count">0</strong> 款</span>
-                <span class="dot">·</span>
                 <span>遊玩 <strong id="stat-total-plays">0</strong> 次</span>
-                <span class="dot">·</span>
                 <span>紀錄總和 <strong id="stat-total-score">0</strong></span>
               </div>
             </div>
-            <div class="random-picker">
-              <button id="btn-random-game" class="btn-random" type="button">🎲 今天玩什麼？隨機挑一款</button>
+            <button id="hero-art" class="hero-art" type="button" tabindex="-1" aria-hidden="true"></button>
+          </div>
+        </section>
+
+        <div class="lobby-content">
+          <div class="lobby-toolbar">
+            <nav id="category-filter" class="category-filter" aria-label="遊戲分類">
+              <button class="filter-tab active" data-category="all" type="button" aria-pressed="true">全部 <span class="cat-count" data-count="all">0</span></button>
+              <button class="filter-tab" data-category="retro" type="button" aria-pressed="false">紅白機 <span class="cat-count" data-count="retro">0</span></button>
+              <button class="filter-tab" data-category="casual" type="button" aria-pressed="false">休閒小品 <span class="cat-count" data-count="casual">0</span></button>
+              <button class="filter-tab" data-category="reflex" type="button" aria-pressed="false">反應競速 <span class="cat-count" data-count="reflex">0</span></button>
+              <button class="filter-tab" data-category="trivia" type="button" aria-pressed="false">台灣特色 <span class="cat-count" data-count="trivia">0</span></button>
+            </nav>
+
+            <div id="view-tabs" class="view-tabs" role="tablist" aria-label="排序與收藏">
+              <button class="view-tab active" data-view="all" type="button" role="tab" aria-selected="true">推薦</button>
+              <button class="view-tab" data-view="hot" type="button" role="tab" aria-selected="false">熱門</button>
+              <button class="view-tab" data-view="recent" type="button" role="tab" aria-selected="false">遊玩紀錄</button>
+              <button class="view-tab" data-view="fav" type="button" role="tab" aria-selected="false">我的收藏</button>
             </div>
-          </section>
-
-          <!-- 分類藥丸列（含即時遊戲數） -->
-          <nav id="category-filter" class="category-filter" aria-label="遊戲分類">
-            <button class="filter-tab active" data-category="all" type="button" aria-pressed="true">全部 <span class="cat-count" data-count="all">0</span></button>
-            <button class="filter-tab" data-category="retro" type="button" aria-pressed="false">🕹️ 紅白機 <span class="cat-count" data-count="retro">0</span></button>
-            <button class="filter-tab" data-category="casual" type="button" aria-pressed="false">🍬 休閒小品 <span class="cat-count" data-count="casual">0</span></button>
-            <button class="filter-tab" data-category="reflex" type="button" aria-pressed="false">⚡ 反應競速 <span class="cat-count" data-count="reflex">0</span></button>
-            <button class="filter-tab" data-category="trivia" type="button" aria-pressed="false">🧋 台灣特色 <span class="cat-count" data-count="trivia">0</span></button>
-          </nav>
-
-          <!-- 檢視切換列（推薦 / 熱門 / 遊玩紀錄 / 我的收藏） -->
-          <div id="view-tabs" class="view-tabs" role="tablist" aria-label="排序與收藏">
-            <button class="view-tab active" data-view="all" type="button" role="tab" aria-selected="true">推薦</button>
-            <button class="view-tab" data-view="hot" type="button" role="tab" aria-selected="false">🔥 熱門</button>
-            <button class="view-tab" data-view="recent" type="button" role="tab" aria-selected="false">🕘 遊玩紀錄</button>
-            <button class="view-tab" data-view="fav" type="button" role="tab" aria-selected="false">❤️ 我的收藏</button>
           </div>
 
           <div id="game-grid" class="game-grid" role="list">
             <!-- 由 app.js 依據 games/registry.js 動態渲染 -->
           </div>
         </div>
-      </main>
 
       <footer class="lobby-footer">
         <p>Arcade Hub · 支援雲端排行榜與 PWA 離線遊玩 · 登入或註冊帳號即可挑戰全站紀錄</p>
       </footer>
+      </main>
     </section>
 
     <!-- ==================== 遊戲視圖 (Game Stage) ==================== -->
     <section id="game-view" class="view" aria-label="遊戲畫面" aria-hidden="true">
       <header class="game-hud">
-        <button id="btn-back-lobby" class="hud-btn" aria-label="返回大廳">
-          ← 大廳
-        </button>
+        <button id="btn-back-lobby" class="hud-btn" aria-label="返回大廳"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg><span>大廳</span></button>
         <div class="hud-center">
           <span id="hud-game-title" class="hud-title">遊戲名稱</span>
           <div class="hud-scores" aria-live="polite">
             <span>分數 <strong id="hud-score">0</strong></span>
-            <span class="divider">|</span>
             <span>最高 <strong id="hud-best">0</strong></span>
           </div>
         </div>
         <div class="hud-right">
-          <button id="btn-toggle-hint" class="hud-btn icon-only" title="操作說明" aria-label="顯示或隱藏操作說明">❓</button>
-          <button id="btn-toggle-pad" class="hud-btn icon-only" title="虛擬手把" aria-label="顯示或隱藏虛擬手把">🎮</button>
-          <button id="btn-restart-hud" class="hud-btn icon-only" title="重新開始" aria-label="重新開始">🔄</button>
-          <button id="btn-game-sound" class="hud-btn icon-only" title="切換音效" aria-label="切換音效">🔊</button>
-          <button id="btn-pause" class="hud-btn icon-only" title="暫停" aria-label="暫停遊戲">⏸️</button>
+          <button id="btn-toggle-hint" class="hud-btn icon-only" title="操作說明" aria-label="顯示或隱藏操作說明"><svg class="ic" aria-hidden="true"><use href="#i-help"/></svg></button>
+          <button id="btn-toggle-pad" class="hud-btn icon-only" title="虛擬手把" aria-label="顯示或隱藏虛擬手把"><svg class="ic" aria-hidden="true"><use href="#i-pad"/></svg></button>
+          <button id="btn-restart-hud" class="hud-btn icon-only" title="重新開始" aria-label="重新開始"><svg class="ic" aria-hidden="true"><use href="#i-restart"/></svg></button>
+          <button id="btn-game-sound" class="hud-btn icon-only" title="切換音效" aria-label="切換音效"><svg class="ic" aria-hidden="true"><use href="#i-sound"/></svg></button>
+          <button id="btn-pause" class="hud-btn icon-only" title="暫停" aria-label="暫停遊戲"><svg class="ic" aria-hidden="true"><use href="#i-pause"/></svg></button>
         </div>
       </header>
 
@@ -153,7 +173,7 @@
         <!-- 遊戲結束遮罩（含即時 Top 10 排行榜） -->
         <div id="gameover-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-label="遊戲結束">
           <div class="overlay-card overlay-card-wide">
-            <div id="gameover-badge" class="new-record-badge hidden">🏆 新紀錄！</div>
+            <div id="gameover-badge" class="new-record-badge hidden">新紀錄</div>
             <h2>遊戲結束</h2>
             <div class="score-summary">
               <div class="score-box">
@@ -168,7 +188,7 @@
             <p id="gameover-meta" class="overlay-desc"></p>
 
             <div class="gameover-lb-box">
-              <div class="gameover-lb-title">🏆 本遊戲 Top 10 排行榜</div>
+              <div class="gameover-lb-title">本遊戲前 10 名</div>
               <ul id="gameover-lb-list" class="lb-list compact"></ul>
             </div>
 
@@ -182,7 +202,7 @@
         <!-- 螢幕方向提醒遮罩 -->
         <div id="orientation-overlay" class="overlay hidden" role="alert">
           <div class="overlay-card">
-            <div class="rotate-icon">📱↻</div>
+            <div class="rotate-icon"><svg class="ic" aria-hidden="true"><use href="#i-phone"/></svg></div>
             <h2 id="orientation-title">請旋轉裝置</h2>
             <p id="orientation-desc" class="overlay-desc">這款遊戲適合直向遊玩</p>
             <button id="btn-dismiss-orientation" class="btn-ghost">仍然繼續</button>
@@ -195,11 +215,11 @@
         <!-- D-Pad 十字方向鍵 -->
         <div id="ctrl-dpad" class="ctrl-layout dpad-layout hidden">
           <div class="dpad">
-            <button class="pad-btn dpad-up" data-action="up" aria-label="上">▲</button>
-            <button class="pad-btn dpad-left" data-action="left" aria-label="左">◀</button>
+            <button class="pad-btn dpad-up" data-action="up" aria-label="上"><svg class="ic ic-fill" aria-hidden="true"><use href="#i-up"/></svg></button>
+            <button class="pad-btn dpad-left" data-action="left" aria-label="左"><svg class="ic ic-fill" aria-hidden="true"><use href="#i-left"/></svg></button>
             <div class="dpad-center"></div>
-            <button class="pad-btn dpad-right" data-action="right" aria-label="右">▶</button>
-            <button class="pad-btn dpad-down" data-action="down" aria-label="下">▼</button>
+            <button class="pad-btn dpad-right" data-action="right" aria-label="右"><svg class="ic ic-fill" aria-hidden="true"><use href="#i-right"/></svg></button>
+            <button class="pad-btn dpad-down" data-action="down" aria-label="下"><svg class="ic ic-fill" aria-hidden="true"><use href="#i-down"/></svg></button>
           </div>
           <div class="dpad-tip">也可直接在遊戲區滑動控制</div>
         </div>
@@ -207,44 +227,44 @@
         <!-- D-Pad + 動作鍵 (A) -->
         <div id="ctrl-dpad-action" class="ctrl-layout dpad-action-layout hidden">
           <div class="dpad dpad-sm">
-            <button class="pad-btn dpad-up" data-action="up" aria-label="上">▲</button>
-            <button class="pad-btn dpad-left" data-action="left" aria-label="左">◀</button>
+            <button class="pad-btn dpad-up" data-action="up" aria-label="上"><svg class="ic ic-fill" aria-hidden="true"><use href="#i-up"/></svg></button>
+            <button class="pad-btn dpad-left" data-action="left" aria-label="左"><svg class="ic ic-fill" aria-hidden="true"><use href="#i-left"/></svg></button>
             <div class="dpad-center"></div>
-            <button class="pad-btn dpad-right" data-action="right" aria-label="右">▶</button>
-            <button class="pad-btn dpad-down" data-action="down" aria-label="下">▼</button>
+            <button class="pad-btn dpad-right" data-action="right" aria-label="右"><svg class="ic ic-fill" aria-hidden="true"><use href="#i-right"/></svg></button>
+            <button class="pad-btn dpad-down" data-action="down" aria-label="下"><svg class="ic ic-fill" aria-hidden="true"><use href="#i-down"/></svg></button>
           </div>
-          <button class="pad-btn action-round-btn" data-action="action" aria-label="射擊或動作">A<br /><span>發射/加速</span></button>
+          <button class="pad-btn action-round-btn" data-action="action" aria-label="射擊或動作"><svg class="ic ic-fill" aria-hidden="true"><use href="#i-bolt"/></svg><span>發射/加速</span></button>
         </div>
 
         <!-- 俄羅斯方塊專用大按鍵控制器 -->
         <div id="ctrl-tetris" class="ctrl-layout tetris-layout hidden">
-          <button class="pad-btn tt-left" data-action="left" aria-label="左移">◀</button>
-          <button class="pad-btn tt-right" data-action="right" aria-label="右移">▶</button>
+          <button class="pad-btn tt-left" data-action="left" aria-label="左移"><svg class="ic ic-fill" aria-hidden="true"><use href="#i-left"/></svg></button>
+          <button class="pad-btn tt-right" data-action="right" aria-label="右移"><svg class="ic ic-fill" aria-hidden="true"><use href="#i-right"/></svg></button>
           <button class="pad-btn tt-hold" data-action="hold" aria-label="暫存">HOLD</button>
-          <button class="pad-btn tt-soft" data-action="down" aria-label="軟降">▼</button>
-          <button class="pad-btn tt-rotate" data-action="up" aria-label="旋轉">🔄 旋轉</button>
-          <button class="pad-btn tt-drop" data-action="action" aria-label="硬降到底">⏬ 硬降</button>
+          <button class="pad-btn tt-soft" data-action="down" aria-label="軟降"><svg class="ic ic-fill" aria-hidden="true"><use href="#i-down"/></svg></button>
+          <button class="pad-btn tt-rotate" data-action="up" aria-label="旋轉"><svg class="ic" aria-hidden="true"><use href="#i-restart"/></svg>旋轉</button>
+          <button class="pad-btn tt-drop" data-action="action" aria-label="硬降到底"><svg class="ic" aria-hidden="true"><use href="#i-drop"/></svg>硬降</button>
         </div>
 
         <!-- 橫向平台動作控制器（左：左右移動，右：跳躍 + 攻擊/吐泡） -->
         <div id="ctrl-platformer" class="ctrl-layout platformer-layout hidden">
           <div class="lr-group">
-            <button class="pad-btn lr-btn" data-action="left" aria-label="向左移動">◀</button>
-            <button class="pad-btn lr-btn" data-action="right" aria-label="向右移動">▶</button>
+            <button class="pad-btn lr-btn" data-action="left" aria-label="向左移動"><svg class="ic ic-fill" aria-hidden="true"><use href="#i-left"/></svg></button>
+            <button class="pad-btn lr-btn" data-action="right" aria-label="向右移動"><svg class="ic ic-fill" aria-hidden="true"><use href="#i-right"/></svg></button>
           </div>
           <div class="ab-group">
-            <button class="pad-btn ab-btn jump-btn" data-action="up" aria-label="跳躍">⬆️<br /><span>跳躍</span></button>
-            <button class="pad-btn ab-btn act-btn" data-action="action" aria-label="吐泡或攻擊">🫧<br /><span>吐泡</span></button>
+            <button class="pad-btn ab-btn jump-btn" data-action="up" aria-label="跳躍"><svg class="ic" aria-hidden="true"><use href="#i-jump"/></svg><span>跳躍</span></button>
+            <button class="pad-btn ab-btn act-btn" data-action="action" aria-label="吐泡或攻擊"><svg class="ic" aria-hidden="true"><use href="#i-bubble"/></svg><span>吐泡</span></button>
           </div>
         </div>
 
         <!-- 左右移動 + 動作按鈕 -->
         <div id="ctrl-lr" class="ctrl-layout lr-layout hidden">
           <div class="lr-group">
-            <button class="pad-btn lr-btn" data-action="left" aria-label="向左移動">◀ 左移</button>
-            <button class="pad-btn lr-btn" data-action="right" aria-label="向右移動">右移 ▶</button>
+            <button class="pad-btn lr-btn" data-action="left" aria-label="向左移動"><svg class="ic ic-fill" aria-hidden="true"><use href="#i-left"/></svg></button>
+            <button class="pad-btn lr-btn" data-action="right" aria-label="向右移動"><svg class="ic ic-fill" aria-hidden="true"><use href="#i-right"/></svg></button>
           </div>
-          <button class="pad-btn action-btn" data-action="action" aria-label="發射或動作">⚡ 動作</button>
+          <button class="pad-btn action-btn" data-action="action" aria-label="發射或動作"><svg class="ic ic-fill" aria-hidden="true"><use href="#i-bolt"/></svg>動作</button>
         </div>
       </div>
     </section>
@@ -253,15 +273,15 @@
     <div id="auth-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
       <div class="overlay-card auth-card">
         <div class="auth-hero">
-          <button id="auth-close-x" type="button" class="auth-close-btn" aria-label="關閉視窗">✕</button>
+          <button id="auth-close-x" type="button" class="auth-close-btn" aria-label="關閉視窗"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>
           <div id="auth-avatar-preview" class="auth-avatar-badge" aria-hidden="true">🕹️</div>
           <h2 id="auth-modal-title">歡迎回到 Arcade Hub</h2>
           <p id="auth-modal-subtitle" class="auth-subtitle">登入帳號同步雲端成績與全站排行榜</p>
         </div>
 
         <div class="auth-tabs" role="tablist" aria-label="登入或註冊切換">
-          <button id="auth-tab-login" type="button" class="auth-tab active" role="tab" aria-selected="true" data-mode="login">🔑 會員登入</button>
-          <button id="auth-tab-register" type="button" class="auth-tab" role="tab" aria-selected="false" data-mode="register">✨ 免費註冊</button>
+          <button id="auth-tab-login" type="button" class="auth-tab active" role="tab" aria-selected="true" data-mode="login">會員登入</button>
+          <button id="auth-tab-register" type="button" class="auth-tab" role="tab" aria-selected="false" data-mode="register">免費註冊</button>
         </div>
 
         <div class="auth-body">
@@ -281,17 +301,17 @@
               </span>
               <div class="password-input-wrap">
                 <input id="auth-login-pass" type="password" minlength="6" maxlength="64" required placeholder="請輸入密碼（至少 6 碼）" autocomplete="current-password" />
-                <button type="button" class="pw-toggle-btn" data-target="auth-login-pass" aria-label="顯示或隱藏密碼" title="顯示密碼">👁️</button>
+                <button type="button" class="pw-toggle-btn" data-target="auth-login-pass" aria-label="顯示或隱藏密碼" title="顯示密碼"><svg class="ic" aria-hidden="true"><use href="#i-eye"/></svg></button>
               </div>
             </label>
 
             <p id="auth-login-error" class="auth-error hidden" role="alert"></p>
 
-            <button id="auth-login-submit" type="submit" class="btn-auth-primary">🚀 登入大廳</button>
+            <button id="auth-login-submit" type="submit" class="btn-auth-primary">登入大廳</button>
 
             <div class="auth-switch-row">
               <span>還沒有玩家帳號？</span>
-              <button id="btn-goto-register" type="button" class="auth-link-btn">立即免費註冊 →</button>
+              <button id="btn-goto-register" type="button" class="auth-link-btn">立即免費註冊</button>
             </div>
           </form>
 
@@ -323,7 +343,7 @@
                 </span>
                 <div class="password-input-wrap">
                   <input id="auth-reg-pass" type="password" minlength="6" maxlength="64" required placeholder="請輸入 6 碼以上密碼" autocomplete="new-password" />
-                  <button type="button" class="pw-toggle-btn" data-target="auth-reg-pass" aria-label="顯示或隱藏密碼" title="顯示密碼">👁️</button>
+                  <button type="button" class="pw-toggle-btn" data-target="auth-reg-pass" aria-label="顯示或隱藏密碼" title="顯示密碼"><svg class="ic" aria-hidden="true"><use href="#i-eye"/></svg></button>
                 </div>
                 <div class="pw-strength" aria-hidden="true">
                   <span id="pw-bar-1" class="pw-bar"></span>
@@ -340,18 +360,18 @@
                 </span>
                 <div class="password-input-wrap">
                   <input id="auth-reg-confirm" type="password" minlength="6" maxlength="64" required placeholder="請再次輸入相同密碼" autocomplete="new-password" />
-                  <button type="button" class="pw-toggle-btn" data-target="auth-reg-confirm" aria-label="顯示或隱藏密碼" title="顯示密碼">👁️</button>
+                  <button type="button" class="pw-toggle-btn" data-target="auth-reg-confirm" aria-label="顯示或隱藏密碼" title="顯示密碼"><svg class="ic" aria-hidden="true"><use href="#i-eye"/></svg></button>
                 </div>
               </label>
 
               <p id="auth-reg-error" class="auth-error hidden" role="alert"></p>
 
-              <button id="auth-reg-submit" type="submit" class="btn-auth-register">🎉 建立帳號並進入大廳</button>
+              <button id="auth-reg-submit" type="submit" class="btn-auth-register">建立帳號並進入大廳</button>
             </div>
 
             <div class="auth-switch-row">
               <span>已經有帳號了？</span>
-              <button id="btn-goto-login" type="button" class="auth-link-btn">返回會員登入 →</button>
+              <button id="btn-goto-login" type="button" class="auth-link-btn">返回會員登入</button>
             </div>
           </form>
 
@@ -363,7 +383,7 @@
     <!-- ==================== 大廳排行榜對話框 ==================== -->
     <div id="leaderboard-modal" class="overlay hidden" role="dialog" aria-modal="true" aria-label="各遊戲排行榜">
       <div class="overlay-card overlay-card-wide">
-        <h2>🏆 各遊戲排行榜</h2>
+        <h2>排行榜</h2>
         <select id="lb-game-select" class="lb-select" aria-label="選擇遊戲"></select>
         <ul id="lb-modal-list" class="lb-list"></ul>
         <div class="overlay-actions">
@@ -377,10 +397,10 @@
       <div class="overlay-card admin-modal-card">
         <div class="admin-head">
           <div>
-            <h2>🛡️ 系統管理員後台</h2>
+            <h2>系統管理員後台</h2>
             <p id="admin-summary" class="admin-summary">讀取帳號清單中...</p>
           </div>
-          <button id="btn-admin-refresh" type="button" class="admin-act-btn" title="重新整理">🔄 重整</button>
+          <button id="btn-admin-refresh" type="button" class="admin-act-btn" title="重新整理">重新整理</button>
         </div>
 
         <label class="admin-policy-box">
@@ -394,12 +414,12 @@
         <form id="admin-create-form" class="admin-create-form">
           <input id="admin-new-nick" type="text" minlength="2" maxlength="16" required placeholder="新玩家帳號／暱稱" autocomplete="off" />
           <input id="admin-new-pass" type="password" minlength="6" maxlength="32" required placeholder="初始密碼（至少 6 碼）" autocomplete="new-password" />
-          <button type="submit" class="btn-primary admin-create-btn">➕ 開帳</button>
+          <button type="submit" class="btn-primary admin-create-btn">開帳</button>
         </form>
 
         <p id="admin-feedback" class="admin-feedback hidden" role="status"></p>
 
-        <input id="admin-user-search" type="search" class="admin-search" placeholder="🔍 搜尋玩家帳號..." aria-label="搜尋玩家帳號" />
+        <input id="admin-user-search" type="search" class="admin-search" placeholder="搜尋玩家帳號..." aria-label="搜尋玩家帳號" />
 
         <ul id="admin-user-list" class="admin-user-list"></ul>
 

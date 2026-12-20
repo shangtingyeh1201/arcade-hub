@@ -20,12 +20,11 @@ export function renderLeaderboardRows(listEl, rows, currentNickname = '', { canD
   listEl.innerHTML = rows
     .map((r, i) => {
       const rank = i + 1;
-      const medal = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `#${rank}`;
       const key = r.nicknameKey || nicknameToKey(r.nickname);
       const isMe = meKey && key === meKey;
       return `
         <li class="lb-row ${isMe ? 'lb-me' : ''}">
-          <span class="lb-rank">${medal}</span>
+          <span class="lb-rank" data-rank="${rank}">${rank}</span>
           <span class="lb-name">${escapeHtml(r.nickname)}${isMe ? ' (你)' : ''}</span>
           <span class="lb-score">${Number(r.score).toLocaleString()}</span>
           ${
@@ -47,7 +46,7 @@ export function initLeaderboardModal(games, getCurrentUser) {
   const btnClose = document.getElementById('lb-close');
 
   selectEl.innerHTML = games
-    .map((g) => `<option value="${g.id}">${g.icon} ${escapeHtml(g.title)}</option>`)
+    .map((g) => `<option value="${g.id}">${escapeHtml(g.title)}</option>`)
     .join('');
 
   async function loadGameBoard(gameId) {
