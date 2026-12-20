@@ -1,0 +1,689 @@
+import * as THREE from '../../../vendor/three.module.min.js';
+import { clamp, lerp, hash, nearestOn } from '../../taipei-commute/map/geom.js';
+import { CHUNK, RIDES, JOBS } from '../config.js';
+import { cellOf } from '../city/blocks.js';
+import { facades, signAtlas, asphalt, pavement, halo, badge } from './textures.js';
+import { ChunkBuilder, areaGeometry, routeDots } from './chunks.js';
+import { vehicleGeometries, cockpit } from './models.js';
+import { Crowd } from './crowd.js';
+import { Mesher, rgb } from './mesher.js';
+import { makeSky } from './sky.js';
+
+const M = new THREE.Matrix4();
+const Q = new THREE.Quaternion();
+const P = new THREE.Vector3();
+const S = new THREE.Vector3();
+const E = new THREE.Euler();
+const C = new THREE.Color();
+const ONE = new THREE.Vector3(1, 1, 1);
+const KINDS = ['car', 'taxi', 'van', 'bus', 'scooter', 'police'];
+const STILL_R = 130;
+
+/** 依模擬狀態繪製整個 3D 場景 */
+export class Scene {
+  constructor(canvas, { roads, blocks, graph, lite }) {
+    this.lite = lite;
+    this.roads = roads;
+    this.blocks = blocks;
+    this.graph = graph;
+    const r = (this.gl = new THREE.WebGLRenderer({ canvas, antialias: !lite, powerPreference: 'high-performance' }));
+    r.outputColorSpace = THREE.SRGBColorSpace;
+    r.toneMapping = THREE.ACESFilmicToneMapping;
+    r.shadowMap.enabled = !lite;
+    this.ratio = Math.min(window.devicePixelRatio || 1, lite ? 1.25 : 1.5);
+    this.view = lite ? 1 : 2; // 可視區塊半徑
+    this.scene = new THREE.Scene();
+    this.scene.fog = new THREE.Fog('#b9cbd8', 60, lite ? 210 : 330);
+    this.cam = new THREE.PerspectiveCamera(70, 1, 0.12, 6000);
+    this.cam.rotation.order = 'YXZ';
+    this.scene.add(this.cam);
+    this.chunks = new Map();
+    this.builder = new ChunkBuilder(roads, blocks, graph);
+    this.shake = 0;
+    this.frameMs = 16;
+    this.makeMaterials();
+    this.makeWorld();
+    this.makeMovers();
+  }
+
+  makeMaterials() {
+    const tex = { road: asphalt(), pave: pavement(), sign: signAtlas(), halo: halo() };
+    const lam = (o) => new THREE.MeshLambertMaterial({ vertexColors: true, ...o });
+    this.halo = tex.halo;
+    this.mats = {
+      ground: lam({ color: '#8d8b84', vertexColors: false, depthWrite: false }),
+      area: lam({ depthWrite: false }),
+      road: lam({ map: tex.road, depthWrite: false }),
+      mark: lam({ depthWrite: false }),
+      deck: lam({ map: tex.road }),
+      pave: lam({ map: tex.pave }),
+      plain: lam({}),
+      sign: lam({ map: tex.sign.map, emissiveMap: tex.sign.glow, emissive: '#ffffff' }),
+      walls: facades().map((f) => lam({ map: f.map, emissiveMap: f.glow, emissive: '#ffffff' })),
+      paint: new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 70, specular: '#555555' }),
+      trim: new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 90, specular: '#777777' }),
+      needle: new THREE.MeshBasicMaterial({ color: '#ff4a2e' }),
+      glow: new THREE.MeshBasicMaterial({ color: '#ffffff' }),
+      pool: new THREE.MeshBasicMaterial({ map: tex.halo, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+    };
+    // 地面各層依序繪製且不寫入深度，避免遠處閃爍
+    this.layers = { ground: -20, area: -19, road: -18, mark: -17 };
+  }
+
+  makeWorld() {
+    const { scene, mats } = this;
+    this.sky = makeSky();
+    scene.add(this.sky.mesh);
+    this.hemi = new THREE.HemisphereLight('#dcecff', '#8a8272', 1.6);
+    this.sun = new THREE.DirectionalLight('#fff3dc', 3);
+    scene.add(this.hemi, this.sun, this.sun.target);
+    if (!this.lite) {
+      const s = this.sun.shadow;
+      this.sun.castShadow = true;
+      s.mapSize.set(2048, 2048);
+      Object.assign(s.camera, { left: -75, right: 75, top: 75, bottom: -75, near: 10, far: 420 });
+      s.bias = -0.0006;
+      s.normalBias = 0.06;
+    }
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000).rotateX(-Math.PI / 2), mats.ground);
+    ground.renderOrder = this.layers.ground;
+    ground.receiveShadow = true;
+    this.ground = ground;
+    scene.add(ground);
+    for (const [list, color] of [[this.blocks.parks, '#5d7f3f'], [this.blocks.water, '#4c6c74']]) {
+      const m = new THREE.Mesh(areaGeometry(list, color), mats.area);
+      m.renderOrder = this.layers.area;
+      m.receiveShadow = true;
+      scene.add(m);
+    }
+    this.make101();
+
+    // 行道樹、路燈、號誌：依玩家位置重填的 instance
+    const tree = new Mesher();
+    tree.add(new THREE.CylinderGeometry(0.11, 0.17, 2.8, 7), '#5f5044', new THREE.Matrix4().makeTranslation(0, 1.4, 0));
+    for (const [x, y, z, s, c] of [[0, 4, 0, 1.45, '#4a7233'], [0.8, 3.5, 0.5, 1, '#557f3a'], [-0.7, 3.6, -0.6, 1.05, '#3f662d'], [-0.2, 4.9, 0.3, 0.95, '#5c8a41'], [0.3, 3.3, -0.9, 0.85, '#48702f']]) {
+      tree.add(new THREE.IcosahedronGeometry(s, 1), c, new THREE.Matrix4().makeTranslation(x, y, z));
+    }
+    const lamp = new Mesher();
+    lamp.add(new THREE.CylinderGeometry(0.06, 0.1, 7, 8), '#6d7478', new THREE.Matrix4().makeTranslation(0, 3.5, 0));
+    lamp.box(0.9, 7, 0, 1.9, 0.08, 0.08, '#6d7478');
+    lamp.box(1.8, 6.95, 0, 0.6, 0.1, 0.24, '#dfe4e6');
+    const pole = new Mesher();
+    pole.add(new THREE.CylinderGeometry(0.1, 0.14, 6.1, 8), '#5b6a5f', new THREE.Matrix4().makeTranslation(0, 3.05, 0));
+    pole.box(0, 5.9, -2.4, 0.1, 0.1, 4.8, '#5b6a5f');
+    pole.box(0, 5.9, -4.1, 0.16, 0.46, 1.3, '#17191b');
+    pole.box(-0.16, 6.16, -4.1, 0.3, 0.04, 1.3, '#17191b');
+    this.trees = this.inst(tree.build(), mats.plain, 260, true);
+    this.lamps = this.inst(lamp.build(), mats.plain, 160, true);
+    this.poles = this.inst(pole.build(), mats.plain, 120, true);
+    this.bulbs = this.inst(new THREE.CircleGeometry(0.17, 14).rotateY(-Math.PI / 2), mats.glow, 360);
+    const disc = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
+    this.pools = this.inst(disc, mats.pool, 420);
+    this.pools.renderOrder = 4;
+    this.heads = this.inst(new THREE.BoxGeometry(0.5, 0.06, 0.22), mats.glow, 160);
+
+    // 任務地標與導航箭頭
+    this.beams = {};
+    for (const [k, j] of Object.entries({ ...JOBS, goal: { icon: '★', color: '#ff3d6e' } })) {
+      const g = new THREE.Group();
+      const tube = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 7, 28, 1, true), new THREE.MeshBasicMaterial({ color: j.color, transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false, alphaMap: this.fade(), fog: false }));
+      tube.position.y = 3.5;
+      const ring = new THREE.Mesh(new THREE.RingGeometry(2.3, 2.6, 36).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: j.color, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
+      ring.position.y = 0.16;
+      const icon = new THREE.Sprite(new THREE.SpriteMaterial({ map: badge(j.icon, j.color), fog: false, depthTest: false, toneMapped: false }));
+      icon.position.y = 4.4;
+      icon.renderOrder = 8;
+      g.add(tube, ring, icon);
+      g.visible = false;
+      g.userData.icon = icon;
+      this.beams[k] = g;
+      scene.add(g);
+    }
+    const arrow = new THREE.Shape([[-0.5, -0.8], [0.35, 0], [-0.5, 0.8], [0.05, 0.8], [0.9, 0], [0.05, -0.8]].map((p) => new THREE.Vector2(...p)));
+    this.arrows = this.inst(new THREE.ShapeGeometry(arrow).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#25d98a', transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, toneMapped: false }), 24);
+    this.arrows.renderOrder = 3;
+
+    // 玩家車頭燈
+    this.beam = new THREE.SpotLight('#fff2d6', 0, 70, 0.62, 0.7, 1);
+    this.beam.position.set(0, -0.4, 0);
+    this.beam.target.position.set(0, -4, -22);
+    this.cam.add(this.beam, this.beam.target);
+    this.makeRain();
+  }
+
+  fade() {
+    const c = document.createElement('canvas');
+    c.width = 4;
+    c.height = 64;
+    const g = c.getContext('2d');
+    const l = g.createLinearGradient(0, 0, 0, 64);
+    l.addColorStop(0, '#000');
+    l.addColorStop(1, '#fff');
+    g.fillStyle = l;
+    g.fillRect(0, 0, 4, 64);
+    return new THREE.CanvasTexture(c);
+  }
+
+  /** 台北 101：任何地方都看得到的地標，依距離融入霧色 */
+  make101() {
+    const m = new Mesher();
+    const tier = (y0, y1, r0, r1, c) => {
+      const p = (y, r, i) => [[-r, y, r], [r, y, r], [r, y, -r], [-r, y, -r]][i % 4];
+      for (let i = 0; i < 4; i++) m.quad(p(y0, r0, i), p(y0, r0, i + 1), p(y1, r1, i + 1), p(y1, r1, i), c);
+      m.quad(p(y1, r1, 0), p(y1, r1, 1), p(y1, r1, 2), p(y1, r1, 3), '#6d8f88');
+    };
+    tier(0, 28, 32, 32, '#8f9c94');
+    tier(28, 120, 30, 23, '#5f8f86');
+    for (let i = 0; i < 8; i++) {
+      const y = 120 + i * 32;
+      tier(y, y + 30, 21, 26.5, i % 2 ? '#5d9488' : '#659c90');
+      tier(y + 30, y + 32, 27.5, 27.5, '#a8bdb4');
+    }
+    tier(376, 400, 17, 17, '#5f8f86');
+    tier(400, 428, 11, 10, '#6a9a90');
+    tier(428, 450, 6, 5, '#7ba79d');
+    tier(450, 508, 1.6, 0.5, '#c9d4cf');
+    const { x, y } = this.blocks.tower;
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, fog: false });
+    this.tower = new THREE.Mesh(m.build(), mat);
+    this.tower.position.set(x, 0, -y);
+    // 夜間燈帶
+    const rings = new Mesher();
+    for (let i = 0; i < 8; i++) rings.box(0, 151 + i * 32, 0, 55.6, 1.4, 55.6, '#ffffff');
+    this.towerGlow = new THREE.Mesh(rings.build(), new THREE.MeshBasicMaterial({ color: '#ffb84a', fog: false }));
+    this.tower.add(this.towerGlow);
+    this.scene.add(this.tower);
+  }
+
+  makeRain() {
+    const n = this.lite ? 900 : 2200;
+    const pos = new Float32Array(n * 6);
+    const end = new Float32Array(n * 2);
+    for (let i = 0; i < n; i++) {
+      const p = [hash(i) * 36, hash(i + 9e4) * 18, hash(i + 5e5) * 36];
+      pos.set([...p, ...p], i * 6);
+      end[i * 2 + 1] = 1;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('tip', new THREE.BufferAttribute(end, 1));
+    this.rain = new THREE.LineSegments(g, new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: { t: { value: 0 }, eye: { value: new THREE.Vector3() }, tone: { value: new THREE.Color('#c8d8e4') } },
+      vertexShader: `attribute float tip; uniform float t; uniform vec3 eye; varying float a;
+        void main(){ vec3 b = vec3(36., 18., 36.); vec3 p = position; p.y -= t * 15.;
+          p = mod(p - eye, b) - b * .5; p.y += tip * .42; a = (1. - tip) * .34 * smoothstep(17., 6., length(p.xz));
+          gl_Position = projectionMatrix * viewMatrix * vec4(p + eye, 1.); }`,
+      fragmentShader: 'varying float a; uniform vec3 tone; void main(){ gl_FragColor = vec4(tone, a); }'
+    }));
+    this.rain.frustumCulled = false;
+    this.rain.visible = false;
+    this.scene.add(this.rain);
+  }
+
+  inst(geo, mat, n, shadow = false) {
+    const m = new THREE.InstancedMesh(geo, mat, n);
+    m.count = 0;
+    m.frustumCulled = false;
+    m.castShadow = shadow;
+    m.receiveShadow = shadow;
+    this.scene.add(m);
+    return m;
+  }
+
+  makeMovers() {
+    const geo = vehicleGeometries();
+    const set = (k, n) => ({ paint: this.inst(geo[k].paint, this.mats.paint, n, true), trim: this.inst(geo[k].trim, this.mats.trim, n, true) });
+    this.cars = Object.fromEntries(KINDS.map((k) => [k, set(k, k === 'police' ? 10 : 60)]));
+    this.still = Object.fromEntries(KINDS.filter((k) => k !== 'bus').map((k) => [k, set(k, k === 'scooter' ? 900 : k === 'police' ? 4 : 160)]));
+    this.riders = set('rider', 60);
+    this.lights = this.inst(new THREE.BoxGeometry(1, 1, 1), this.mats.glow, 420);
+    this.crowd = new Crowd(this.scene, this.mats, this.lite ? 30 : 60);
+  }
+
+  // ==================== 每格更新 ====================
+  resize(w, h) {
+    this.w = w;
+    this.h = h;
+    this.gl.setPixelRatio(this.ratio);
+    this.gl.setSize(w, h, false);
+    this.cam.aspect = w / h;
+    this.cam.fov = w < h ? 82 : 70;
+    this.cam.updateProjectionMatrix();
+  }
+
+  /** 進場前先把周圍區塊建好；onStep 回報進度 */
+  async preload(city, onStep) {
+    const todo = this.wanted(city.player);
+    for (let i = 0; i < todo.length; i++) {
+      const it = this.job(todo[i]);
+      while (!it.next().done);
+      onStep((i + 1) / todo.length);
+      await new Promise((r) => { setTimeout(r, 0); });
+      if (this.dead) return;
+    }
+    this.props(city.player);
+  }
+
+  wanted(p) {
+    const [cx, cy] = cellOf(p.x, p.y);
+    const out = [];
+    for (let i = -this.view; i <= this.view; i++) {
+      for (let j = -this.view; j <= this.view; j++) {
+        if (!this.chunks.has(`${cx + i},${cy + j}`)) out.push([cx + i, cy + j]);
+      }
+    }
+    const d = ([i, j]) => Math.hypot((i + 0.5) * CHUNK - p.x, (j + 0.5) * CHUNK - p.y);
+    return out.sort((a, b) => d(a) - d(b));
+  }
+
+  * job([cx, cy]) {
+    const k = `${cx},${cy}`;
+    const { blocks } = this;
+    if (!blocks.cells.has(k)) yield* blocks.build(cx, cy);
+    const cell = blocks.cells.get(k);
+    const parts = yield* this.builder.build(cell);
+    const group = new THREE.Group();
+    group.position.set(cell.x, 0, -cell.y);
+    const put = (mesher, mat, { cast = false, layer = 0 } = {}) => {
+      if (mesher.empty) return;
+      const m = new THREE.Mesh(mesher.build(), mat);
+      m.castShadow = cast;
+      m.receiveShadow = true;
+      m.renderOrder = layer;
+      m.matrixAutoUpdate = false;
+      group.add(m);
+    };
+    put(parts.road, this.mats.road, { layer: this.layers.road });
+    put(parts.mark, this.mats.mark, { layer: this.layers.mark });
+    put(parts.deck, this.mats.deck, { cast: true });
+    put(parts.pave, this.mats.pave);
+    yield;
+    put(parts.plain, this.mats.plain, { cast: true });
+    put(parts.sign, this.mats.sign, { cast: true });
+    yield;
+    for (let i = 0; i < parts.walls.length; i++) put(parts.walls[i], this.mats.walls[i], { cast: true });
+    this.scene.add(group);
+    this.chunks.set(k, { group, cx, cy });
+    this.propsAt = null;
+  }
+
+  stream(p) {
+    const [cx, cy] = cellOf(p.x, p.y);
+    for (const [k, c] of this.chunks) {
+      if (Math.abs(c.cx - cx) <= this.view + 1 && Math.abs(c.cy - cy) <= this.view + 1) continue;
+      c.group.traverse((o) => o.geometry?.dispose());
+      this.scene.remove(c.group);
+      this.chunks.delete(k);
+    }
+    const t = performance.now();
+    while (performance.now() - t < 3) {
+      if (!this.task) {
+        const next = this.wanted(p)[0];
+        if (!next) return;
+        this.task = this.job(next);
+      }
+      if (this.task.next().done) this.task = null;
+    }
+  }
+
+  /** 靜態街道家具：移動一段距離才重填 */
+  props(p) {
+    if (this.propsAt && Math.hypot(p.x - this.propsAt[0], p.y - this.propsAt[1]) < 30) return;
+    this.propsAt = [p.x, p.y];
+    const near = (q, r) => Math.abs(q.x - p.x) < r && Math.abs(q.y - p.y) < r;
+    const cells = [...this.chunks.keys()].map((k) => this.blocks.cells.get(k)).filter(Boolean);
+    let n = 0;
+    for (const c of cells) {
+      for (const t of c.trees) {
+        if (n >= 260 || !near(t, 190)) continue;
+        M.compose(P.set(t.x, 0.1, -t.y), Q.setFromEuler(E.set(0, t.x * 7, 0)), S.setScalar(t.size));
+        this.trees.setMatrixAt(n++, M);
+      }
+    }
+    flush(this.trees, n);
+    this.lampList = cells.flatMap((c) => c.lamps).filter((q) => near(q, 190)).slice(0, 160);
+    this.lampList.forEach((q, i) => {
+      const a = Math.atan2(-q.hx * q.side, q.hy * q.side) + Math.PI; // 燈臂朝向車道
+      q.dx = Math.cos(a);
+      q.dy = Math.sin(a);
+      this.lamps.setMatrixAt(i, M.compose(P.set(q.x, 0.1, -q.y), Q.setFromEuler(E.set(0, a, 0)), ONE));
+      this.heads.setMatrixAt(i, M.compose(P.set(q.x + q.dx * 1.8, 6.92, -(q.y + q.dy * 1.8)), Q, ONE));
+    });
+    flush(this.lamps, this.lampList.length);
+    flush(this.heads, this.lampList.length);
+
+    // 號誌立在路口遠端，駕駛停在停止線後仍看得到
+    this.sigs = [];
+    for (const c of this.graph.clusters) {
+      if (!near(c, 190)) continue;
+      for (const a of c.approaches) {
+        if (this.sigs.length >= 120 || a.edge.seg.elev || a.edge.seg.rank < 2) continue;
+        const s = (a.pole ??= this.findPole(a, c));
+        if (!s) continue;
+        const h = Math.atan2(a.hy, a.hx);
+        Q.setFromEuler(E.set(0, h, 0));
+        this.poles.setMatrixAt(this.sigs.length, M.compose(P.set(s.x, 0.1, -s.y), Q, ONE));
+        const l = -4.1;
+        for (let i = 0; i < 3; i++) {
+          const lat = l + (i - 1) * 0.4;
+          this.bulbs.setMatrixAt(this.sigs.length * 3 + i, M.compose(P.set(s.x + a.hy * lat - a.hx * 0.1, 6, -(s.y - a.hx * lat - a.hy * 0.1)), Q, ONE));
+        }
+        this.sigs.push(a);
+      }
+    }
+    flush(this.poles, this.sigs.length);
+    flush(this.bulbs, this.sigs.length * 3);
+    this.sigT = 0;
+  }
+
+  findPole(a, c) {
+    const mid = (c.x - a.x) * a.hx + (c.y - a.y) * a.hy;
+    for (const t of [clamp(mid * 2, 10, 44), 1]) {
+      for (let l = a.edge.hw + 0.7; l < a.edge.hw + 9; l += 1) {
+        const x = a.x + a.hx * t + a.hy * l;
+        const y = a.y + a.hy * t - a.hx * l;
+        if (!this.roads.onRoad(x, y) && !this.blocks.resolve(x, y, 0.3)) return { x, y };
+      }
+    }
+    return false;
+  }
+
+  render(city, dt, look) {
+    const p = city.player;
+    const t0 = performance.now();
+    this.stream(p);
+    this.props(p);
+    this.daylight(city);
+    this.camera(city, dt, look);
+    this.vehicles(city);
+    this.crowd.update(city, this.cam);
+    this.signals(city, dt);
+    this.guides(city);
+    this.gl.render(this.scene, this.cam);
+    this.cost = performance.now() - t0;
+  }
+
+  /** 畫面跟不上時先降解析度，再關陰影 */
+  adapt(dt) {
+    this.frameMs += (dt * 1000 - this.frameMs) * 0.03;
+    this.hold = (this.hold || 0) + dt;
+    if (this.hold < 3 || this.frameMs < 24) return;
+    this.hold = 0;
+    this.frameMs = 18;
+    if (this.ratio > 0.75) this.ratio = Math.max(0.7, this.ratio * 0.82);
+    else if (this.gl.shadowMap.enabled) {
+      this.gl.shadowMap.enabled = false;
+      this.sun.castShadow = false;
+    } else return;
+    this.resize(this.w, this.h);
+  }
+
+  daylight(city) {
+    const day = city.daylight;
+    const { rain } = city;
+    const t = city.clock / 60;
+    const dusk = clamp(1 - Math.abs(t - 17.9) / 1.3, 0, 1);
+    const k = clamp((t - 6) / 12, 0, 1);
+    const el = Math.sin(k * Math.PI) * 1.02 + 0.16;
+    const az = lerp(0.25, Math.PI - 0.25, k);
+    const sun = P.set(Math.cos(az) * Math.cos(el), Math.max(0.16, Math.sin(el)), 0.42 * Math.cos(el)).normalize();
+    const p = city.player;
+    this.sun.position.set(p.x + sun.x * 220, p.z + sun.y * 220, -p.y + sun.z * 220);
+    this.sun.target.position.set(p.x, p.z, -p.y);
+    this.sun.color.set('#fff1d8').lerp(C.set('#ff9a52'), dusk).lerp(C.set('#7f9cd8'), 1 - day);
+    this.sun.intensity = lerp(0.25, 3.1, day) * (1 - rain * 0.72);
+    this.hemi.intensity = lerp(0.75, 1.75, day) * (1 - rain * 0.12);
+    this.hemi.color.set('#cfe2f7').lerp(C.set('#46587e'), 1 - day);
+    this.hemi.groundColor.set('#8f8674').lerp(C.set('#3a3436'), 1 - day);
+    const fog = this.scene.fog;
+    fog.color.set('#bccfdc').lerp(C.set('#a9b3ba'), rain).lerp(C.set('#e5a77c'), dusk * (1 - rain) * 0.8).lerp(C.set('#1b2436'), 1 - day);
+    fog.near = rain ? 30 : 70;
+    fog.far = (this.lite ? 210 : 330) * (1 - rain * 0.25);
+    this.night = 1 - day;
+    this.sky.update({ day, rain, dusk, sun, fog: fog.color, time: city.time });
+    this.sky.mesh.position.copy(this.cam.position);
+    this.ground.position.set(p.x, 0, -p.y);
+    const glow = this.night;
+    this.mats.sign.emissiveIntensity = lerp(0.06, 0.95, Math.max(glow, rain * 0.35));
+    for (const w of this.mats.walls) w.emissiveIntensity = glow * 1.05;
+    const wet = 1 - rain * 0.38;
+    this.mats.road.color.setScalar(wet);
+    this.mats.pave.color.setScalar(1 - rain * 0.25);
+    this.mats.pool.opacity = glow * 0.55;
+    if (this.headLit !== glow > 0.3) {
+      this.headLit = glow > 0.3;
+      for (let i = 0; i < 160; i++) this.heads.setColorAt(i, C.set(this.headLit ? '#ffe9bd' : '#c3c9cc'));
+      this.heads.instanceColor.needsUpdate = true;
+    }
+    this.gl.toneMappingExposure = lerp(1.15, 1, day);
+    // 101 依距離混入霧色
+    const d = Math.hypot(this.blocks.tower.x - p.x, this.blocks.tower.y - p.y);
+    const haze = clamp(d / (rain ? 1600 : 6500), 0.08, rain ? 0.97 : 0.8);
+    this.tower.material.color.setScalar(1 - haze);
+    this.tower.material.emissive.copy(fog.color).multiplyScalar(haze);
+    this.towerGlow.visible = glow > 0.35;
+    this.rain.visible = rain > 0;
+    if (rain) {
+      this.rain.material.uniforms.t.value = city.time;
+      this.rain.material.uniforms.eye.value.copy(this.cam.position);
+      this.rain.material.uniforms.tone.value.set('#d5e2ea').multiplyScalar(lerp(0.45, 1, day));
+    }
+    this.beam.intensity = p.car ? glow * 60 : 0;
+  }
+
+  camera(city, dt, look) {
+    const p = city.player;
+    const { cam } = this;
+    const c = p.car;
+    this.shake = Math.max(0, this.shake - dt * 2.2);
+    const j = (k) => (Math.sin(city.time * (37 + k * 11)) * this.shake ** 2) * 0.1;
+    this.lag = this.lag == null || Math.abs(this.lag - p.z) > 2 ? p.z : lerp(this.lag, p.z, Math.min(1, dt * 14));
+    if (c) {
+      const [f, l, h] = RIDES[c.kind].seat;
+      const lean = c.kind === 'scooter' ? c.lean : c.lean * 0.12;
+      const buzz = Math.sin(city.time * 41) * Math.min(1, Math.abs(c.v) / 20) * 0.004;
+      cam.position.set(c.x + c.hx * f - c.hy * (l + lean * 0.5), this.lag + h + buzz + j(0) - Math.abs(lean) * 0.12, -(c.y + c.hy * f + c.hx * (l + lean * 0.5)));
+      cam.rotation.set(p.pitch + c.pitch * 0.8 - (c.brake && c.v > 2 ? 0.012 : 0) + j(1), p.h - Math.PI / 2 + j(2), lean * 0.75);
+    } else {
+      const bob = Math.min(1, p.v / 3);
+      const a = p.bob * 2.05;
+      cam.position.set(p.x, this.lag + 1.66 + Math.sin(a * 2) * 0.026 * bob + j(0), -p.y);
+      cam.rotation.set(p.pitch + j(1), p.h - Math.PI / 2 + Math.cos(a) * 0.003 * bob + j(2), Math.sin(a) * 0.004 * bob);
+    }
+    cam.rotation.y += look?.glance || 0;
+    if (look?.orbit != null) { // 選單背景：從二樓高度緩緩掃視街道
+      const a = p.h - Math.PI / 2 + Math.sin(look.orbit * 0.09) * 0.55;
+      cam.position.set(p.x, p.z + 5.2, -p.y);
+      cam.rotation.set(0.02, a, 0);
+    }
+    this.cabin(c);
+    cam.updateMatrixWorld();
+  }
+
+  /** 駕駛座跟著車身，不跟著頭轉 */
+  cabin(c) {
+    if (c !== this.cabinFor) {
+      if (this.cab) {
+        this.scene.remove(this.cab.group);
+        this.cab.group.traverse((o) => o.geometry?.dispose());
+        this.cab = null;
+      }
+      this.cabinFor = c;
+      if (c) {
+        this.cab = cockpit(c.kind, c.color, this.mats);
+        this.scene.add(this.cab.group);
+      }
+    }
+    if (!this.cab) return;
+    const { group, spin, needle, kind } = this.cab;
+    group.position.copy(this.cam.position);
+    const lean = kind === 'scooter' ? c.lean : c.lean * 0.12;
+    group.rotation.set(c.pitch * 0.8, c.h - Math.PI / 2, lean * 0.75, 'YXZ');
+    if (kind === 'scooter') spin.rotation.y = c.steer * 0.8;
+    else spin.rotation.z = c.steer * 5.2;
+    const dial = 2 - Math.min(1.05, Math.abs(c.v) / RIDES[kind].vmax) * 4;
+    if (kind === 'scooter') needle.rotation.set(-Math.PI / 2 + 0.3, 0, dial);
+    else needle.rotation.set(-0.2, 0, dial);
+  }
+
+  vehicles(city) {
+    const night = this.night > 0.25 || city.rain > 0;
+    const n = Object.fromEntries(KINDS.map((k) => [k, 0]));
+    let riders = 0;
+    let lamps = 0;
+    let pools = 0;
+    const lamp = (v, f, l, z, sx, sy, sz, color) => {
+      if (lamps >= 420) return;
+      P.set(v.x + v.hx * f + v.hy * l, (v.z || 0) + z, -(v.y + v.hy * f - v.hx * l));
+      this.lights.setMatrixAt(lamps, M.compose(P, Q, S.set(sx, sy, sz)));
+      this.lights.setColorAt(lamps++, C.setRGB(...color));
+    };
+    const pool = (x, y, z, r, color) => {
+      if (pools >= 420) return;
+      this.pools.setMatrixAt(pools, M.compose(P.set(x, z, -y), Q.identity(), S.set(r, 1, r)));
+      this.pools.setColorAt(pools++, C.setRGB(...color));
+    };
+    const flash = city.time % 0.8 < 0.4;
+    for (const v of [...city.traffic.list, ...city.police.cars]) {
+      const set = this.cars[v.kind];
+      const i = n[v.kind]++;
+      if (i >= set.paint.instanceMatrix.count) continue;
+      const bike = v.kind === 'scooter';
+      const roll = bike ? clamp((v.lastH == null ? 0 : Math.sin(v.h - v.lastH)) * -9, -0.35, 0.35) : 0;
+      v.lastH = v.h;
+      v.roll = lerp(v.roll || 0, roll, 0.12);
+      Q.setFromEuler(E.set(v.roll, v.h, v.pitch || 0, 'YZX'));
+      M.compose(P.set(v.x, v.z || 0, -v.y), Q, ONE);
+      set.paint.setMatrixAt(i, M);
+      set.trim.setMatrixAt(i, M);
+      set.paint.setColorAt(i, C.setRGB(...rgb(v.color)));
+      if (bike) {
+        this.riders.paint.setMatrixAt(riders, M);
+        this.riders.trim.setMatrixAt(riders, M);
+        this.riders.paint.setColorAt(riders++, C.setRGB(...rgb(v.helmet)));
+      }
+      const back = -v.len / 2 - 0.02;
+      const wide = bike ? 0 : v.wid / 2 - 0.3;
+      const tz = bike ? 0.72 : v.kind === 'bus' ? 1.2 : 0.78;
+      const sides = bike ? [0] : [1, -1];
+      if (v.brake || night) for (const s of sides) lamp(v, back, s * wide, tz, 0.08, 0.14, bike ? 0.18 : 0.3, v.brake ? [3, 0.12, 0.08] : [0.8, 0.03, 0.02]);
+      if (night) {
+        for (const s of sides) lamp(v, v.len / 2 + 0.01, s * wide, bike ? 1.02 : 0.66, 0.06, 0.12, bike ? 0.16 : 0.32, [3, 2.8, 2.2]);
+        pool(v.x + v.hx * (v.len / 2 + 5), v.y + v.hy * (v.len / 2 + 5), (v.z || 0) + 0.06, bike ? 3 : 4.6, [0.75 * this.night, 0.68 * this.night, 0.5 * this.night]);
+        Q.setFromEuler(E.set(0, v.h, 0));
+      }
+      if (v.blink && flash) {
+        for (const s of v.blink === 2 ? [1, -1] : [v.blink]) {
+          const l = s * (v.wid / 2 - (bike ? 0.12 : 0.1));
+          lamp(v, back, l, tz + 0.02, 0.1, 0.13, 0.12, [3, 1.1, 0.05]);
+          lamp(v, -back, l, tz, 0.1, 0.13, 0.12, [3, 1.1, 0.05]);
+        }
+      }
+      if (v.siren) {
+        const red = city.time % 0.36 < 0.18;
+        lamp(v, -0.35, 0.3, 1.58, 0.28, 0.14, 0.46, red ? [5, 0.1, 0.1] : [0.3, 0, 0]);
+        lamp(v, -0.35, -0.3, 1.58, 0.28, 0.14, 0.46, red ? [0, 0, 0.3] : [0.2, 0.4, 6]);
+        pool(v.x, v.y, (v.z || 0) + 0.07, 9, red ? [0.7, 0.05, 0.05] : [0.05, 0.12, 0.9]);
+      }
+    }
+    for (const k of KINDS) for (const part of ['paint', 'trim']) flush(this.cars[k][part], Math.min(n[k], this.cars[k][part].instanceMatrix.count));
+    flush(this.riders.paint, riders);
+    flush(this.riders.trim, riders);
+    if (this.night > 0.05) for (const q of this.lampList || []) pool(q.x + q.dx * 2, q.y + q.dy * 2, 0.16, 7.5, [1, 0.8, 0.5]);
+    flush(this.lights, lamps);
+    flush(this.pools, pools);
+    this.parked(city);
+  }
+
+  parked(city) {
+    const p = city.player;
+    if (this.stillRev === city.stillRev && this.stillAt && Math.hypot(p.x - this.stillAt[0], p.y - this.stillAt[1]) < 18) return;
+    this.stillRev = city.stillRev;
+    this.stillAt = [p.x, p.y];
+    const n = {};
+    for (const k of Object.keys(this.still)) n[k] = 0;
+    for (const v of city.still) {
+      const set = this.still[v.kind];
+      if (Math.hypot(v.x - p.x, v.y - p.y) > STILL_R || n[v.kind] >= set.paint.instanceMatrix.count) continue;
+      const i = n[v.kind]++;
+      const bike = v.kind === 'scooter';
+      Q.setFromEuler(E.set(bike ? 0.16 : 0, v.h, 0, 'YZX')); // 側柱停車
+      M.compose(P.set(v.x, v.z || 0, -v.y), Q, ONE);
+      set.paint.setMatrixAt(i, M);
+      set.trim.setMatrixAt(i, M);
+      set.paint.setColorAt(i, C.setRGB(...rgb(v.color)));
+    }
+    for (const k of Object.keys(this.still)) for (const part of ['paint', 'trim']) flush(this.still[k][part], n[k]);
+  }
+
+  signals(city, dt) {
+    this.sigT -= dt;
+    if (this.sigT > 0 || !this.sigs) return;
+    this.sigT = 0.15;
+    const on = { r: [3.2, 0.12, 0.08], y: [3, 1.5, 0.05], g: [0.1, 2.6, 1.1] };
+    this.sigs.forEach((a, i) => {
+      const { color } = city.signals.state(a);
+      // 台灣號誌由左到右是紅、黃、綠
+      ['r', 'y', 'g'].forEach((k, j) => this.bulbs.setColorAt(i * 3 + j, C.setRGB(...(k === color ? on[k] : [0.04, 0.04, 0.04]))));
+    });
+    if (this.bulbs.instanceColor) this.bulbs.instanceColor.needsUpdate = true;
+  }
+
+  guides(city) {
+    const { jobs, player: p } = city;
+    for (const b of Object.values(this.beams)) b.visible = false;
+    const show = (b, q) => {
+      const d = Math.hypot(q.x - p.x, q.y - p.y);
+      b.visible = true;
+      b.position.set(q.x, 0, -q.y);
+      const { icon } = b.userData;
+      icon.scale.setScalar(clamp(d * 0.055, 1.1, 60));
+      icon.position.y = 4.2 + d * 0.035 + Math.sin(city.time * 2.4) * 0.15;
+      icon.material.opacity = d < 4 ? 0.2 : 1;
+    };
+    if (jobs.job) show(this.beams.goal, jobs.job.to);
+    else {
+      for (const o of jobs.offers) if (Math.hypot(o.x - p.x, o.y - p.y) < 420) show(this.beams[o.type], o);
+      if (jobs.gpsTo) show(this.beams.goal, jobs.gpsTo);
+    }
+    let n = 0;
+    if (jobs.gps) {
+      const at = nearestOn(jobs.gps.pts, jobs.gps.cum, p.x, p.y).s;
+      const gap = 5.5;
+      const run = (city.time * 5) % gap;
+      for (const q of routeDots(jobs.gps, Math.ceil((at + 4) / gap) * gap + run, 20, gap, this.roads)) {
+        Q.setFromEuler(E.set(0, Math.atan2(q.hy, q.hx), 0));
+        this.arrows.setMatrixAt(n++, M.compose(P.set(q.x, q.z + 0.05, -q.y), Q, ONE));
+      }
+    }
+    flush(this.arrows, n);
+  }
+
+  /** 世界座標 → 畫面像素；在鏡頭後方時回傳 null */
+  project(x, y, z) {
+    P.set(x, z, -y).project(this.cam);
+    return P.z > 1 ? null : { x: ((P.x + 1) / 2) * this.w, y: ((1 - P.y) / 2) * this.h };
+  }
+
+  destroy() {
+    this.dead = true;
+    this.scene.traverse((o) => {
+      o.geometry?.dispose();
+      for (const m of [o.material].flat()) {
+        if (!m) continue;
+        for (const k of ['map', 'emissiveMap', 'alphaMap']) m[k]?.dispose();
+        m.dispose();
+      }
+    });
+    this.gl.dispose();
+    this.gl.forceContextLoss();
+  }
+}
+
+function flush(mesh, n) {
+  mesh.count = n;
+  mesh.instanceMatrix.needsUpdate = true;
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+}

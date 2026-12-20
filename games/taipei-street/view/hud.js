@@ -1,0 +1,158 @@
+import { el, add, hhmm } from '../../taipei-commute/view/hud.js';
+import { nearestOn } from '../../taipei-commute/map/geom.js';
+import { nearestSeg } from '../../taipei-commute/map/graph.js';
+import { RIDES, STARS } from '../config.js';
+
+export const cash = (n) => `$${Math.round(n).toLocaleString('en-US')}`;
+const LIGHT = { r: '#ff4133', y: '#ffc21a', g: '#25d98a' };
+const SAYS = 5;
+
+/** 遊戲中的抬頭資訊。只在內容改變時更新 DOM */
+export class Hud {
+  constructor(root, map, touch) {
+    this.map = map;
+    this.touch = touch;
+    const h = (this.el = el('div', 'ts-hud'));
+    this.dot = el('div', 'ts-dot');
+    this.hurt = el('div', 'ts-hurt');
+    this.money = el('div', 'ts-money');
+    this.clock = el('div', 'ts-clock');
+    this.stars = el('div', 'ts-stars');
+    const top = add(el('div', 'ts-top'), this.money, this.clock, this.stars);
+    this.canvas = el('canvas');
+    this.hp = el('i');
+    this.street = el('div', 'ts-street');
+    const box = add(el('div', 'ts-map'), this.canvas, add(el('div', 'ts-hp'), this.hp), this.street);
+    this.speed = el('strong');
+    this.light = el('span', 'ts-light');
+    this.carName = el('span', '', '', { style: 'margin:0' });
+    this.speedBox = add(el('div', 'ts-speed'), this.speed, el('span', '', 'km/h'), add(el('em'), this.light, this.carName));
+    this.jobText = el('small');
+    this.jobTo = el('strong');
+    this.jobTime = el('b');
+    this.jobBox = add(el('div', 'ts-job'), add(el('div'), this.jobText, this.jobTo), this.jobTime);
+    this.prompt = el('div', 'ts-prompt');
+    this.toasts = el('div', 'ts-toasts', null, { 'aria-live': 'polite' });
+    this.arrestBar = el('i');
+    this.arrest = add(el('div', 'ts-arrest', '警察靠近，快離開！'), this.arrestBar);
+    this.says = Array.from({ length: SAYS }, () => el('div', 'ts-say'));
+    add(h, this.hurt, this.dot, ...this.says, top, box, this.speedBox, this.jobBox, this.prompt, this.arrest, this.toasts);
+    add(root, h);
+    this.last = {};
+    this.mapT = 0;
+    this.red = 0;
+  }
+
+  set(key, node, text) {
+    if (this.last[key] === text) return;
+    this.last[key] = text;
+    node.textContent = text;
+  }
+
+  show(node, on) {
+    if (node.hidden === !on) return;
+    node.hidden = !on;
+  }
+
+  toast(text, kind = '', sec = 2.6) {
+    const t = el('div', `ts-toast ${kind}`, text);
+    while (this.toasts.children.length > 2) this.toasts.firstChild.remove();
+    add(this.toasts, t);
+    setTimeout(() => t.remove(), sec * 1000);
+  }
+
+  clear() {
+    this.toasts.textContent = '';
+    this.red = 0;
+  }
+
+  update(city, scene, dt) {
+    const p = city.player;
+    const c = p.car;
+    this.set('money', this.money, cash(city.money));
+    this.set('clock', this.clock, city.mode === 'day' ? `${hhmm(city.clock)} 下班 22:00` : hhmm(city.clock));
+    const { stars } = city.police;
+    if (this.last.stars !== stars) {
+      this.last.stars = stars;
+      this.stars.textContent = '';
+      add(this.stars, el('b', '', '★'.repeat(stars)), document.createTextNode('★'.repeat(STARS.length - stars)));
+      this.stars.setAttribute('aria-label', `警方關注 ${stars} 星`);
+    }
+    this.show(this.stars, stars > 0);
+    this.stars.classList.toggle('hide', stars > 0 && city.police.hidden > 4);
+    this.hp.style.transform = `scaleX(${Math.max(0, (c ? Math.min(p.hp, c.hp) : p.hp) / 100)})`;
+    this.hp.style.background = (c ? Math.min(p.hp, c.hp) : p.hp) < 35 ? '#ff5a4d' : '';
+    this.red = Math.max(0, this.red - dt * 1.2);
+    this.hurt.style.opacity = Math.min(1, this.red + Math.max(0, 0.45 - p.hp / 100));
+    this.show(this.dot, !c);
+
+    this.show(this.speedBox, Boolean(c));
+    if (c) {
+      this.set('speed', this.speed, String(Math.round(Math.abs(c.v) * 3.6)));
+      const l = city.lightAhead();
+      this.show(this.light, Boolean(l));
+      if (l) this.light.style.background = LIGHT[l.color];
+      this.set('car', this.carName, c.dead ? '拋錨了，換台車吧' : RIDES[c.kind].name);
+    }
+
+    const { job, gps } = city.jobs;
+    this.show(this.jobBox, Boolean(job));
+    if (job) {
+      const left = gps ? Math.max(0, gps.len - nearestOn(gps.pts, gps.cum, p.x, p.y).s) : Math.hypot(job.to.x - p.x, job.to.y - p.y);
+      this.set('job', this.jobText, `${job.conf.title}　${left > 950 ? `${(left / 1000).toFixed(1)} 公里` : `${Math.round(left / 10) * 10} 公尺`}`);
+      this.set('to', this.jobTo, `送到 ${job.to.name}`.replace('送到', job.type === 'fare' ? '載到' : '送到'));
+      this.set('time', this.jobTime, `${Math.floor(job.left / 60)}:${String(Math.floor(job.left % 60)).padStart(2, '0')}`);
+      this.jobTime.classList.toggle('low', job.left < 20);
+    }
+    const a = city.police.arrest / city.police.arrestAt;
+    this.show(this.arrest, a > 0.02);
+    this.arrestBar.style.transform = `scaleX(${Math.min(1, a)})`;
+
+    const near = city.reachable();
+    this.show(this.prompt, Boolean(near) || Boolean(c?.dead));
+    if (near || c?.dead) this.ask(near ? (near.kind === 'scooter' ? '騎上機車' : `開${RIDES[near.kind].name}`) : '下車');
+
+    this.mapT -= dt;
+    if (this.mapT <= 0) {
+      this.mapT = 0.07;
+      this.mini(city);
+      const s = p.ground?.seg || nearestSeg(city.graph, p.x, p.y, 40)?.seg;
+      if (s?.name) this.set('street', this.street, s.name);
+    }
+    this.speech(city, scene);
+  }
+
+  ask(text) {
+    if (this.last.ask === text) return;
+    this.last.ask = text;
+    this.prompt.textContent = '';
+    if (!this.touch) add(this.prompt, el('kbd', '', 'F'));
+    add(this.prompt, document.createTextNode(text));
+  }
+
+  mini(city) {
+    const w = this.touch ? 118 : 196;
+    const h = this.touch ? 96 : 150;
+    const r = Math.min(2, window.devicePixelRatio || 1);
+    if (this.canvas.width !== w * r) {
+      this.canvas.width = w * r;
+      this.canvas.height = h * r;
+    }
+    const p = city.player;
+    const fast = p.car ? Math.min(1, Math.abs(p.car.v) / 18) : 0;
+    this.map.draw(this.canvas.getContext('2d'), w, h, { x: p.x, y: p.y, scale: (this.touch ? 0.42 : 0.62) - fast * 0.2, turn: p.h - Math.PI / 2 }, city, { round: true });
+  }
+
+  speech(city, scene) {
+    const talk = city.peds.filter((q) => q.sayT > 0 && Math.hypot(q.x - city.player.x, q.y - city.player.y) < 28).slice(0, SAYS);
+    this.says.forEach((n, i) => {
+      const q = talk[i];
+      const at = q && scene.project(q.x, q.y, q.z + (q.down > 0 ? 0.9 : 2));
+      this.show(n, Boolean(at));
+      if (!at) return;
+      if (n.textContent !== q.say) n.textContent = q.say;
+      n.style.transform = `translate(${at.x.toFixed(0)}px,${at.y.toFixed(0)}px) translate(-50%,-100%)`;
+    });
+  }
+}
+export { el, add };

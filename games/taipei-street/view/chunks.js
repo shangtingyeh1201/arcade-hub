@@ -1,0 +1,413 @@
+import * as THREE from '../../../vendor/three.module.min.js';
+import { hash, along, offsetLine, slice } from '../../taipei-commute/map/geom.js';
+import { LANE_W } from '../../taipei-commute/config.js';
+import { ARCADE } from '../config.js';
+import { cellOf, corners } from '../city/blocks.js';
+import { beside } from '../city/roads.js';
+import { Mesher, tint } from './mesher.js';
+import { BAY, BAYS, SHOP_COUNT, TALL_COUNT, shopUV, signUV, tallUV } from './textures.js';
+
+const GROUND_H = 3.6;
+const FLOOR = 3.2;
+const WALK_Z = 0.13;
+const WALLS = ['#ffffff', '#f3e7d3', '#e7dcd0', '#dfe6ea', '#f0d9c8', '#e2e8dc', '#d9d4cc'];
+const WHITE = '#f4f4ee';
+const YELLOW = '#f2b632';
+const RED = '#c8372e';
+
+/** 把一個街廓區塊轉成網格。分段執行，避免單一影格卡頓 */
+export class ChunkBuilder {
+  constructor(roads, blocks, graph) {
+    this.roads = roads;
+    this.blocks = blocks;
+    this.walks = new Map(); // 斑馬線依區塊分組
+    this.hooks = new Map();
+    const put = (map, x, y, v) => {
+      const k = cellOf(x, y).join();
+      if (!map.has(k)) map.set(k, []);
+      map.get(k).push(v);
+    };
+    for (const w of graph.crosswalks) if (!w.seg.elev) put(this.walks, w.x, w.y, w);
+    this.exits = new Map();
+    for (const c of graph.clusters) {
+      for (const e of c.exits) this.exits.set(e.edge, e.s);
+      for (const a of c.approaches) if (a.hook) put(this.hooks, a.hook.x, a.hook.y, a.hook);
+    }
+  }
+
+  * build(cell) {
+    this.ox = cell.x;
+    this.oy = cell.y;
+    const m = { road: new Mesher(), mark: new Mesher(), pave: new Mesher(), plain: new Mesher(), sign: new Mesher(), deck: new Mesher() };
+    const walls = [0, 1, 2, 3, 4].map(() => new Mesher());
+    let i = 0;
+    for (const s of cell.segs) {
+      if (s.elev) this.deck(m, s);
+      else if (!s.tunnel) this.street(m, s);
+      if (++i % 2 === 0) yield;
+      this.bind(cell);
+    }
+    for (const w of this.walks.get(cell.k) || []) this.zebra(m.mark, w);
+    for (const h of this.hooks.get(cell.k) || []) this.hookBox(m.mark, h);
+    for (const p of cell.poles) this.box(m.plain, p, 0, p.h - 0.5, 1.5, 1.5, '#a5a6a3');
+    yield;
+    this.bind(cell);
+    for (const lot of cell.lots) {
+      this.house(m, walls[lot.style], lot);
+      if (++i % 12 === 0) {
+        yield;
+        this.bind(cell);
+      }
+    }
+    for (const o of cell.osm) this.tower(m, walls, o);
+    return { ...m, walls };
+  }
+
+  /** 多個 build 可能交錯執行，每次回來都重設原點 */
+  bind(cell) {
+    this.ox = cell.x;
+    this.oy = cell.y;
+  }
+
+  /** 平面座標 → 區塊內的 three.js 座標 */
+  v(x, y, z) { return [x - this.ox, z, this.oy - y]; }
+
+  box(m, p, z0, z1, along_, across, color) {
+    const a = Math.atan2(p.hy, p.hx);
+    const c = this.v(p.x, p.y, (z0 + z1) / 2);
+    m.box(c[0], c[1], c[2], along_, z1 - z0, across, color, a);
+  }
+
+  // ==================== 道路 ====================
+  ribbon(m, seg, pts, z, color) {
+    const L = offsetLine(pts, -seg.hw);
+    const R = offsetLine(pts, seg.hw);
+    for (let i = 1; i < pts.length; i++) {
+      const a = this.v(...L[i - 1], z);
+      const b = this.v(...R[i - 1], z);
+      const c = this.v(...R[i], z);
+      const d = this.v(...L[i], z);
+      this.flat(m, [b, c, d, a], color);
+    }
+  }
+
+  /** 朝上的四邊形，貼圖採世界座標 */
+  flat(m, q, color, scale = 7) {
+    const k = m.pos.length / 3;
+    const c = typeof color === 'string' ? tint(color, 1) : color;
+    for (const p of q) m.vert(p, [0, 1, 0], (p[0] + this.ox) / scale, (p[2] - this.oy) / scale, c);
+    m.idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
+  }
+
+  street(m, seg) {
+    const shade = seg.rank >= 3 ? '#f2f2f2' : seg.rank === 2 ? '#e4e4e4' : '#d4d3d0';
+    this.ribbon(m.road, seg, seg.pts, 0, shade);
+    // 端點補圓，避免轉折處露出縫隙
+    for (const p of [seg.pts[0], seg.pts[seg.pts.length - 1]]) {
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const b = ((i + 1) / 8) * Math.PI * 2;
+        const c = this.v(p[0], p[1], 0);
+        const q = this.v(p[0] + Math.cos(a) * seg.hw, p[1] + Math.sin(a) * seg.hw, 0);
+        const r = this.v(p[0] + Math.cos(b) * seg.hw, p[1] + Math.sin(b) * seg.hw, 0);
+        this.flat(m.road, [c, q, r, c], shade);
+      }
+    }
+    if (seg.walk > 1) for (const side of [1, -1]) this.sidewalk(m, seg, side);
+    if (!seg.banned && seg.rank >= 2) this.lines(m.mark, seg);
+  }
+
+  sidewalk(m, seg, side) {
+    const far = seg.hw + seg.walk + ARCADE + 0.4;
+    const ok = (s) => {
+      for (const l of [seg.hw + 0.3, seg.hw + 2.4, seg.hw + seg.walk]) {
+        const p = beside(seg, s, side * l);
+        if (this.roads.onRoad(p.x, p.y, seg)) return false;
+      }
+      return true;
+    };
+    const step = 2.5;
+    const n = Math.max(1, Math.round(seg.length / step));
+    const at = (i, l, z) => {
+      const p = beside(seg, (i / n) * seg.length, side * l);
+      return this.v(p.x, p.y, z);
+    };
+    let prev = false;
+    for (let i = 0; i < n; i++) {
+      const good = ok(((i + 0.5) / n) * seg.length);
+      if (good) {
+        const a = at(i, seg.hw, WALK_Z);
+        const b = at(i, far, WALK_Z);
+        const c = at(i + 1, far, WALK_Z);
+        const d = at(i + 1, seg.hw, WALK_Z);
+        this.flat(m.pave, side > 0 ? [b, c, d, a] : [a, d, c, b], '#ffffff', 2.4);
+        // 路緣石
+        const a0 = [a[0], 0, a[2]];
+        const d0 = [d[0], 0, d[2]];
+        if (side > 0) m.plain.quad(d0, a0, a, d, '#a9a7a0');
+        else m.plain.quad(a0, d0, d, a, '#a9a7a0');
+      }
+      if (good !== prev) {
+        const e0 = at(i, seg.hw, 0);
+        const e1 = at(i, far, 0);
+        const t0 = at(i, seg.hw, WALK_Z);
+        const t1 = at(i, far, WALK_Z);
+        if (good === side > 0) m.plain.quad(e0, e1, t1, t0, '#a9a7a0');
+        else m.plain.quad(e1, e0, t0, t1, '#a9a7a0');
+      }
+      prev = good;
+    }
+  }
+
+  /** 邊的標線範圍：避開路口 */
+  range(e) {
+    const through = (v) => v.segs.length <= 2 || v.segs.some((o) => o !== e.seg && o.name === e.seg.name && o.name && o.rank >= e.seg.rank);
+    const s0 = this.exits.get(e) ?? (through(e.from) ? 0 : 7);
+    const s1 = e.stop ? e.stop.s - 0.5 : through(e.to) ? e.len : e.len - 7;
+    return [s0, s1];
+  }
+
+  stripe(m, e, s0, s1, lat, w, color) {
+    if (s1 - s0 < 0.3) return;
+    const pts = slice(e.pts, e.cum, s0, s1);
+    const L = offsetLine(pts, lat - w / 2);
+    const R = offsetLine(pts, lat + w / 2);
+    for (let i = 1; i < pts.length; i++) this.flat(m, [this.v(...R[i - 1], 0.012), this.v(...R[i], 0.012), this.v(...L[i], 0.012), this.v(...L[i - 1], 0.012)], color);
+  }
+
+  lines(m, seg) {
+    for (const e of seg.edges) {
+      if (e.from.cluster && e.from.cluster === e.to.cluster) continue;
+      const [s0, s1] = this.range(e);
+      if (s1 - s0 < 4) continue;
+      for (let l = 1; l < e.lanes; l++) {
+        const lat = e.lane0 + l * LANE_W;
+        const solid = e.stop ? Math.max(s0, s1 - 26) : s1;
+        for (let s = s0 + 3; s < solid - 4; s += 10) this.stripe(m, e, s, s + 4, lat, 0.12, WHITE);
+        if (e.stop) this.stripe(m, e, solid, s1, lat, 0.12, WHITE);
+      }
+      this.stripe(m, e, s0, s1, e.hw - 0.14, 0.12, seg.rank >= 3 ? RED : WHITE);
+      if (seg.oneway) this.stripe(m, e, s0, s1, e.lane0 - 0.1, 0.12, YELLOW);
+      else if (e === seg.edges[0]) {
+        const r = e.rev ? this.range(e.rev) : [0, e.len];
+        const a = Math.max(s0, e.len - r[1]);
+        const b = Math.min(s1, e.len - r[0]);
+        this.stripe(m, e, a, b, -0.13, 0.12, YELLOW);
+        if (seg.rank >= 3) this.stripe(m, e, a, b, 0.13, 0.12, YELLOW);
+      }
+      if (e.stop) {
+        const w = e.hw - 0.2 - e.lane0;
+        const mid = (e.hw - 0.2 + e.lane0) / 2;
+        this.stripe(m, e, s1, s1 + 0.4, mid, w, WHITE);
+        if (seg.rank >= 3 && s1 - s0 > 14) { // 機車停等區
+          this.stripe(m, e, s1 - 4.9, s1 - 4.7, mid, w, WHITE);
+          this.stripe(m, e, s1 - 4.7, s1, e.lane0 + 0.15, 0.14, WHITE);
+          this.stripe(m, e, s1 - 4.7, s1, e.hw - 0.3, 0.14, WHITE);
+        }
+      }
+    }
+  }
+
+  zebra(m, w) {
+    const r = w.hw - 0.4;
+    for (let l = -r; l < r; l += 0.95) {
+      const p = { x: w.x + w.hy * (l + 0.24), y: w.y - w.hx * (l + 0.24) };
+      const c = (f, k) => this.v(p.x + w.hx * f + w.hy * k, p.y + w.hy * f - w.hx * k, 0.014);
+      this.flat(m, [c(-1.5, 0.24), c(1.5, 0.24), c(1.5, -0.24), c(-1.5, -0.24)], WHITE);
+    }
+  }
+
+  hookBox(m, h) {
+    const bar = (f0, f1, l0, l1) => {
+      const c = (f, l) => this.v(h.x + h.hx * f + h.hy * l, h.y + h.hy * f - h.hx * l, 0.014);
+      this.flat(m, [c(f0, l1), c(f1, l1), c(f1, l0), c(f0, l0)], WHITE);
+    };
+    const a = h.l / 2;
+    const b = h.w / 2;
+    bar(-a, -a + 0.14, -b, b);
+    bar(a - 0.14, a, -b, b);
+    bar(-a, a, -b, -b + 0.14);
+    bar(-a, a, b - 0.14, b);
+  }
+
+  // ==================== 高架 ====================
+  deck(m, seg) {
+    const n = Math.max(1, Math.ceil(seg.length / 9));
+    const at = (i, l, dz) => {
+      const s = (i / n) * seg.length;
+      const p = beside(seg, s, l);
+      return this.v(p.x, p.y, this.roads.height(seg, s) + dz);
+    };
+    const w = seg.hw;
+    const c0 = '#b9b8b2';
+    for (let i = 0; i < n; i++) {
+      const j = i + 1;
+      const top = [at(i, w, 0.02), at(j, w, 0.02), at(j, -w, 0.02), at(i, -w, 0.02)];
+      this.flat(m.deck, top, '#e9e9e9');
+      if (i % 2 === 0) {
+        for (let l = -w + LANE_W + 0.5; l < w - 1.5; l += LANE_W) m.plain.quad(at(i, l + 0.07, 0.05), at(j, l + 0.07, 0.05), at(j, l - 0.07, 0.05), at(i, l - 0.07, 0.05), WHITE);
+      }
+      if (this.roads.height(seg, ((i + 0.5) / n) * seg.length) < 0.25) continue;
+      for (const s of [1, -1]) {
+        const e = s * w;
+        const o = s * (w + 0.25);
+        const wall = (a, b, c, d) => (s > 0 ? m.plain.quad(a, b, c, d, c0) : m.plain.quad(b, a, d, c, c0));
+        wall(at(i, o, -1.1), at(j, o, -1.1), at(j, o, 0.9), at(i, o, 0.9));
+        wall(at(j, e, 0), at(i, e, 0), at(i, e, 0.9), at(j, e, 0.9));
+        wall(at(i, o, 0.9), at(j, o, 0.9), at(j, e, 0.9), at(i, e, 0.9));
+      }
+      m.plain.quad(at(i, -w, -1.1), at(j, -w, -1.1), at(j, w, -1.1), at(i, w, -1.1), '#8f908c');
+    }
+  }
+
+  // ==================== 建物 ====================
+  wall(m, p, q, z0, z1, color, u0, v0) {
+    const L = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    const n = Math.max(1, Math.round(L / BAY));
+    const f = Math.max(1, Math.round((z1 - z0) / FLOOR));
+    m.quad(this.v(...p, z0), this.v(...q, z0), this.v(...q, z1), this.v(...p, z1), color, [u0 / BAYS, v0 / BAYS, (u0 + n) / BAYS, (v0 + f) / BAYS]);
+  }
+
+  house(m, walls, lot) {
+    const r = (k) => hash(lot.id * 3 + k);
+    const top = GROUND_H + (lot.floors - 1) * FLOOR;
+    const c = WALLS[Math.floor(r(1) * WALLS.length)];
+    const up = corners(lot);
+    const low = corners(lot, lot.arcade);
+    const u = Math.floor(r(2) * BAYS);
+    const v = Math.floor(r(3) * BAYS);
+    for (let i = 0; i < 4; i++) {
+      const p = up[i];
+      const q = up[(i + 1) % 4];
+      this.wall(walls, p, q, GROUND_H, top, c, u + i, v);
+      const a = low[i];
+      const b = low[(i + 1) % 4];
+      const z0 = lot.arcade || lot.shop ? 0 : -0.1;
+      if (i === 3 && lot.shop) {
+        // 一樓店面；寬店面重複數間
+        const n = Math.max(1, Math.round(lot.len / 7));
+        for (let k = 0; k < n; k++) {
+          const s = Math.floor(hash(lot.id + k * 11) * SHOP_COUNT);
+          const at = (t, z) => this.v(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, z);
+          m.sign.quad(at(k / n, 0.1), at((k + 1) / n, 0.1), at((k + 1) / n, GROUND_H), at(k / n, GROUND_H), '#ffffff', shopUV(s));
+          this.signboard(m, lot, k / n, (k + 1) / n, s);
+        }
+      } else if (i === 3 && !lot.arcade) {
+        this.wall(walls, a, b, z0, GROUND_H, c, u + i, v + 1);
+        this.door(m.plain, a, b, r(5));
+      } else m.plain.quad(this.v(...a, z0), this.v(...b, z0), this.v(...b, GROUND_H), this.v(...a, GROUND_H), tint(c, 0.62));
+    }
+    if (lot.arcade) {
+      const a = this.v(...up[0], GROUND_H);
+      const b = this.v(...up[3], GROUND_H);
+      const d = this.v(...low[3], GROUND_H);
+      const e = this.v(...low[0], GROUND_H);
+      m.plain.quad(a, b, d, e, '#b8b4aa');
+      for (const s of [-1, 1]) {
+        const f = s * (lot.len / 2 - 0.3);
+        const l = -lot.wid / 2 + 0.3;
+        this.box(m.plain, { x: lot.x + lot.hx * f + lot.hy * l, y: lot.y + lot.hy * f - lot.hx * l, hx: lot.hx, hy: lot.hy }, 0, GROUND_H, 0.6, 0.6, tint(c, 0.75));
+      }
+    }
+    if (lot.shop && lot.floors > 2 && r(6) < 0.62) this.hanging(m, lot, r);
+    this.roof(m.plain, up, top, lot, r);
+  }
+
+  door(m, a, b, r) {
+    const t = 0.25 + r * 0.4;
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const ux = (b[0] - a[0]) / L;
+    const uy = (b[1] - a[1]) / L;
+    const at = (d, z) => this.v(a[0] + ux * (L * t + d) + uy * 0.03, a[1] + uy * (L * t + d) - ux * 0.03, z);
+    m.quad(at(-0.55, 0), at(0.55, 0), at(0.55, 2.15), at(-0.55, 2.15), r < 0.5 ? '#7a2b22' : '#4d5a52');
+  }
+
+  /** 騎樓上緣的橫式招牌 */
+  signboard(m, lot, t0, t1, s) {
+    const at = (t, out, z) => {
+      const f = lot.len / 2 - lot.len * t; // 從外面看由左到右
+      const l = -lot.wid / 2 - out;
+      return this.v(lot.x + lot.hx * f + lot.hy * l, lot.y + lot.hy * f - lot.hx * l, z);
+    };
+    const a = t0 + 0.02;
+    const b = t1 - 0.02;
+    const z0 = GROUND_H - 0.15;
+    const z1 = z0 + 1.05;
+    const q = 0.28;
+    m.sign.quad(at(a, q, z0), at(b, q, z0), at(b, q, z1), at(a, q, z1), '#ffffff', signUV(s));
+    const g = '#70747a';
+    m.plain.quad(at(a, 0, z0), at(a, q, z0), at(a, q, z1), at(a, 0, z1), g);
+    m.plain.quad(at(b, q, z0), at(b, 0, z0), at(b, 0, z1), at(b, q, z1), g);
+    m.plain.quad(at(a, 0, z0), at(b, 0, z0), at(b, q, z0), at(a, q, z0), g);
+    m.plain.quad(at(a, q, z1), at(b, q, z1), at(b, 0, z1), at(a, 0, z1), g);
+  }
+
+  /** 伸出牆面的直式招牌，兩面都看得到 */
+  hanging(m, lot, r) {
+    const f = (r(7) < 0.5 ? -1 : 1) * (lot.len / 2 - 0.7);
+    const h = Math.min(4.2 + r(8) * 2, (lot.floors - 1) * FLOOR - 1.2);
+    const z0 = GROUND_H + 1.3;
+    const wide = h / 4;
+    const at = (d, out, z) => {
+      const l = -lot.wid / 2 - out;
+      return this.v(lot.x + lot.hx * (f + d) + lot.hy * l, lot.y + lot.hy * (f + d) - lot.hx * l, z);
+    };
+    const uv = tallUV(Math.floor(r(9) * TALL_COUNT));
+    const o = 0.3;
+    const t = 0.12;
+    m.sign.quad(at(t, o, z0), at(t, o + wide, z0), at(t, o + wide, z0 + h), at(t, o, z0 + h), '#ffffff', uv);
+    m.sign.quad(at(-t, o + wide, z0), at(-t, o, z0), at(-t, o, z0 + h), at(-t, o + wide, z0 + h), '#ffffff', uv);
+    m.plain.quad(at(t, o + wide, z0), at(-t, o + wide, z0), at(-t, o + wide, z0 + h), at(t, o + wide, z0 + h), '#5d6167');
+    for (const z of [z0 + 0.4, z0 + h - 0.4]) m.plain.quad(at(0, 0, z), at(0, o, z), at(0, o, z + 0.08), at(0, 0, z + 0.08), '#3a3d42');
+  }
+
+  roof(m, poly, z, lot, r) {
+    const [a, b, c, d] = poly.map((p) => this.v(...p, z));
+    m.quad(a, b, c, d, '#98978f');
+    const spot = (f, l) => ({ x: lot.x + lot.hx * f * lot.len + lot.hy * l * lot.wid, y: lot.y + lot.hy * f * lot.len - lot.hx * l * lot.wid, hx: lot.hx, hy: lot.hy });
+    if (r(10) < 0.45 && lot.floors < 8) { // 頂樓加蓋鐵皮屋
+      const c0 = ['#7f9c8c', '#8d5a48', '#6f8fa8', '#b5b8b6'][Math.floor(r(11) * 4)];
+      this.box(m, spot(0.02, 0.12), z, z + 2.5, lot.len * 0.86, lot.wid * 0.6, c0);
+    } else if (r(12) < 0.7) { // 水塔
+      for (let i = 0; i < 2; i++) {
+        const p = spot(-0.2 + i * 0.3, 0.1);
+        const q = this.v(p.x, p.y, z + 1.5);
+        m.add(new THREE.CylinderGeometry(0.65, 0.65, 1.6, 9), '#c9ced2', new THREE.Matrix4().makeTranslation(...q));
+        this.box(m, p, z, z + 0.7, 1, 1, '#777b7e');
+      }
+    }
+  }
+
+  tower(m, walls, o) {
+    const h = o.h || 3.6 + Math.floor(3 + hash(o.id) * 6) * FLOOR;
+    const kind = h > 45 ? 2 + (o.id & 1) : [0, 1, 4, 3][Math.floor(hash(o.id + 2) * 4)];
+    const c = WALLS[Math.floor(hash(o.id + 1) * WALLS.length)];
+    const { poly } = o;
+    poly.forEach((p, i) => this.wall(walls[kind], p, poly[(i + 1) % poly.length], 0, h, c, i, o.id % 4));
+    const flat = poly.map((p) => new THREE.Vector2(p[0], p[1]));
+    for (const t of THREE.ShapeUtils.triangulateShape(flat, [])) m.plain.tri(...t.map((i) => this.v(...poly[i], h)), '#95948d', [0, 1, 0]);
+  }
+}
+
+/** 公園與水域只建一次 */
+export function areaGeometry(list, color) {
+  const m = new Mesher();
+  for (const { poly } of list) {
+    const flat = poly.map((p) => new THREE.Vector2(p[0], p[1]));
+    for (const t of THREE.ShapeUtils.triangulateShape(flat, [])) m.tri(...t.map((i) => [poly[i][0], 0, -poly[i][1]]), color, [0, 1, 0]);
+  }
+  return m.build();
+}
+
+/** 導航箭頭：沿路線取樣 */
+export function routeDots(gps, from, n, gap, roads) {
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const d = from + i * gap;
+    if (d > gps.len) break;
+    const p = along(gps.pts, gps.cum, d);
+    const span = gps.spans?.find((s) => s.d0 <= d && s.d1 >= d);
+    out.push({ ...p, z: span ? roads.edgeHeight(span.e, span.s0 + d - span.d0) : 0 });
+  }
+  return out;
+}
