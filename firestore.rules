@@ -38,23 +38,29 @@ service cloud.firestore {
     }
 
     // ==================== Arcade Hub 系統管理員帳號管控 ====================
+    // 這裡任何人都讀得到，所以密碼雜湊一律不准寫入（包含管理員），只能刪除
+    function writesNoHash(changes) {
+      return !changes.addedKeys().hasAny(['salt', 'passwordHash', 'hash'])
+        && !changes.changedKeys().hasAny(['salt', 'passwordHash', 'hash']);
+    }
+
     match /hub_users/{accountKey} {
-      allow read: if true;
-      allow create: if isHubAdmin()
-        || (ownsHubAccount(accountKey, 0)
-          && request.resource.data.uid == request.auth.uid
-          && request.resource.data.role == (accountKey == 'admin' ? 'admin' : 'user')
-          && request.resource.data.disabled == false);
-      // 本人登入時只能更新登入紀錄；密碼雜湊僅能補上缺少的，不能改既有的
-      allow update: if isHubAdmin()
-        || (ownsHubAccount(accountKey, resource.data.get('authVersion', 0))
-          && resource.data.get('disabled', false) != true
-          && resource.data.get('deleted', false) != true
-          && request.resource.data.uid == request.auth.uid
-          && request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['uid', 'nickname', 'lastLoginAt', 'updatedAt', 'salt', 'passwordHash'])
-          && !request.resource.data.diff(resource.data).changedKeys().hasAny(['salt', 'passwordHash'])
-          && !request.resource.data.diff(resource.data).removedKeys().hasAny(['salt', 'passwordHash']));
+      allow read: if true; // 登入前要確認帳號狀態
+      allow create: if writesNoHash(request.resource.data.diff({}))
+        && (isHubAdmin()
+          || (ownsHubAccount(accountKey, 0)
+            && request.resource.data.uid == request.auth.uid
+            && request.resource.data.role == (accountKey == 'admin' ? 'admin' : 'user')
+            && request.resource.data.disabled == false));
+      // 本人登入時只能更新登入紀錄，或清掉殘留的密碼雜湊
+      allow update: if writesNoHash(request.resource.data.diff(resource.data))
+        && (isHubAdmin()
+          || (ownsHubAccount(accountKey, resource.data.get('authVersion', 0))
+            && resource.data.get('disabled', false) != true
+            && resource.data.get('deleted', false) != true
+            && request.resource.data.uid == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['uid', 'nickname', 'lastLoginAt', 'updatedAt', 'salt', 'passwordHash', 'hash'])));
       allow delete: if isHubAdmin();
     }
 

@@ -196,23 +196,83 @@ async function upsertCloudUser(fb, key, data) {
   await fb.fsMod.setDoc(ref, data, { merge: true });
 }
 
-async function ensureFirebaseAuthSession(fb, nickname, password, authVersion = 0) {
-  const email = nicknameToEmail(nickname, authVersion);
+// 舊版曾把密碼雜湊放在任何人都讀得到的 hub_users。現在密碼只交給 Firebase Auth 驗證，
+// 雲端不再寫入這些欄位，遇到殘留的就清掉。
+const LEGACY_HASH_FIELDS = ['salt', 'passwordHash', 'hash'];
+
+function hasLegacyHash(hubDoc) {
+  return LEGACY_HASH_FIELDS.some((field) => hubDoc?.[field] !== undefined);
+}
+
+function removeHashPatch(fb) {
+  return Object.fromEntries(LEGACY_HASH_FIELDS.map((field) => [field, fb.fsMod.deleteField()]));
+}
+
+async function stripLegacyHash(fb, key, hubDoc) {
+  if (!hasLegacyHash(hubDoc)) return;
+  try {
+    await upsertCloudUser(fb, key, removeHashPatch(fb));
+  } catch {
+    // 規則尚未更新時本人無權刪除，留待管理員開啟後台時清除
+  }
+}
+
+// 舊版管理員設定密碼後、玩家首次登入前，Firebase Auth 帳號還不存在，只能靠雜湊驗證
+function isAwaitingFirstLogin(hubDoc) {
+  if (!hubDoc?.passwordHash || !hubDoc.salt) return false;
+  if (String(hubDoc.uid || '').startsWith('pending_')) return true;
+  return (Number(hubDoc.authVersion) || 0) > 0
+    && toTimestampMs(hubDoc.updatedAt) > toTimestampMs(hubDoc.lastLoginAt);
+}
+
+async function signInHubAccount(fb, hubDoc, nickname, password) {
+  const name = hubDoc.nickname || nickname;
+  const email = nicknameToEmail(name, Number(hubDoc.authVersion) || 0);
   const { auth, authMod } = fb;
   try {
-    const cred = await authMod.signInWithEmailAndPassword(auth, email, password);
-    return cred.user;
+    return (await authMod.signInWithEmailAndPassword(auth, email, password)).user;
   } catch (err) {
-    if (
-      err?.code === 'auth/user-not-found' ||
-      err?.code === 'auth/invalid-credential'
-    ) {
-      // Admin-created account or reset authVersion: create its Firebase Auth mirror
-      const cred = await authMod.createUserWithEmailAndPassword(auth, email, password);
-      await authMod.updateProfile(cred.user, { displayName: nickname });
-      return cred.user;
+    const missing = err?.code === 'auth/user-not-found' || err?.code === 'auth/invalid-credential';
+    if (!missing || !isAwaitingFirstLogin(hubDoc)) throw err;
+    if (await hashPassword(password, hubDoc.salt) !== hubDoc.passwordHash) throw err;
+    let cred;
+    try {
+      cred = await authMod.createUserWithEmailAndPassword(auth, email, password);
+    } catch (createErr) {
+      throw createErr?.code === 'auth/email-already-in-use' ? err : createErr;
     }
-    throw err;
+    await authMod.updateProfile(cred.user, { displayName: name });
+    return cred.user;
+  }
+}
+
+// 由管理員替玩家建立 Firebase Auth 帳號。用獨立的 app 執行，才不會把管理員自己登出。
+// 版本號若已被占用就往後找；save 失敗時撤銷剛建立的帳號。
+async function provisionAuthAccount(fb, nickname, password, firstVersion, save) {
+  const { appMod, authMod } = fb;
+  const app = appMod.initializeApp(fb.app.options, `provision-${Date.now()}-${randomSalt()}`);
+  try {
+    const auth = authMod.initializeAuth(app, { persistence: authMod.inMemoryPersistence });
+    for (let authVersion = firstVersion; authVersion < firstVersion + 10; authVersion++) {
+      let cred;
+      try {
+        cred = await authMod.createUserWithEmailAndPassword(auth, nicknameToEmail(nickname, authVersion), password);
+      } catch (err) {
+        if (err?.code === 'auth/email-already-in-use') continue;
+        throw err;
+      }
+      try {
+        await authMod.updateProfile(cred.user, { displayName: nickname });
+        await save({ uid: cred.user.uid, authVersion });
+      } catch (err) {
+        try { await authMod.deleteUser(cred.user); } catch { /* 留下的帳號沒有對應資料，不影響登入 */ }
+        throw err;
+      }
+      return { uid: cred.user.uid, authVersion };
+    }
+    throw new Error('無法建立登入帳號，請稍後再試');
+  } finally {
+    try { await appMod.deleteApp(app); } catch { /* ignore */ }
   }
 }
 
@@ -378,6 +438,7 @@ export const authService = {
               mode: 'cloud'
             };
             saveSession(currentUser);
+            if (hubDoc) void stripLegacyHash(fb, key, hubDoc);
           }
         } else if (currentUser?.mode === 'cloud') {
           currentUser = null;
@@ -469,8 +530,6 @@ export const authService = {
           throw regErr;
         }
         await authMod.updateProfile(cred.user, { displayName: nickname });
-        const salt = randomSalt();
-        const passwordHash = await hashPassword(password, salt);
         try {
           await upsertCloudUser(fb, key, {
             key,
@@ -480,8 +539,6 @@ export const authService = {
             role: 'user',
             disabled: false,
             deleted: false,
-            salt,
-            passwordHash,
             authVersion: 0,
             createdAt: now,
             updatedAt: now,
@@ -510,49 +567,16 @@ export const authService = {
         if (hubDoc.disabled) {
           throw new Error('此帳號已被系統管理員停權，請聯繫管理員');
         }
-        if (hubDoc.passwordHash && hubDoc.salt) {
-          const computed = await hashPassword(password, hubDoc.salt);
-          if (computed !== hubDoc.passwordHash) {
-            throw new Error('帳號或密碼錯誤，請重新確認');
-          }
-          const authVersion = Number(hubDoc.authVersion) || 0;
-          const fbUser = await ensureFirebaseAuthSession(fb, hubDoc.nickname || nickname, password, authVersion);
-          const role = hubDoc.role || (key === ADMIN_ACCOUNT_KEY ? 'admin' : 'user');
-          try {
-            await upsertCloudUser(fb, key, { uid: fbUser.uid, lastLoginAt: now, updatedAt: now });
-          } catch {
-            // ignore
-          }
-          currentUser = {
-            uid: fbUser.uid,
-            nickname: hubDoc.nickname || nickname,
-            avatar: sanitizeAvatar(hubDoc.avatar),
-            role,
-            mode: 'cloud'
-          };
-          saveSession(currentUser);
-          notifyListeners();
-          return { status: 'logged-in', user: currentUser };
-        }
-        // Legacy auto-synced hub_users doc without passwordHash yet -> verify via Firebase Auth and backfill hash
-        const legacyEmail = nicknameToEmail(hubDoc.nickname || nickname, 0);
-        const cred = await authMod.signInWithEmailAndPassword(auth, legacyEmail, password);
-        const salt = randomSalt();
-        const passwordHash = await hashPassword(password, salt);
+        const fbUser = await signInHubAccount(fb, hubDoc, nickname, password);
         const role = hubDoc.role || (key === ADMIN_ACCOUNT_KEY ? 'admin' : 'user');
         try {
-          await upsertCloudUser(fb, key, {
-            uid: cred.user.uid,
-            salt,
-            passwordHash,
-            lastLoginAt: now,
-            updatedAt: now
-          });
+          await upsertCloudUser(fb, key, { uid: fbUser.uid, lastLoginAt: now, updatedAt: now });
         } catch {
           // ignore
         }
+        await stripLegacyHash(fb, key, hubDoc);
         currentUser = {
-          uid: cred.user.uid,
+          uid: fbUser.uid,
           nickname: hubDoc.nickname || nickname,
           avatar: sanitizeAvatar(hubDoc.avatar),
           role,
@@ -578,8 +602,6 @@ export const authService = {
             throw err;
           }
         }
-        const salt = randomSalt();
-        const passwordHash = await hashPassword(password, salt);
         try {
           await upsertCloudUser(fb, key, {
             key,
@@ -588,8 +610,6 @@ export const authService = {
             avatar: '🛡️',
             role: 'admin',
             disabled: false,
-            salt,
-            passwordHash,
             authVersion: 0,
             createdAt: now,
             updatedAt: now,
@@ -614,8 +634,6 @@ export const authService = {
       try {
         const cred = await authMod.signInWithEmailAndPassword(auth, legacyEmail, password);
         const resolvedName = cred.user.displayName || nickname;
-        const salt = randomSalt();
-        const passwordHash = await hashPassword(password, salt);
         try {
           await upsertCloudUser(fb, key, {
             key,
@@ -624,8 +642,6 @@ export const authService = {
             avatar: DEFAULT_AVATAR,
             role: 'user',
             disabled: false,
-            salt,
-            passwordHash,
             authVersion: 0,
             createdAt: now,
             updatedAt: now,
@@ -664,8 +680,6 @@ export const authService = {
       const chosenAvatar = sanitizeAvatar(avatar);
       const cred = await authMod.createUserWithEmailAndPassword(auth, legacyEmail, password);
       await authMod.updateProfile(cred.user, { displayName: nickname });
-      const salt = randomSalt();
-      const passwordHash = await hashPassword(password, salt);
       try {
         await upsertCloudUser(fb, key, {
           key,
@@ -675,8 +689,6 @@ export const authService = {
           role: 'user',
           disabled: false,
           deleted: false,
-          salt,
-          passwordHash,
           authVersion: 0,
           createdAt: now,
           updatedAt: now,
@@ -705,7 +717,7 @@ export const authService = {
       if (err?.code === 'auth/too-many-requests') {
         throw new Error('嘗試次數過多，請稍後再試');
       }
-      if (err?.code === 'auth/invalid-credential' || err?.code === 'auth/wrong-password') {
+      if (['auth/invalid-credential', 'auth/wrong-password', 'auth/user-not-found'].includes(err?.code)) {
         throw new Error('帳號或密碼錯誤，請重新確認');
       }
       throw err instanceof Error ? err : new Error('登入失敗，請稍後再試');
@@ -737,6 +749,12 @@ function assertAdmin() {
 function wrapFirestoreError(err) {
   if (err?.code === 'permission-denied') {
     return new Error('雲端權限尚未更新：請先將最新 firestore.rules 發布至 Firebase Console！');
+  }
+  if (err?.code === 'auth/too-many-requests') {
+    return new Error('操作次數過多，請稍後再試');
+  }
+  if (err?.code === 'auth/network-request-failed') {
+    return new Error('網路連線失敗，請稍後再試');
   }
   return err instanceof Error ? err : new Error('操作失敗，請稍後再試');
 }
@@ -821,8 +839,11 @@ export const adminService = {
 
       // 1) Read managed accounts from hub_users
       const snap = await fb.fsMod.getDocs(fb.fsMod.collection(fb.db, 'hub_users'));
+      const hashesToStrip = [];
       snap.forEach((docSnap) => {
         const u = docSnap.data();
+        const needsReset = !u.deleted && isAwaitingFirstLogin(u);
+        if (!needsReset && hasLegacyHash(u)) hashesToStrip.push([docSnap.id, u]);
         const key = u.key || docSnap.id;
         if (u.deleted) {
           deletedKeys.add(key);
@@ -834,7 +855,8 @@ export const adminService = {
           nickname: u.nickname || docSnap.id,
           role: u.role || (docSnap.id === ADMIN_ACCOUNT_KEY ? 'admin' : 'user'),
           disabled: Boolean(u.disabled),
-          legacy: !u.passwordHash,
+          legacy: false,
+          needsReset,
           gamesPlayed: 0,
           totalScore: 0,
           createdAt: toTimestampMs(u.createdAt),
@@ -842,6 +864,8 @@ export const adminService = {
           lastLoginAt: toTimestampMs(u.lastLoginAt)
         });
       });
+
+      await Promise.all(hashesToStrip.map(([id, u]) => stripLegacyHash(fb, id, u)));
 
       // 2) Scan all game leaderboards to discover legacy players & aggregate stats
       if (Array.isArray(gameIds) && gameIds.length > 0) {
@@ -912,8 +936,6 @@ export const adminService = {
       throw new Error('無法重複建立系統管理員帳號');
     }
 
-    const salt = randomSalt();
-    const passwordHash = await hashPassword(password, salt);
     const now = Date.now();
     const record = {
       key,
@@ -921,8 +943,6 @@ export const adminService = {
       nickname,
       role: 'user',
       disabled: false,
-      salt,
-      passwordHash,
       authVersion: 1,
       createdAt: now,
       updatedAt: now,
@@ -933,7 +953,9 @@ export const adminService = {
     if (!fb.online || currentUser?.mode === 'local') {
       const users = readLocalUsers();
       if (users[key]) throw new Error(`帳號「${nickname}」已存在`);
-      users[key] = { ...record, hash: passwordHash };
+      const salt = randomSalt();
+      const passwordHash = await hashPassword(password, salt);
+      users[key] = { ...record, salt, passwordHash, hash: passwordHash };
       writeLocalUsers(users);
       return record;
     }
@@ -943,12 +965,10 @@ export const adminService = {
       const existing = await fetchCloudUser(fb, key);
       if (existing && !existing.deleted) throw new Error(`帳號「${nickname}」已存在`);
       const nextVersion = (Number(existing?.authVersion) || 0) + 1;
-      await upsertCloudUser(fb, key, {
-        ...record,
-        deleted: false,
-        authVersion: nextVersion
-      });
-      return record;
+      const account = await provisionAuthAccount(fb, nickname, password, nextVersion, (created) =>
+        upsertCloudUser(fb, key, { ...record, ...created, ...removeHashPatch(fb), deleted: false })
+      );
+      return { ...record, ...account };
     } catch (err) {
       throw wrapFirestoreError(err);
     }
@@ -961,14 +981,14 @@ export const adminService = {
       throw new Error('新密碼長度至少須 6 個字元');
     }
 
-    const salt = randomSalt();
-    const passwordHash = await hashPassword(password, salt);
     const now = Date.now();
 
     const fb = await getFirebaseServices();
     if (!fb.online || currentUser?.mode === 'local') {
       const users = readLocalUsers();
       if (!users[key]) throw new Error('找不到該帳號');
+      const salt = randomSalt();
+      const passwordHash = await hashPassword(password, salt);
       users[key].salt = salt;
       users[key].passwordHash = passwordHash;
       users[key].hash = passwordHash;
@@ -981,19 +1001,26 @@ export const adminService = {
     try {
       await ensureAdminDoc(fb);
       const existing = await fetchCloudUser(fb, key);
+      const nickname = existing?.nickname || fallbackNickname || key;
       const nextVersion = (Number(existing?.authVersion) || 0) + 1;
-      await upsertCloudUser(fb, key, {
-        key,
-        nickname: existing?.nickname || fallbackNickname || key,
-        role: existing?.role || (key === ADMIN_ACCOUNT_KEY ? 'admin' : 'user'),
-        disabled: Boolean(existing?.disabled),
-        uid: existing?.uid || `pending_${key}`,
-        salt,
-        passwordHash,
-        authVersion: nextVersion,
-        createdAt: existing?.createdAt || now,
-        updatedAt: now
+      const account = await provisionAuthAccount(fb, nickname, password, nextVersion, async (created) => {
+        await upsertCloudUser(fb, key, {
+          key,
+          nickname,
+          role: existing?.role || (key === ADMIN_ACCOUNT_KEY ? 'admin' : 'user'),
+          disabled: Boolean(existing?.disabled),
+          ...created,
+          ...removeHashPatch(fb),
+          createdAt: existing?.createdAt || now,
+          updatedAt: now
+        });
       });
+      if (key === ADMIN_ACCOUNT_KEY) {
+        // 管理員改自己的密碼後，原本的登入身分已失效，改用新帳號登入
+        await fb.authMod.signInWithEmailAndPassword(fb.auth, nicknameToEmail(nickname, account.authVersion), password);
+        currentUser = { ...currentUser, uid: account.uid };
+        saveSession(currentUser);
+      }
       return true;
     } catch (err) {
       throw wrapFirestoreError(err);
