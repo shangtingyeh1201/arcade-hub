@@ -303,31 +303,26 @@ const THUMB_SCENES = {
     <g><rect x="33" y="150" width="7" height="18" fill="#9a5b34"/><circle cx="36" cy="142" r="15" fill="#2f8f53"/><circle cx="31" cy="137" r="6" fill="#57b878"/></g>
     <g><rect x="283" y="28" width="7" height="18" fill="#9a5b34"/><circle cx="286" cy="22" r="15" fill="#2f8f53"/><circle cx="281" cy="17" r="6" fill="#57b878"/></g>
   `,
-  'scooter-rush': `
-    <defs><linearGradient id="g-scoot" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff9a5a"/><stop offset="1" stop-color="#ffd98a"/></linearGradient></defs>
-    <rect width="320" height="180" fill="url(#g-scoot)"/>
-    <circle cx="236" cy="52" r="24" fill="#fff3cf"/>
-    <path d="M0 92V50h34V30h30v34h26V44h36v48zM196 92V60h28V36h34v30h26V48h36v44z" fill="#c8606b"/>
-    <path d="M150 92V22l8-14 8 14v70z" fill="#a84a63"/>
-    <path d="M144 80h28v12h-28zM146 62h24v6h-24zM147 46h22v6h-22z" fill="#a84a63"/>
-    <path d="M0 88h320v92H0z" fill="#4a5068"/>
-    <path d="M146 88h28l58 92H88z" fill="#565d78"/>
-    <path d="M158 92h4l1 14h-6zM156 114h8l2 20h-12zM153 144h14l4 36h-22z" fill="#fff" opacity="0.85"/>
+  'taipei-commute': `
+    <rect width="320" height="180" fill="#ffd21f"/>
+    <path d="M0 34h320M0 92h92M228 92h92M0 146h62M258 146h62M40 0v180M282 0v180M96 0v60M224 0v60" stroke="#fff3bd" stroke-width="7" fill="none"/>
+    <path d="M136 0h48l70 180H66z" fill="#4a505c"/>
+    <path d="M157 0h6l3 22h-12zM153 38h14l3 28h-20zM149 84h22l5 38h-32z" fill="#f4f4ee"/>
+    <path d="M170 0h8l46 180h-34z" fill="#19c37d"/>
     <g>
-      <ellipse cx="90" cy="168" rx="46" ry="6" fill="#000" opacity="0.28"/>
-      <circle cx="62" cy="156" r="13" fill="#1b2033"/><circle cx="62" cy="156" r="5.5" fill="#c9d0e0"/>
-      <circle cx="120" cy="156" r="13" fill="#1b2033"/><circle cx="120" cy="156" r="5.5" fill="#c9d0e0"/>
-      <path d="M46 150c0-14 10-20 24-20h14l6 14h10l8-32h8l6 34c-6 2-10 6-12 10H78c-2-8-12-12-18-8z" fill="#e5352f"/>
-      <path d="M46 150c2-8 8-12 16-12 8 0 14 6 16 18h30v4H78c-2-8-12-12-18-8z" fill="#000" opacity="0.16"/>
-      <path d="M56 130h32v-7H60c-4 0-5 4-4 7z" fill="#2a2f45"/>
-      <path d="M68 124c-2-20 2-32 14-34 8 0 12 6 12 12l14 10-4 8-18-8-2 12z" fill="#2f7de0"/>
-      <circle cx="88" cy="78" r="14" fill="#ffd23f"/><path d="M90 74h14c0 8-4 12-12 12z" fill="#26304f"/>
+      <rect x="92" y="34" width="38" height="46" rx="5" fill="#2f8f5b"/><rect x="96" y="40" width="30" height="15" rx="2" fill="#26323f"/>
+      <rect x="92" y="70" width="38" height="5" fill="#fff" opacity="0.5"/><circle cx="98" cy="64" r="3" fill="#ff3b30"/><circle cx="124" cy="64" r="3" fill="#ff3b30"/>
     </g>
     <g>
-      <ellipse cx="248" cy="152" rx="40" ry="5" fill="#000" opacity="0.25"/>
-      <rect x="212" y="98" width="72" height="50" rx="8" fill="#2fa56b"/><rect x="218" y="104" width="60" height="20" rx="4" fill="#cdeefb"/>
-      <rect x="212" y="134" width="72" height="14" rx="4" fill="#1f7a4d"/><circle cx="222" cy="132" r="4" fill="#ffd23f"/><circle cx="274" cy="132" r="4" fill="#ffd23f"/>
+      <ellipse cx="188" cy="168" rx="28" ry="6" opacity="0.28"/>
+      <rect x="182" y="138" width="12" height="30" rx="6" fill="#1c2028"/>
+      <path d="M170 124h36l-4 28h-28z" fill="#ff5a1f"/><rect x="181" y="136" width="14" height="6" rx="3" fill="#ff3b30"/>
+      <path d="M158 108h60" stroke="#20242c" stroke-width="6" stroke-linecap="round"/>
+      <path d="M170 84c0-8 36-8 36 0l4 40h-44z" fill="#2b6cff"/>
+      <circle cx="188" cy="68" r="17" fill="#ffd21f" stroke="#17181a" stroke-width="3"/><path d="M174 74h28" stroke="#17181a" stroke-width="4"/>
     </g>
+    <g><rect x="228" y="22" width="78" height="40" rx="9" fill="#17181a"/><text x="267" y="50" text-anchor="middle" fill="#ffd21f" font-size="24" font-weight="900">09:00</text></g>
+    <g><rect x="16" y="112" width="46" height="46" rx="9" fill="#1268ff"/><path d="M28 148v-24h22M44 118l6 6-6 6" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>
   `,
   'reflex-duel': `
     <rect width="320" height="180" fill="#064e3b"/>

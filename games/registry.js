@@ -116,18 +116,18 @@ export const GAMES = [
     load: () => import('./candy-crush/index.js').then((m) => m.createCandyCrushGame)
   },
   {
-    id: 'scooter-rush',
-    title: '台北機車瀑布',
+    id: 'taipei-commute',
+    title: '台北通勤機車',
     category: 'trivia',
     hot: true,
-    description: '台北橋 3 線道高速通勤閃避！喝珍奶無敵衝刺、撿安全帽擋傷害！',
+    description: '真實台北路網的早晨通勤！兩段式左轉、閃公車、鑽車縫，趕在 09:00 前打卡。',
     icon: '🛵',
     theme: 'linear-gradient(135deg, #f97316, #eab308)',
-    orientation: 'portrait',
+    orientation: 'any',
     controls: 'none',
     nativeGestures: true,
-    hint: '點擊左右半側螢幕或按 ← / → 切換車道閃避公車與三角錐，搶喝 🧋 珍奶開啟無敵衝刺！',
-    load: () => import('./scooter-rush/index.js').then((m) => m.createScooterRushGame)
+    hint: '紅燈要停、禮讓行人，大路口左轉要兩段式。電腦用 WASD 騎乘、Q/E 方向燈、空白鍵喇叭、R 重置。',
+    load: () => import('./taipei-commute/index.js').then((m) => m.createTaipeiCommuteGame)
   },
   {
     id: 'arcade-hoops',
