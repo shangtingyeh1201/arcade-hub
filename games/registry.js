@@ -134,13 +134,13 @@ export const GAMES = [
     title: '夜市投籃機',
     category: 'casual',
     hot: true,
-    description: '限時 45 秒街機投籃挑戰！移動籃框、連續進球 ON FIRE 雙倍分！',
+    description: '立體街機投籃！四顆球連續出手，達成目標分數就加時，連進 3 球雙倍得分！',
     icon: '🏀',
     theme: 'linear-gradient(135deg, #ea580c, #dc2626)',
     orientation: 'portrait',
     controls: 'none',
     nativeGestures: true,
-    hint: '向上滑動投籃，或點擊籃框方向／按空白鍵快投；連進 3 球觸發 ON FIRE 雙倍分！',
+    hint: '按住球往籃框滑出去，或點擊籃框／按空白鍵快投。達標加時，連進 3 球得分兩倍！',
     load: () => import('./arcade-hoops/index.js').then((m) => m.createArcadeHoopsGame)
   },
   {

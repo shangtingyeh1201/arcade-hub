@@ -1,4 +1,4 @@
-const CACHE_NAME = 'arcade-hub-v97';
+const CACHE_NAME = 'arcade-hub-v98';
 
 const CORE_ASSETS = [
   './',
@@ -34,6 +34,7 @@ const CORE_ASSETS = [
   './games/candy-crush/index.js',
   './games/candy-crush/levels.js',
   './games/arcade-hoops/index.js',
+  './games/arcade-hoops/scene.js',
   './games/burger-stack/index.js',
   './games/snack-hole/index.js',
   './games/scooter-rush/index.js',
