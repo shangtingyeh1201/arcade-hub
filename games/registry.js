@@ -32,6 +32,20 @@ export const GAMES = [
     hint: '點擊魚缸餵魚與收取寶石，支援雲端存檔、好友拜訪偷魚、魚市場寄售與愛心一番賞！'
   },
   {
+    id: 'night-elevator',
+    title: '深夜電梯守則',
+    category: 'trivia',
+    hot: true,
+    description: '恐怖辨識遊戲！農曆七月值電梯夜班，用手電筒照清楚每位乘客，依守則找出誰不是人，撐到天亮！',
+    icon: '🛗',
+    theme: 'linear-gradient(135deg, #111827, #991b1b)',
+    orientation: 'portrait',
+    controls: 'none',
+    nativeGestures: true,
+    hint: '拖曳手電筒檢查乘客，按「詢問」聽他說話，再決定「放行」或「關門」。鍵盤：方向鍵移動光線、1 詢問、2 放行、3 關門、R 看守則。含驚嚇畫面，可在開場關閉。',
+    load: () => import('./night-elevator/index.js').then((m) => m.createNightElevatorGame)
+  },
+  {
     id: 'boba-merge',
     title: '珍奶合成杯',
     category: 'casual',

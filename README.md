@@ -2,7 +2,7 @@
 
 這是一個零建置依賴（純 HTML5 / CSS / ES Modules）的 **PWA 小遊戲大廳**，串接 **Firebase Authentication + Firestore 雲端排行榜**（離線時自動降級為本機模式），可直接部署到 GitHub Pages 並在手機／電腦上遊玩。
 
-## 收錄遊戲（共 25 款）
+## 收錄遊戲（共 26 款）
 
 - **🕹️ 紅白機經典**
   - 🪜 小朋友上下樓梯 (`ns-stairs`)
@@ -29,6 +29,7 @@
   - 🏃 手速極限衝刺賽 (`speed-mash`)
   - 🏎️ 公路賽車競速 (`road-fighter`)
 - **🧋 台灣特色**
+  - 🛗 深夜電梯守則 (`night-elevator`)
   - 🎣 夜市撈金魚 (`goldfish-scoop`)
   - 🛵 台北機車瀑布 (`scooter-rush`)
   - 🧋 台灣小知識大挑戰 (`taiwan-trivia`)

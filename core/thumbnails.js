@@ -65,6 +65,21 @@ const THUMB_SCENES = {
     <polygon points="164,132 174,142 164,154 154,142" fill="#f472b6" stroke="#fdf2f8" stroke-width="1.5"/>
     <polygon points="196,138 204,146 196,156 188,146" fill="#38bdf8" stroke="#e0f2fe" stroke-width="1.5"/>
   `,
+  'night-elevator': `
+    <rect width="320" height="180" fill="#2b3136"/>
+    <rect x="84" y="20" width="152" height="160" fill="#101a1c"/>
+    <polygon points="84,180 236,180 190,104 130,104" fill="#34413c"/>
+    <rect x="130" y="44" width="60" height="60" fill="#1c2a2b"/><rect x="146" y="42" width="28" height="9" fill="#1c8a55"/>
+    <circle cx="160" cy="96" r="58" fill="#fff1c2" opacity="0.2"/>
+    <path d="M136 180 L140 116 Q160 98 180 116 L184 180 Z" fill="#c9c3b4"/>
+    <path d="M138 128 Q134 58 160 56 Q186 58 182 128 Z" fill="#08090b"/>
+    <ellipse cx="160" cy="86" rx="15" ry="19" fill="#c9cdbf"/>
+    <circle cx="154" cy="84" r="4.4" fill="#020203"/><circle cx="166" cy="84" r="4.4" fill="#020203"/>
+    <rect x="84" y="20" width="24" height="160" fill="#707a7e"/><rect x="212" y="20" width="24" height="160" fill="#707a7e"/>
+    <rect x="134" y="3" width="52" height="15" rx="3" fill="#0a0405"/><text x="160" y="15" text-anchor="middle" font-size="12" font-weight="bold" font-family="monospace" fill="#ff4335">4F</text>
+    <circle cx="42" cy="48" r="23" fill="#b5691f"/><circle cx="42" cy="48" r="19" fill="#59686a"/>
+    <rect x="264" y="40" width="30" height="76" fill="#c99a2e"/><path d="M270 54 H288 M279 48 V106 M271 70 Q294 78 271 90" stroke="#8f1d16" stroke-width="3" fill="none"/>
+  `,
   'boba-merge': `
     <rect width="320" height="180" fill="#f6d3ad"/>
     <polygon points="76,26 92,170 228,170 244,26" fill="#fffaf0"/>
