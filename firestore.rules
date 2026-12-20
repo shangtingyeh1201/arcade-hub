@@ -1,42 +1,67 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function isAqSignedIn() {
-      return request.auth != null;
+    // ==================== 身分判斷 ====================
+    // 帳號與 Firebase Auth 信箱一對一對應，用信箱認定「這份資料是不是本人的」。
+
+    // 大廳帳號信箱：u_<帳號的 UTF-8 hex>[_v<authVersion>]@arcade-hub.local（見 core/auth.js nicknameToEmail）
+    function ownsHubAccount(accountKey, authVersion) {
+      return request.auth != null
+        && request.auth.token.email == 'u_' + accountKey.toUtf8().toHexString().lower()
+          + (authVersion > 0 ? '_v' + string(authVersion) : '') + '@arcade-hub.local';
     }
 
-    function isAqAdmin() {
-      return isAqSignedIn() && exists(/databases/$(database)/documents/aq_admins/$(request.auth.uid));
+    function hubAdminDoc() {
+      return get(/databases/$(database)/documents/hub_users/admin).data;
     }
 
     function isHubAdmin() {
       return request.auth != null
         && exists(/databases/$(database)/documents/hub_users/admin)
-        && get(/databases/$(database)/documents/hub_users/admin).data.uid == request.auth.uid;
+        && hubAdminDoc().uid == request.auth.uid
+        && ownsHubAccount('admin', hubAdminDoc().get('authVersion', 0));
+    }
+
+    // 水族箱帳號信箱：<帳號小寫>@aquarium.arcade-hub.local（見 firebaseClient.ts toVirtualEmail）
+    function ownsAqAccount(account) {
+      return request.auth != null
+        && request.auth.token.email == account.lower() + '@aquarium.arcade-hub.local';
+    }
+
+    function isAqPlayer() {
+      return request.auth != null
+        && request.auth.token.email.matches('.+@aquarium[.]arcade-hub[.]local');
+    }
+
+    function isAqAdmin() {
+      return request.auth != null && exists(/databases/$(database)/documents/aq_admins/$(request.auth.uid));
     }
 
     // ==================== Arcade Hub 系統管理員帳號管控 ====================
     match /hub_users/{accountKey} {
       allow read: if true;
       allow create: if isHubAdmin()
-        || (request.auth != null
+        || (ownsHubAccount(accountKey, 0)
           && request.resource.data.uid == request.auth.uid
-          && (accountKey != 'admin' || !exists(/databases/$(database)/documents/hub_users/admin)));
+          && request.resource.data.role == (accountKey == 'admin' ? 'admin' : 'user')
+          && request.resource.data.disabled == false);
+      // 本人登入時只能更新登入紀錄；密碼雜湊僅能補上缺少的，不能改既有的
       allow update: if isHubAdmin()
-        || (request.auth != null
-          && resource.data.disabled != true
+        || (ownsHubAccount(accountKey, resource.data.get('authVersion', 0))
+          && resource.data.get('disabled', false) != true
+          && resource.data.get('deleted', false) != true
           && request.resource.data.uid == request.auth.uid
-          && request.resource.data.role == resource.data.role
-          && request.resource.data.disabled == resource.data.disabled
-          && request.resource.data.passwordHash == resource.data.passwordHash
-          && request.resource.data.salt == resource.data.salt);
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['uid', 'nickname', 'lastLoginAt', 'updatedAt', 'salt', 'passwordHash'])
+          && !request.resource.data.diff(resource.data).changedKeys().hasAny(['salt', 'passwordHash'])
+          && !request.resource.data.diff(resource.data).removedKeys().hasAny(['salt', 'passwordHash']));
       allow delete: if isHubAdmin();
     }
 
     match /hub_config/{docId} {
       allow read: if true;
       allow write: if isHubAdmin()
-        || (docId == 'auth' && request.auth != null && !exists(/databases/$(database)/documents/hub_config/auth));
+        || (docId == 'auth' && ownsHubAccount('admin', 0) && !exists(/databases/$(database)/documents/hub_config/auth));
     }
 
     // 各遊戲排行榜：所有人可讀取，登入者僅能寫入自己的分數，且分數不可倒退
@@ -67,51 +92,253 @@ service cloud.firestore {
     }
 
     match /aq_admins/{uid} {
-      allow read: if isAqSignedIn() && (request.auth.uid == uid || isAqAdmin());
-      allow create, update: if isAqSignedIn()
+      allow read: if request.auth != null && (request.auth.uid == uid || isAqAdmin());
+      allow create, update: if isAqPlayer()
         && request.auth.uid == uid
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.key is string
         && exists(/databases/$(database)/documents/aq_config/gm)
         && request.resource.data.key == get(/databases/$(database)/documents/aq_config/gm).data.key;
-      allow delete: if isAqSignedIn() && (request.auth.uid == uid || isAqAdmin());
+      allow delete: if request.auth != null && (request.auth.uid == uid || isAqAdmin());
     }
 
     match /aq_users/{accountLower} {
-      allow read: if true;
-      allow create: if isAqSignedIn() && request.resource.data.uid == request.auth.uid;
-      allow update: if isAqSignedIn() && (resource.data.uid == request.auth.uid || isAqAdmin());
+      allow get: if true; // 登入前要確認帳號是否已註冊
+      allow list: if isAqAdmin();
+      allow create: if isAqAdmin()
+        || (ownsAqAccount(accountLower)
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.accountLower == accountLower
+          && request.resource.data.account.lower() == accountLower);
+      allow update: if isAqAdmin()
+        || (ownsAqAccount(accountLower)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'updatedAt']));
       allow delete: if isAqAdmin();
     }
 
+    // ---------- 玩家存檔 ----------
+    // 本人可以更新自己的存檔。其他玩家只能做遊戲允許的三件事，一次一項：
+    //   幫餵（一條魚的飽食度上升）、偷魚（少一條魚）、被守護鯊魚攔截（鯊魚體力下降）。
+    // 貝幣、倉庫、等級等其他內容，別人一律不能碰。
+
+    // 指定魚缸的變化是「剛好一條魚被餵」
+    function fedOneFish(before, after, tankId) {
+      let gone = before[tankId].fishes.removeAll(after[tankId].fishes);
+      let gained = after[tankId].fishes.removeAll(before[tankId].fishes);
+      return after[tankId].diff(before[tankId]).affectedKeys().hasOnly(['fishes'])
+        && after[tankId].fishes.size() == before[tankId].fishes.size()
+        && gone.size() == 1 && gained.size() == 1
+        && gained[0].diff(gone[0]).affectedKeys().hasOnly(['hunger', 'starveSec', 'sick'])
+        && gained[0].hunger >= gone[0].get('hunger', 0)
+        && gained[0].hunger <= 100
+        && gained[0].starveSec == 0
+        && (gained[0].get('sick', false) == false || gone[0].get('sick', false) == true);
+    }
+
+    // 指定魚缸的變化是「剛好少一條魚」
+    function lostOneFish(before, after, tankId) {
+      return after[tankId].diff(before[tankId]).affectedKeys().hasOnly(['fishes'])
+        && after[tankId].fishes.size() == before[tankId].fishes.size() - 1
+        && before[tankId].fishes.hasAll(after[tankId].fishes);
+    }
+
+    function changedOneTank(before, after, tankId) {
+      return tankId in after.diff(before).changedKeys()
+        && (fedOneFish(before, after, tankId) || lostOneFish(before, after, tankId));
+    }
+
+    function fedOrStolen(before, after) {
+      return after.diff(before).affectedKeys().hasOnly(['tanks'])
+        && (after.tanks == before.tanks // 對方的魚本來就飽了
+          || (after.tanks.diff(before.tanks).affectedKeys().size() == 1
+            && changedAnyTank(before.tanks, after.tanks)));
+    }
+
+    function changedAnyTank(before, after) {
+      return changedOneTank(before, after, 'tank1')
+          || changedOneTank(before, after, 'tank2')
+          || changedOneTank(before, after, 'tank3')
+          || changedOneTank(before, after, 'tank4')
+          || changedOneTank(before, after, 'tank5')
+          || changedOneTank(before, after, 'tank6')
+          || changedOneTank(before, after, 'tank7')
+          || changedOneTank(before, after, 'tank8')
+          || changedOneTank(before, after, 'tank9')
+          || changedOneTank(before, after, 'tank10')
+          || changedOneTank(before, after, 'tank11')
+          || changedOneTank(before, after, 'tank12')
+          || changedOneTank(before, after, 'zodiac_sanctuary')
+          || changedOneTank(before, after, 'display');
+    }
+
+    // 攔截一次扣 10 點體力（取整後最多差 1）
+    function sharkTired(before, after) {
+      return after.diff(before).affectedKeys().hasOnly(['stamina', 'goldenDefenseDate', 'goldenDefenseCount'])
+        && after.stamina <= before.stamina
+        && after.stamina >= before.stamina - 11
+        && after.stamina >= 0;
+    }
+
+    function tankSharkTired(before, after, tankId) {
+      return tankId in after.diff(before).changedKeys() && sharkTired(before[tankId], after[tankId]);
+    }
+
+    function anyTankSharkTired(before, after) {
+      return after.diff(before).affectedKeys().size() == 1
+        && (tankSharkTired(before, after, 'tank1')
+          || tankSharkTired(before, after, 'tank2')
+          || tankSharkTired(before, after, 'tank3')
+          || tankSharkTired(before, after, 'tank4')
+          || tankSharkTired(before, after, 'tank5')
+          || tankSharkTired(before, after, 'tank6')
+          || tankSharkTired(before, after, 'tank7')
+          || tankSharkTired(before, after, 'tank8')
+          || tankSharkTired(before, after, 'tank9')
+          || tankSharkTired(before, after, 'tank10')
+          || tankSharkTired(before, after, 'tank11')
+          || tankSharkTired(before, after, 'tank12')
+          || tankSharkTired(before, after, 'zodiac_sanctuary')
+          || tankSharkTired(before, after, 'display'));
+    }
+
+    function sharkIntercepted(before, after) {
+      let changed = after.diff(before).affectedKeys();
+      return after.stats.diff(before.get('stats', {})).affectedKeys().hasOnly(['sharkDefenses'])
+        && after.stats.sharkDefenses == before.get('stats', {}).get('sharkDefenses', 0) + 1
+        && ((changed.hasOnly(['stats', 'goldenShark']) && sharkTired(before.goldenShark, after.goldenShark))
+          || (changed.hasOnly(['stats', 'shark']) && sharkTired(before.shark, after.shark))
+          || (changed.hasOnly(['stats', 'sharksByTank']) && anyTankSharkTired(before.sharksByTank, after.sharksByTank)));
+    }
+
     match /aq_saves/{account} {
-      allow read: if true;
-      allow write: if isAqSignedIn();
+      allow read: if true; // 認領舊紀錄、排行榜需要
+      allow create: if isAqAdmin()
+        || (ownsAqAccount(account)
+          && request.resource.data.account == account
+          && request.resource.data.rev == 1
+          && request.resource.data.save is map);
+      allow update: if isAqAdmin()
+        || (request.resource.data.rev == resource.data.get('rev', 0) + 1
+          && request.resource.data.save is map
+          && ((ownsAqAccount(account) && request.resource.data.account == account)
+            || (isAqPlayer()
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rev', 'savedAt', 'save'])
+              && (fedOrStolen(resource.data.save, request.resource.data.save)
+                || sharkIntercepted(resource.data.save, request.resource.data.save)))));
+      allow delete: if isAqAdmin();
+    }
+
+    // 好友看到的魚缸快照：本人可更新；別人只有在同一筆交易裡合法改了對方存檔時，才能一併更新
+    function changedSaveInSameWrite(account) {
+      return getAfter(/databases/$(database)/documents/aq_saves/$(account)).data.rev
+        == get(/databases/$(database)/documents/aq_saves/$(account)).data.rev + 1;
     }
 
     match /aq_players/{account} {
-      allow read: if true;
-      allow write: if isAqSignedIn();
+      allow read: if true; // 登入前要查舊紀錄
+      allow create: if isAqAdmin()
+        || (request.resource.data.account == account
+          && (ownsAqAccount(account)
+            || (isAqPlayer() && request.resource.data.name == account && changedSaveInSameWrite(account))));
+      allow update: if isAqAdmin()
+        || (request.resource.data.account == account
+          && (ownsAqAccount(account)
+            || (isAqPlayer()
+              && request.resource.data.name == resource.data.get('name', account)
+              && changedSaveInSameWrite(account))));
+      allow delete: if isAqAdmin();
     }
 
+    // ---------- 魚市場 ----------
     match /aq_market/{listingId} {
-      allow read: if true;
-      allow write: if isAqSignedIn();
+      allow read: if isAqPlayer();
+      allow create: if isAqAdmin()
+        || (ownsAqAccount(request.resource.data.seller)
+          && string(request.resource.data.id) == listingId
+          && request.resource.data.status == 'active'
+          && request.resource.data.price is int
+          && request.resource.data.price >= 1
+          && request.resource.data.buyer == null
+          && request.resource.data.payoutClaimed == false);
+      allow update: if isAqAdmin()
+        // 購買：只能把別人上架中的魚標成自己買走，貨款為售價扣 5% 手續費
+        || (resource.data.status == 'active'
+          && !ownsAqAccount(resource.data.seller)
+          && ownsAqAccount(request.resource.data.buyer)
+          && request.resource.data.status == 'sold'
+          && request.resource.data.netPayout >= 1
+          && request.resource.data.netPayout <= resource.data.price * 0.95 + 1
+          && request.resource.data.netPayout >= resource.data.price * 0.95 - 1
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['status', 'buyer', 'buyerName', 'netPayout', 'soldAt']))
+        // 下架：只能下架自己的
+        || (resource.data.status == 'active'
+          && ownsAqAccount(resource.data.seller)
+          && request.resource.data.status == 'cancelled'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']))
+        // 領貨款：只能領自己的，且只能領一次
+        || (resource.data.status == 'sold'
+          && ownsAqAccount(resource.data.seller)
+          && resource.data.payoutClaimed == false
+          && request.resource.data.payoutClaimed == true
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['payoutClaimed']));
+      allow delete: if isAqAdmin();
     }
 
+    // ---------- 好友贈魚 ----------
     match /aq_gifts/{giftId} {
-      allow read: if isAqSignedIn();
-      allow write: if isAqSignedIn();
+      allow read: if isAqPlayer();
+      allow create: if isAqAdmin()
+        || (ownsAqAccount(request.resource.data.sender)
+          && !ownsAqAccount(request.resource.data.recipient)
+          && string(request.resource.data.id) == giftId
+          && request.resource.data.status == 'pending'
+          && request.resource.data.claimedAt == null);
+      allow update: if isAqAdmin()
+        || (resource.data.status == 'pending'
+          && ownsAqAccount(resource.data.recipient)
+          && request.resource.data.status == 'claimed'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'claimedAt']))
+        || (resource.data.status == 'pending'
+          && ownsAqAccount(resource.data.sender)
+          && request.resource.data.status == 'cancelled'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']));
+      allow delete: if isAqAdmin();
+    }
+
+    // ---------- 一番賞籤箱 ----------
+    // 已撕開的籤不能改、不能還原，一次最多撕 20 張；換箱僅限管理員
+    function onlyAdds(before, after) {
+      return after.diff(before).affectedKeys() == after.diff(before).addedKeys();
     }
 
     match /aq_kuji/{docId} {
-      allow read: if true;
-      allow write: if isAqSignedIn();
+      allow read: if true; // 以免登入的 REST 讀取
+      allow create: if isAqAdmin()
+        || (isAqPlayer()
+          && request.resource.data.boxNumber == 1
+          && request.resource.data.drawnTickets.size() == 0);
+      allow update: if isAqAdmin()
+        || (isAqPlayer()
+          && request.resource.data.boxNumber == resource.data.boxNumber
+          && onlyAdds(resource.data.drawnTickets, request.resource.data.drawnTickets)
+          && onlyAdds(resource.data.drawnBy, request.resource.data.drawnBy)
+          && onlyAdds(resource.data.drawnDecors, request.resource.data.drawnDecors)
+          && request.resource.data.drawnTickets.size() > resource.data.drawnTickets.size()
+          && request.resource.data.drawnTickets.size() <= resource.data.drawnTickets.size() + 20
+          && request.resource.data.pool.size() == resource.data.pool.size()
+          && request.resource.data.pool.hasOnly(resource.data.pool));
+      allow delete: if isAqAdmin();
     }
 
+    // ---------- 互動紀錄 ----------
+    // 只能新增自己做過的事，事後不能改也不能刪
     match /aq_events/{eventId} {
-      allow read: if isAqSignedIn();
-      allow write: if isAqSignedIn();
+      allow read: if isAqPlayer();
+      allow create: if isAqAdmin()
+        || (request.resource.data.type == 'help_feed' && ownsAqAccount(request.resource.data.helper))
+        || (request.resource.data.type in ['try', 'steal', 'gem_steal'] && ownsAqAccount(request.resource.data.thief));
+      allow update, delete: if isAqAdmin();
     }
   }
 }
