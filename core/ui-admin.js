@@ -89,6 +89,7 @@ export function initAdminUI(games = []) {
                 <span class="admin-badge ${isAdm ? 'badge-admin' : 'badge-user'}">${isAdm ? '🛡️ 管理員' : '👤 玩家'}</span>
                 <span class="admin-badge ${u.disabled ? 'badge-off' : 'badge-ok'}">${u.disabled ? '已停權' : '正常'}</span>
                 ${u.legacy && !isAdm ? '<span class="admin-badge badge-user">歷史帳號</span>' : ''}
+                ${u.needsReset ? '<span class="admin-badge badge-off">請重設密碼</span>' : ''}
               </div>
               <div class="admin-user-meta">
                 <span>遊戲：${u.gamesPlayed || 0} 款 · 總分 ${(u.totalScore || 0).toLocaleString()}</span>

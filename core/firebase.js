@@ -38,6 +38,7 @@ export async function getFirebaseServices() {
           app,
           auth,
           db,
+          appMod,
           authMod,
           fsMod
         };
