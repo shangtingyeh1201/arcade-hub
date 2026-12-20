@@ -1,16 +1,21 @@
 import { createRetroCanvas } from '../_shared/canvas.js';
 import { createGameLoop } from '../_shared/loop.js';
 import { sfx } from '../_shared/sfx.js';
+import {
+  createLayout, drawAlien, drawBall, drawBumper, drawFlipper, drawFloat, drawLabel, drawLight, drawPanel,
+  drawPlunger, drawReactor, drawRescue, drawShield, drawTarget, drawWall, drawWormhole, paintStatic
+} from './art.js';
 
 /**
- * 2. 紅白機經典彈珠檯 (1984 FC / NES Pinball 重製版)
- * - 上下雙層連通舞台（平滑鏡頭跟隨）：上層雙擋板＋3 保險桿＋5 撲克牌＋3 孵化目標；
- *   下層雙擋板＋3 格拉霸機＋防漏中央護柱＋右側 3 靶＋左側 BONUS 獎勵關（頂球救公主！）
- * - 支援 3 顆生命球、蓄力彈簧發射、倍率系統與 8-bit 合成音效
+ * 2. 彈珠檯（星際航線立體版）
+ * - 斜視 3D 檯面一次看完上下兩層；寬螢幕右側、直式畫面上方有點陣計分板
+ * - 上層雙擋板＋3 彈力柱＋ORBIT 五燈＋3 外星人；下層雙擋板＋反應爐轉輪＋能量護盾＋3 立靶＋蟲洞獎勵關
+ * - 物理在 360×780 的平面世界計算，繪圖才投影成立體（見 art.js）
  */
 export function createRetroPinballGame(context) {
   const { container, onScore, onGameOver } = context;
 
+  // 獎勵關仍使用 360×520 的平面座標
   const VIEW_W = 360;
   const VIEW_H = 520;
   const WORLD_H = 780;
@@ -27,7 +32,9 @@ export function createRetroPinballGame(context) {
     speedCap: 920 // 檯面球速上限
   };
 
-  const { canvas, ctx, toLocalCoords } = createRetroCanvas(container, VIEW_W, VIEW_H);
+  // 容器夠寬就用「檯面＋右側計分板」，否則用直式
+  const L = createLayout((container.clientWidth || 0) > (container.clientHeight || 1) * 1.02);
+  const { canvas, ctx, toLocalCoords } = createRetroCanvas(container, L.W, L.H);
 
   // Upper & Lower static wall segments
   const WALLS = [
@@ -50,6 +57,36 @@ export function createRetroPinballGame(context) {
     { x1: 286, y1: 565, x2: 246, y2: 635, sling: true }
   ];
 
+  const backdrop = document.createElement('canvas');
+  backdrop.width = canvas.width;
+  backdrop.height = canvas.height;
+  {
+    const k = canvas.width / L.W;
+    const g = backdrop.getContext('2d');
+    g.setTransform(k, 0, 0, k, 0, 0);
+    paintStatic(g, L, k, WALLS);
+  }
+
+  // 計分板另存一張圖，每秒只重畫約 12 次，減輕手機負擔
+  const PANEL_PAD = 10;
+  const panelBox = { x: L.panel.x - PANEL_PAD, y: L.panel.y - PANEL_PAD, w: L.panel.w + PANEL_PAD * 2, h: L.panel.h + PANEL_PAD * 2 };
+  const panelCanvas = document.createElement('canvas');
+  const panelScale = canvas.width / L.W;
+  panelCanvas.width = Math.ceil(panelBox.w * panelScale);
+  panelCanvas.height = Math.ceil(panelBox.h * panelScale);
+  const panelCtx = panelCanvas.getContext('2d');
+  panelCtx.setTransform(panelScale, 0, 0, panelScale, -panelBox.x * panelScale, -panelBox.y * panelScale);
+  let panelTick = -1;
+
+  // 獎勵關畫面在檯面區置中的位置
+  const bonusView = (() => {
+    const w = L.wide ? L.panel.x - 12 : L.W;
+    const top = L.wide ? 0 : L.panel.y + L.panel.h + 6;
+    const k = Math.min(w / VIEW_W, (L.H - top) / VIEW_H);
+    return { k, x: (w - VIEW_W * k) / 2, y: top + (L.H - top - VIEW_H * k) / 2 };
+  })();
+  const calm = Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+
   // Upper 3 classic FC bumpers
   const bumpers = [
     { x: 125, y: 158, r: 20, flash: 0, state: 0 },
@@ -64,8 +101,8 @@ export function createRetroPinballGame(context) {
     { x: 222, y: 66, lit: false, label: 'C' }
   ];
 
-  // Upper-left 5 poker cards (10, J, Q, K, A)
-  const cards = ['10', 'J', 'Q', 'K', 'A'].map((label, i) => ({
+  // Upper-left 5 ORBIT lights
+  const cards = ['O', 'R', 'B', 'I', 'T'].map((label, i) => ({
     x: 34,
     y: 128 + i * 28,
     label,
@@ -86,12 +123,11 @@ export function createRetroPinballGame(context) {
     down: false
   }));
 
-  const SLOT_SYMS = ['7', '🍒', '⭐', '🔔'];
+  const SLOT_SYMS = ['rocket', 'planet', 'star', 'moon'];
   let slotReels = [0, 1, 2];
   let slotSpinTimer = 0;
 
   let mode = 'table'; // 'table' | 'bonus'
-  let camY = 260;
   let ball = null;
   let ballsLeft = 3;
   let score = 0;
@@ -109,8 +145,11 @@ export function createRetroPinballGame(context) {
   let rightAngle = Math.PI - 0.42;
   let floatTexts = [];
   let bonusCooldown = 0;
+  let time = 0;
+  let trail = [];
+  let message = { text: '', life: 0 }; // 計分板上的即時訊息
 
-  // ===== Classic NES Bonus Stage (Mario rescues Princess by bouncing ball!) =====
+  // ===== Classic NES Bonus Stage (太空救援：彈球打磚、接住太空人) =====
   let bonus = null;
 
   function startBonusStage() {
@@ -151,6 +190,7 @@ export function createRetroPinballGame(context) {
   }
 
   function addFloat(text, x, y, color = '#facc15') {
+    if (text[0] !== '+') message = { text, life: 2.4 };
     floatTexts.push({ text, x, y, color, life: 0.95 });
   }
 
@@ -165,7 +205,7 @@ export function createRetroPinballGame(context) {
     ball = { x: 333, y: 722, vx: 0, vy: 0, inLane: true };
     plungerCharge = 0;
     charging = false;
-    camY = WORLD_H - VIEW_H;
+    trail = [];
   }
 
   function resetGame() {
@@ -179,6 +219,7 @@ export function createRetroPinballGame(context) {
     stopperTimer = 0;
     bonusCooldown = 0;
     floatTexts = [];
+    message = { text: '', life: 0 };
     topLanes.forEach((l) => (l.lit = false));
     cards.forEach((c) => (c.lit = false));
     chicks.forEach((c) => (c.hatched = false));
@@ -224,7 +265,8 @@ export function createRetroPinballGame(context) {
     if (!loop.isRunning() || loop.isPaused()) return;
     const { x } = toLocalCoords(e.clientX, e.clientY);
     if (mode === 'bonus') {
-      if (bonus) bonus.px = Math.max(12, Math.min(VIEW_W - 12 - bonus.pw, x - bonus.pw / 2));
+      const bx = (x - bonusView.x) / bonusView.k;
+      if (bonus) bonus.px = Math.max(12, Math.min(VIEW_W - 12 - bonus.pw, bx - bonus.pw / 2));
       return;
     }
     if (ball?.inLane) {
@@ -232,14 +274,14 @@ export function createRetroPinballGame(context) {
       touches.set(e.pointerId, 'plunger');
       return;
     }
-    touches.set(e.pointerId, x < VIEW_W / 2 ? 'left' : 'right');
+    touches.set(e.pointerId, x < L.tableCx ? 'left' : 'right');
     syncFlippers();
   };
 
   const onPointerMove = (e) => {
     if (mode === 'bonus' && bonus && (e.buttons > 0 || e.pointerType === 'touch')) {
-      const { x } = toLocalCoords(e.clientX, e.clientY);
-      bonus.px = Math.max(12, Math.min(VIEW_W - 12 - bonus.pw, x - bonus.pw / 2));
+      const bx = (toLocalCoords(e.clientX, e.clientY).x - bonusView.x) / bonusView.k;
+      bonus.px = Math.max(12, Math.min(VIEW_W - 12 - bonus.pw, bx - bonus.pw / 2));
     }
   };
 
@@ -361,7 +403,7 @@ export function createRetroPinballGame(context) {
 
     // 磚塊迴圈打中就 break，因此剩餘數量要另外完整計算
     const aliveCount = bonus.bricks.reduce((n, br) => n + (br.alive ? 1 : 0), 0);
-    // 18 塊中打掉 4 塊（剩 ≤14）公主就開始掉落
+    // 18 塊中打掉 4 塊（剩 ≤14）太空人就開始飄落
     if (aliveCount <= bonus.bricks.length - 4 && !bonus.princessFalling) {
       bonus.princessFalling = true;
       sfx.powerup();
@@ -374,7 +416,7 @@ export function createRetroPinballGame(context) {
       ) {
         addPoints(3000);
         sfx.win();
-        exitBonusStage('救出公主 +3000!');
+        exitBonusStage('救出太空人 +3000!');
         return;
       }
       if (bonus.princessY > VIEW_H) {
@@ -389,6 +431,8 @@ export function createRetroPinballGame(context) {
   }
 
   function update(dt) {
+    time += dt;
+    if (message.life > 0) message.life -= dt;
     if (mode === 'bonus') {
       updateBonus(dt);
       return;
@@ -421,7 +465,7 @@ export function createRetroPinballGame(context) {
           addPoints(2000, 165, 510);
           stopperTimer = TUNING.stopperSlot;
           sfx.win();
-          addFloat('護柱升起!', 165, 535, '#22c55e');
+          addFloat('三連線！護盾啟動', 165, 535, '#22c55e');
         }
       }
     }
@@ -514,14 +558,14 @@ export function createRetroPinballGame(context) {
           if (topLanes.every((x) => x.lit)) {
             multiplier = Math.min(5, multiplier + 1);
             addPoints(500, 165, 86);
-            addFloat(`${multiplier}X 倍率!`, 165, 108, '#38bdf8');
+            addFloat(`倍率 ×${multiplier}！`, 165, 108, '#38bdf8');
             sfx.powerup();
             topLanes.forEach((x) => (x.lit = false));
           }
         }
       }
 
-      // Upper-left 5 poker cards
+      // Upper-left 5 ORBIT lights
       for (const c of cards) {
         if (!c.lit && Math.hypot(ball.x - c.x, ball.y - c.y) < 14) {
           c.lit = true;
@@ -530,14 +574,14 @@ export function createRetroPinballGame(context) {
           if (cards.every((x) => x.lit)) {
             addPoints(1500, 165, 180);
             stopperTimer = TUNING.stopperCards;
-            addFloat('同花順! 護柱啟動', 165, 200, '#22c55e');
+            addFloat('ORBIT 全亮！護盾啟動', 165, 200, '#22c55e');
             sfx.win();
             cards.forEach((x) => (x.lit = false));
           }
         }
       }
 
-      // Upper-right 3 chicks
+      // Upper-right 3 aliens
       for (const ch of chicks) {
         if (!ch.hatched && Math.hypot(ball.x - ch.x, ball.y - ch.y) < 15) {
           ch.hatched = true;
@@ -545,6 +589,7 @@ export function createRetroPinballGame(context) {
           sfx.coin();
           if (chicks.every((x) => x.hatched)) {
             addPoints(1000, 260, 180);
+            addFloat('外星人全員獲救！', 190, 205, '#8dffb0');
             sfx.powerup();
             chicks.forEach((x) => (x.hatched = false));
           }
@@ -562,14 +607,14 @@ export function createRetroPinballGame(context) {
           if (dropTargets.every((x) => x.down)) {
             addPoints(1000, 240, 480);
             stopperTimer = TUNING.stopperDrops;
-            addFloat('全倒! 護柱啟動', 220, 500, '#22c55e');
+            addFloat('全倒！護盾啟動', 220, 500, '#22c55e');
             sfx.powerup();
             dropTargets.forEach((x) => (x.down = false));
           }
         }
       }
 
-      // Lower-left BONUS HOLE -> Mario Bonus Stage!
+      // Lower-left BONUS HOLE -> 太空救援獎勵關
       if (bonusCooldown <= 0 && !ball.inLane && Math.hypot(ball.x - 46, ball.y - 470) < 16) {
         startBonusStage();
         return;
@@ -639,213 +684,100 @@ export function createRetroPinballGame(context) {
       }
     }
 
-    // Smooth camera follow between Upper (0) and Lower (260) screen
-    const targetCam = Math.max(0, Math.min(WORLD_H - VIEW_H, ball.y - VIEW_H * 0.48));
-    camY += (targetCam - camY) * Math.min(1, dt * 8);
+    if (!calm && !ball.inLane) {
+      trail.push([ball.x, ball.y]);
+      if (trail.length > 8) trail.shift();
+    } else trail = [];
   }
 
-  function renderBonus() {
-    ctx.fillStyle = '#000028';
-    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-
-    ctx.fillStyle = '#facc15';
-    ctx.font = 'bold 14px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText(`★ BONUS STAGE ★  ${Math.ceil(bonus.timer)}s`, VIEW_W / 2, 26);
-
-    // Princess at top
-    ctx.font = '24px sans-serif';
-    ctx.fillText('👸', VIEW_W / 2, bonus.princessY);
-
-    // Bricks
-    for (const br of bonus.bricks) {
-      if (!br.alive) continue;
-      ctx.fillStyle = br.color;
-      ctx.fillRect(br.x, br.y, br.w, br.h);
-      ctx.strokeStyle = '#fff';
-      ctx.strokeRect(br.x, br.y, br.w, br.h);
-    }
-
-    // Pixel rescuer platform (Mario tribute)
-    ctx.fillStyle = '#ef4444';
-    ctx.fillRect(bonus.px, bonus.py, bonus.pw, 14);
-    ctx.fillStyle = '#38bdf8';
-    ctx.fillRect(bonus.px + 12, bonus.py + 5, bonus.pw - 24, 9);
-
-    // Ball
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(bonus.bx, bonus.by, 7, 0, Math.PI * 2);
-    ctx.fill();
+  function boardInfo() {
+    const lit = (list, key) => list.filter((o) => o[key]).length;
+    let text = '瞄準蟲洞進入獎勵關';
+    if (message.life > 0) text = message.text;
+    else if (mode === 'bonus') text = '打掉能量磚，接住太空人！';
+    else if (ball?.inLane) text = charging ? '蓄力中，放開發射！' : '按住蓄力，放開發射';
+    else if (Math.floor(time / 4) % 2) text = `點亮 ORBIT　${lit(cards, 'lit')}/5`;
+    return {
+      score,
+      ball: Math.min(3, 4 - ballsLeft),
+      balls: ballsLeft,
+      mult: multiplier,
+      message: text,
+      progress: [
+        `ORBIT 燈　${lit(cards, 'lit')}/5`,
+        `外星人　　${lit(chicks, 'hatched')}/3`,
+        `立靶　　　${lit(dropTargets, 'down')}/3`
+      ],
+      shield: stopperTimer,
+      save: ball?.inLane ? 0 : saveTimer
+    };
   }
 
   function render() {
+    ctx.drawImage(backdrop, 0, 0, L.W, L.H);
+    const tick = Math.floor(time * 12);
+    if (tick !== panelTick || !loop.isRunning()) {
+      panelTick = tick;
+      panelCtx.clearRect(panelBox.x, panelBox.y, panelBox.w, panelBox.h);
+      drawPanel(panelCtx, L, boardInfo(), calm ? 0 : time);
+    }
+    ctx.drawImage(panelCanvas, panelBox.x, panelBox.y, panelCanvas.width / panelScale, panelCanvas.height / panelScale);
+    const t = calm ? 0 : time;
+
     if (mode === 'bonus' && bonus) {
-      renderBonus();
+      ctx.save();
+      ctx.translate(bonusView.x, bonusView.y);
+      ctx.scale(bonusView.k, bonusView.k);
+      ctx.beginPath();
+      ctx.rect(0, 0, VIEW_W, VIEW_H);
+      ctx.clip();
+      drawRescue(ctx, VIEW_W, VIEW_H, bonus, t);
+      ctx.restore();
       return;
     }
 
-    ctx.fillStyle = '#070a1c';
-    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-
-    ctx.save();
-    ctx.translate(0, -Math.round(camY));
-
-    // Classic NES table zones background tint
-    ctx.fillStyle = 'rgba(236, 72, 153, 0.05)';
-    ctx.fillRect(14, 28, 302, 340);
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.05)';
-    ctx.fillRect(14, 370, 302, 380);
-
-    // Top multiplier lanes
+    // 貼在檯面上的燈與機關
     for (const l of topLanes) {
-      ctx.fillStyle = l.lit ? '#facc15' : 'rgba(148,163,184,0.22)';
-      ctx.beginPath();
-      ctx.arc(l.x, l.y, 11, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = l.lit ? '#0f172a' : '#94a3b8';
-      ctx.font = 'bold 11px monospace';
-      ctx.textAlign = 'center';
-      ctx.fillText(l.label, l.x, l.y + 4);
+      drawLight(ctx, L, l.x, l.y, 10, '#ffd23a', l.lit);
+      drawLabel(ctx, L, l.label, l.x, l.y, 12, l.lit ? '#3a2400' : '#ffe9a8');
     }
-
-    // Upper-left 5 Poker Cards
     for (const c of cards) {
-      ctx.fillStyle = c.lit ? '#f8fafc' : '#1e293b';
-      ctx.fillRect(c.x - 11, c.y - 10, 22, 20);
-      ctx.strokeStyle = c.lit ? '#f43f5e' : '#475569';
-      ctx.strokeRect(c.x - 11, c.y - 10, 22, 20);
-      ctx.fillStyle = c.lit ? '#ef4444' : '#94a3b8';
-      ctx.font = 'bold 10px monospace';
-      ctx.textAlign = 'center';
-      ctx.fillText(c.label, c.x, c.y + 4);
+      drawTarget(ctx, L, c.x, c.y, 10, 10, 5, c.lit, ['#ffe14a', '#2b3272', '#a86a10', '#141a44']);
+      drawLabel(ctx, L, c.label, c.x, c.y, 13, c.lit ? '#5a2a00' : '#aebcff', 5);
     }
-
-    // Upper-right 3 Chicks
-    ctx.font = '16px sans-serif';
-    ctx.textAlign = 'center';
-    for (const ch of chicks) {
-      ctx.fillText(ch.hatched ? '🐥' : '🥚', ch.x, ch.y + 5);
+    for (const ch of chicks) drawAlien(ctx, L, ch.x, ch.y, ch.hatched, t);
+    drawReactor(ctx, L, slotReels, slotSpinTimer > 0, stopperTimer > 0, t);
+    drawWormhole(ctx, L, 46, 470, t, bonusCooldown <= 0);
+    for (const d of dropTargets) {
+      drawTarget(ctx, L, d.x, d.y, 5, 11, d.down ? 1 : 14, !d.down, ['#ffe14a', '#3a3f66', '#b0780e', '#20244a']);
     }
+    drawPlunger(ctx, L, ball?.inLane ? plungerCharge : 0);
 
-    // Upper 3 Bumpers
-    const bCols = ['#ec4899', '#facc15', '#38bdf8'];
-    for (const b of bumpers) {
-      ctx.fillStyle = b.flash > 0 ? '#ffffff' : bCols[b.state];
-      ctx.beginPath();
-      ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#f8fafc';
-      ctx.lineWidth = 3;
-      ctx.stroke();
+    // 依前後順序繪製，球才會被前方的機關遮住
+    const ballY = ball ? ball.y : 0;
+    const back = bumpers.filter((b) => b.y <= ballY);
+    const front = bumpers.filter((b) => b.y > ballY);
+    back.forEach((b) => drawBumper(ctx, L, b));
+    drawFlipper(ctx, L, 88, 332, leftAngle, 50);
+    drawFlipper(ctx, L, 242, 332, rightAngle, 50);
+    drawFlipper(ctx, L, 92, 704, leftAngle, 54);
+    drawFlipper(ctx, L, 238, 704, rightAngle, 54);
+    if (stopperTimer > 0) drawShield(ctx, L, 165, 728, t, stopperTimer);
+    if (ball && ball.y < 779) {
+      const pull = ball.inLane && ball.y >= 721 ? plungerCharge * 16 : 0;
+      drawBall(ctx, L, ball.x, ball.y + pull, BALL_R, trail);
+      for (const w of WALLS) {
+        // 球貼在護欄後方時，補畫護欄蓋住球的下緣
+        if (w.x1 === w.x2 || w.y1 < 200) continue;
+        const k = (ball.x - w.x1) / (w.x2 - w.x1);
+        if (k < -0.1 || k > 1.1) continue;
+        const gap = w.y1 + (w.y2 - w.y1) * k - ball.y;
+        if (gap > 0 && gap < 34) drawWall(ctx, L, w);
+      }
     }
+    front.forEach((b) => drawBumper(ctx, L, b));
 
-    // Lower 3-Reel Slot Machine
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(112, 466, 106, 38);
-    ctx.strokeStyle = '#facc15';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(112, 466, 106, 38);
-    ctx.font = 'bold 18px sans-serif';
-    ctx.textAlign = 'center';
-    for (let i = 0; i < 3; i++) {
-      ctx.fillStyle = '#f8fafc';
-      ctx.fillText(SLOT_SYMS[slotReels[i]], 132 + i * 33, 492);
-    }
-
-    // Lower-left BONUS HOLE
-    ctx.fillStyle = '#facc15';
-    ctx.beginPath();
-    ctx.arc(46, 470, 15, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#0f172a';
-    ctx.font = 'bold 9px monospace';
-    ctx.fillText('BONUS', 46, 473);
-
-    // Lower-right 3 Drop Targets
-    for (const dtg of dropTargets) {
-      ctx.fillStyle = dtg.down ? '#334155' : '#22c55e';
-      ctx.fillRect(dtg.x - 6, dtg.y - 10, 12, 20);
-    }
-
-    // Center Stopper Post
-    if (stopperTimer > 0) {
-      ctx.fillStyle = '#22c55e';
-      ctx.beginPath();
-      ctx.arc(165, 728, 13, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-    }
-
-    // Walls
-    ctx.lineWidth = 4;
-    ctx.lineCap = 'round';
-    for (const w of WALLS) {
-      ctx.strokeStyle = w.sling ? '#f43f5e' : '#ec4899';
-      ctx.beginPath();
-      ctx.moveTo(w.x1, w.y1);
-      ctx.lineTo(w.x2, w.y2);
-      ctx.stroke();
-    }
-
-    // Plunger Spring
-    const springH = 34 - plungerCharge * 20;
-    ctx.fillStyle = '#facc15';
-    ctx.fillRect(326, 756 - springH, 14, springH);
-
-    // Both Upper & Lower Flippers
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 9;
-    const drawFlipper = (x, y, ang, len) => {
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
-      ctx.stroke();
-    };
-    drawFlipper(88, 332, leftAngle, 50);
-    drawFlipper(242, 332, rightAngle, 50);
-    drawFlipper(92, 704, leftAngle, 54);
-    drawFlipper(238, 704, rightAngle, 54);
-
-    // Ball
-    if (ball) {
-      ctx.fillStyle = '#f8fafc';
-      ctx.beginPath();
-      ctx.arc(ball.x, ball.y, BALL_R, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#38bdf8';
-      ctx.fillRect(ball.x - 3, ball.y - 3, 3, 3);
-    }
-
-    // Floating score texts
-    ctx.font = 'bold 12px monospace';
-    ctx.textAlign = 'center';
-    for (const ft of floatTexts) {
-      ctx.fillStyle = ft.color;
-      ctx.fillText(ft.text, ft.x, ft.y);
-    }
-
-    ctx.restore();
-
-    // Fixed Top HUD Overlay
-    ctx.fillStyle = 'rgba(7, 10, 28, 0.85)';
-    ctx.fillRect(0, 0, VIEW_W, 24);
-    ctx.fillStyle = '#facc15';
-    ctx.font = 'bold 11px monospace';
-    ctx.textAlign = 'left';
-    ctx.fillText(`倍率 ${multiplier}X${stopperTimer > 0 ? ` · 🛡️護柱 ${Math.ceil(stopperTimer)}s` : ''}${saveTimer > 0 && !ball?.inLane ? ` · 救球 ${Math.ceil(saveTimer)}s` : ''}`, 10, 16);
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillText('⚪'.repeat(Math.max(0, ballsLeft)), VIEW_W - 10, 16);
-
-    if (ball?.inLane) {
-      ctx.fillStyle = 'rgba(248, 250, 252, 0.88)';
-      ctx.font = 'bold 12px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('按住「⚡ 動作 / 空白鍵」蓄力發射上層！', VIEW_W / 2 - 14, VIEW_H - 18);
-    }
+    for (const ft of floatTexts) drawFloat(ctx, L, ft);
   }
 
   const loop = createGameLoop({ update, render });

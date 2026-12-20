@@ -202,12 +202,18 @@ const THUMB_SCENES = {
     ${ball(160, 146, 19, '#ff4fb0')}
   `,
   'retro-pinball': `
-    <rect width="320" height="180" fill="#070a1c"/>
-    <path d="M58 168 L58 46 Q160 4 262 46 L262 168" fill="none" stroke="#ec4899" stroke-width="5"/>
-    <circle cx="124" cy="68" r="17" fill="#ec4899" stroke="#fff" stroke-width="3"/><circle cx="196" cy="68" r="17" fill="#facc15" stroke="#fff" stroke-width="3"/><circle cx="160" cy="108" r="15" fill="#38bdf8" stroke="#fff" stroke-width="3"/>
-    <line x1="100" y1="148" x2="148" y2="162" stroke="#38bdf8" stroke-width="8" stroke-linecap="round"/>
-    <line x1="220" y1="148" x2="172" y2="162" stroke="#38bdf8" stroke-width="8" stroke-linecap="round"/>
-    <circle cx="160" cy="136" r="7" fill="#ffffff"/>
+    <defs><linearGradient id="g-pin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#231455"/><stop offset="1" stop-color="#1a2f7a"/></linearGradient></defs>
+    <rect width="320" height="180" fill="#05040f"/>
+    <path d="M78 6H242L292 180H28z" fill="#7a8094"/>
+    <path d="M84 12H236L282 180H38z" fill="url(#g-pin)" stroke="#e8324f" stroke-width="4"/>
+    <circle cx="160" cy="74" r="34" fill="#e0637e"/><path d="M128 62a34 34 0 0 1 60-8z" fill="#ffc37a"/><ellipse cx="160" cy="74" rx="56" ry="13" fill="none" stroke="#ffe0a0" stroke-width="5" transform="rotate(-14 160 74)"/>
+    <g fill="#fff"><circle cx="100" cy="34" r="1.5"/><circle cx="226" cy="42" r="1.5"/><circle cx="86" cy="104" r="1.5"/><circle cx="238" cy="112" r="1.5"/><circle cx="160" cy="24" r="1.5"/></g>
+    <ellipse cx="122" cy="61" rx="19" ry="15" fill="#3b7bff"/><rect x="111" y="52" width="23" height="10" fill="#dfe4f2"/><ellipse cx="122" cy="52" rx="19" ry="15" fill="#fffaf0"/><ellipse cx="122" cy="52" rx="15" ry="12" fill="none" stroke="#e0323e" stroke-width="6" stroke-dasharray="6 6"/><circle cx="122" cy="52" r="7" fill="#ffd23a"/>
+    <ellipse cx="202" cy="65" rx="19" ry="15" fill="#3b7bff"/><rect x="191" y="56" width="23" height="10" fill="#dfe4f2"/><ellipse cx="202" cy="56" rx="19" ry="15" fill="#fffaf0"/><ellipse cx="202" cy="56" rx="15" ry="12" fill="none" stroke="#e0323e" stroke-width="6" stroke-dasharray="6 6"/><circle cx="202" cy="56" r="7" fill="#ffd23a"/>
+    <ellipse cx="160" cy="107" rx="21" ry="17" fill="#3b7bff"/><rect x="147" y="98" width="25" height="10" fill="#dfe4f2"/><ellipse cx="160" cy="98" rx="21" ry="17" fill="#fffaf0"/><ellipse cx="160" cy="98" rx="16" ry="13" fill="none" stroke="#e0323e" stroke-width="6" stroke-dasharray="6 6"/><circle cx="160" cy="98" r="8" fill="#ffd23a"/>
+    <path d="M44 132L102 158M276 132L218 158" stroke="#e8324f" stroke-width="6" stroke-linecap="round"/>
+    <path d="M102 158L146 172M218 158L174 172" stroke="#f4f7ff" stroke-width="11" stroke-linecap="round"/>
+    ${ball(160, 144, 9, '#c9d3ea')}
   `,
   'battle-city': `
     <rect width="320" height="180" fill="#090d16"/>

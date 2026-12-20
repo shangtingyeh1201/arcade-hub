@@ -213,12 +213,12 @@ export const GAMES = [
     id: 'retro-pinball',
     title: '紅白機彈珠檯',
     category: 'retro',
-    description: '致敬 1984 FC 彈珠檯！上下雙層舞台、撲克翻牌、拉霸護柱與 BONUS 救公主關！',
+    description: '星際主題立體彈珠檯！雙層擋板、ORBIT 點燈、反應爐轉輪護盾，還有蟲洞太空救援關！',
     icon: '📍',
     theme: 'linear-gradient(135deg, #f59e0b, #ef4444)',
     orientation: 'portrait',
     controls: 'lr',
-    hint: '按住「⚡ 動作 / 空白鍵」蓄力發射；左右鍵、底部大按鍵或點擊螢幕左右側控制上下層擋板！',
+    hint: '按住「⚡ 動作 / 空白鍵」蓄力發射；左右鍵、底部大按鍵或點擊檯面左右側控制上下層擋板！',
     load: () => import('./retro-pinball/index.js').then((m) => m.createRetroPinballGame)
   },
   {

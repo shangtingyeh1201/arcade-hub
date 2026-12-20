@@ -1,4 +1,4 @@
-const CACHE_NAME = 'arcade-hub-v101';
+const CACHE_NAME = 'arcade-hub-v102';
 
 const CORE_ASSETS = [
   './',
@@ -48,6 +48,7 @@ const CORE_ASSETS = [
   './games/bubble-bobble/art.js',
   './games/bubble-bobble/stages.js',
   './games/retro-pinball/index.js',
+  './games/retro-pinball/art.js',
   './games/battle-city/index.js',
   './games/pac-maze/index.js',
   './games/space-invaders/index.js',
