@@ -143,7 +143,7 @@ export const CANDY_LEVELS = [
   {
     level: 9,
     name: '第 9 關 · 雙層冰雪城',
-    moves: 26,
+    moves: 50,
     colors: 6,
     goal: { type: 'jelly' },
     mask: [
@@ -160,7 +160,7 @@ export const CANDY_LEVELS = [
   {
     level: 10,
     name: '第 10 關 · 貓咪王國終極戰',
-    moves: 28,
+    moves: 52,
     colors: 6,
     goal: { type: 'jelly' },
     mask: [
