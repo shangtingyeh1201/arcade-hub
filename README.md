@@ -31,7 +31,7 @@
 - **🧋 台灣特色**
   - 🛗 深夜電梯守則 (`night-elevator`)
   - 🎣 夜市撈金魚 (`goldfish-scoop`)
-  - 🛵 台北機車瀑布 (`scooter-rush`)
+  - 🛵 台北通勤機車 (`taipei-commute`)
   - 🧋 台灣小知識大挑戰 (`taiwan-trivia`)
   - 🏪 看圖猜台灣店家 (`taiwan-shop-guess`)
 
@@ -47,6 +47,21 @@ npm run check
 npm run dev
 # 或使用 Python：python -m http.server 8080
 ```
+
+## 台北通勤機車的路網資料
+
+遊戲一律先用內建快照開局，離線也能玩，不需要任何 API Key。路網與建物來自 OpenStreetMap（© OpenStreetMap contributors，[ODbL](https://www.openstreetmap.org/copyright)）。
+
+```powershell
+# 重新下載並產生 games/taipei-commute/data/ 內的快照（約 5 分鐘）
+npm run snapshot:taipei
+
+# 模擬測試：交通規則、碰撞與三條路線的自動騎乘
+npm run test:taipei
+```
+
+- 擴充區域：在 `games/taipei-commute/config.js` 的 `SNAPSHOT_REGIONS` 加入 `[南, 西, 北, 東]`，再重新產生快照。
+- 改用其他 Overpass 伺服器：把 `.env.example` 複製成 `.env`，修改 `OVERPASS_ENDPOINTS`（只影響快照腳本）。
 
 ## Firebase Firestore 安全規則
 
