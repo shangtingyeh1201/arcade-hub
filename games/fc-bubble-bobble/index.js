@@ -48,7 +48,7 @@ export function createFcBubbleBobbleGame(context) {
   let paused = false;
   let running = false;
 
-  const input = { left: false, right: false, up: false };
+  const input = { left: false, right: false, up: false, fire: false };
   let jumpBuffer = 0;
 
   function tileAt(r, c) {
@@ -402,6 +402,7 @@ export function createFcBubbleBobbleGame(context) {
     if (player) {
       if (player.invuln > 0) player.invuln -= dt;
       if (player.spitCooldown > 0) player.spitCooldown -= dt;
+      if (input.fire) spitBubble();
       if (jumpBuffer > 0) jumpBuffer -= dt;
 
       const moveSpeed = 94 * player.speedMult;
@@ -850,6 +851,7 @@ export function createFcBubbleBobbleGame(context) {
   const onPointerUp = () => {
     input.left = false;
     input.right = false;
+    input.fire = false;
   };
 
   const onKeyExtra = (e) => {
@@ -877,6 +879,7 @@ export function createFcBubbleBobbleGame(context) {
       lives = 3;
       input.left = false;
       input.right = false;
+      input.fire = false;
       input.up = false;
       running = true;
       paused = false;
@@ -890,6 +893,7 @@ export function createFcBubbleBobbleGame(context) {
       paused = true;
       input.left = false;
       input.right = false;
+      input.fire = false;
       input.up = false;
       audio.stopBgm();
       cancelLoop();
@@ -922,8 +926,9 @@ export function createFcBubbleBobbleGame(context) {
       else if (action === 'up') {
         input.up = pressed;
         if (pressed) jumpBuffer = 0.12;
-      } else if (action === 'action' && pressed) {
-        spitBubble();
+      } else if (action === 'action') {
+        input.fire = pressed; // 按住可連續吐泡
+        if (pressed) spitBubble();
       }
     }
   };

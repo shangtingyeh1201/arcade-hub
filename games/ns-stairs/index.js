@@ -20,6 +20,7 @@ export function createNsStairsGame(context) {
   const SPIKE_H = 14;
   const PLAT_H = 14;
   const MAX_HP = 12;
+  const MAX_DOWN_SHIFT = 150; // 下樓梯相鄰平台的最大水平位移，確保一定跳得到
 
   const { canvas, ctx, toLocalCoords } = createRetroCanvas(container, WIDTH, HEIGHT);
 
@@ -130,7 +131,10 @@ export function createNsStairsGame(context) {
     const w = mode === 'down' ? 88 : 78;
     const minX = PLAY_LEFT + 6;
     const maxX = PLAY_RIGHT - w - 6;
-    const x = forcedType === 'start' ? WIDTH / 2 - w / 2 : minX + Math.random() * (maxX - minX);
+    const prev = mode === 'down' ? platforms[platforms.length - 1] : null;
+    const lo = prev ? Math.max(minX, prev.x - MAX_DOWN_SHIFT) : minX;
+    const hi = prev ? Math.min(maxX, prev.x + MAX_DOWN_SHIFT) : maxX;
+    const x = forcedType === 'start' ? WIDTH / 2 - w / 2 : lo + Math.random() * (hi - lo);
     const type =
       forcedType === 'start'
         ? 'normal'

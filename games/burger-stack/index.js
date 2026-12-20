@@ -45,6 +45,7 @@ export function createBurgerStackGame(context) {
   let shakeTimer = 0;
   let shakeAmp = 0;
   let skyTime = 0;
+  let dropGuard = 0; // 放料後的短暫間隔，避免手機誤觸雙擊直接失敗
 
   function triggerShake(amp = 4, dur = 0.14) {
     shakeAmp = Math.max(shakeAmp, amp);
@@ -99,6 +100,7 @@ export function createBurgerStackGame(context) {
     shakeTimer = 0;
     shakeAmp = 0;
     skyTime = 0;
+    dropGuard = 0;
     stack = [
       {
         x: WIDTH / 2 - MAX_WIDTH / 2,
@@ -120,7 +122,8 @@ export function createBurgerStackGame(context) {
   }
 
   function dropLayer() {
-    if (!moving || !loop.isRunning() || loop.isPaused()) return;
+    if (!moving || dropGuard > 0 || !loop.isRunning() || loop.isPaused()) return;
+    dropGuard = 0.18;
     const top = stack[stack.length - 1];
     const left = Math.max(moving.x, top.x);
     const right = Math.min(moving.x + moving.w, top.x + top.w);
@@ -241,6 +244,7 @@ export function createBurgerStackGame(context) {
 
   function update(dt) {
     skyTime += dt;
+    dropGuard = Math.max(0, dropGuard - dt);
     if (shakeTimer > 0) {
       shakeTimer = Math.max(0, shakeTimer - dt);
       if (shakeTimer <= 0) shakeAmp = 0;

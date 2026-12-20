@@ -16,6 +16,8 @@ export function createTetrisGame(context) {
   const BOARD_X = 16;
   const BOARD_Y = 20;
   const SIDE_X = BOARD_X + COLS * CELL + 14;
+  const HOLD_Y = 180;
+  const AI_Y = 326;
   const WIDTH = 340;
   const HEIGHT = BOARD_Y * 2 + ROWS * CELL; // 440
 
@@ -47,6 +49,10 @@ export function createTetrisGame(context) {
   let dropTimer = 0;
   let lockTimer = 0;
   let lockResets = 0;
+  let pieceSeq = 0;
+  let flashRows = [];
+  let flashTimer = 0;
+  let floatText = null;
   let dasTimer = 0;
   let dasDir = 0;
   let aiEnabled = false;
@@ -162,7 +168,7 @@ export function createTetrisGame(context) {
   }
 
   function popBag() {
-    if (bag.length < 2) refillBag();
+    if (bag.length < 4) refillBag(); // 保留足夠數量供 NEXT 預覽
     return bag.shift();
   }
 
@@ -194,6 +200,7 @@ export function createTetrisGame(context) {
     const key = nextKey || popBag();
     nextKey = popBag();
     current = makePiece(key);
+    pieceSeq++;
     holdUsed = false;
     dropTimer = 0;
     lockTimer = 0;
@@ -224,6 +231,9 @@ export function createTetrisGame(context) {
     usedAi = false;
     aiPlan = null;
     aiTimer = 0;
+    flashRows = [];
+    flashTimer = 0;
+    floatText = null;
     input.left = false;
     input.right = false;
     input.down = false;
@@ -245,11 +255,15 @@ export function createTetrisGame(context) {
   function tryRotate() {
     if (!current || !loop.isRunning() || loop.isPaused()) return;
     const rotated = rotateMatrix(current.mat);
-    const kicks = [0, -1, 1, -2, 2];
-    for (const kx of kicks) {
-      if (!collides(current, kx, 0, rotated)) {
+    // 先試左右位移，再試往上頂一格，貼地或靠牆時也轉得動
+    const kicks = [[0, 0], [-1, 0], [1, 0], [-2, 0], [2, 0], [0, -1], [-1, -1], [1, -1]];
+    for (const [kx, ky] of kicks) {
+      if (ky && lockResets >= MAX_LOCK_RESETS) break; // 防止無限旋轉拖延
+      if (!collides(current, kx, ky, rotated)) {
         current.mat = rotated;
         current.x += kx;
+        current.y += ky;
+        if (ky) lockResets++;
         resetLockDelayIfGrounded();
         sfx.blip();
         return;
@@ -290,6 +304,10 @@ export function createTetrisGame(context) {
 
     // Clear full lines
     let cleared = 0;
+    const fullRows = [];
+    board.forEach((row, r) => {
+      if (row.every((cell) => cell !== null)) fullRows.push(r);
+    });
     for (let r = ROWS - 1; r >= 0; r--) {
       if (board[r].every((cell) => cell !== null)) {
         board.splice(r, 1);
@@ -301,7 +319,11 @@ export function createTetrisGame(context) {
 
     if (cleared > 0) {
       const ptsTable = [0, 100, 300, 500, 800];
-      score += ptsTable[cleared] * level;
+      const pts = ptsTable[cleared] * level;
+      score += pts;
+      flashRows = fullRows;
+      flashTimer = 0.22;
+      floatText = { text: cleared === 4 ? `四行全消 +${pts}` : `+${pts}`, y: BOARD_Y + fullRows[0] * CELL, life: 0.9 };
       lines += cleared;
       level = 1 + Math.floor(lines / 10);
       onScore(score);
@@ -340,6 +362,12 @@ export function createTetrisGame(context) {
   }
 
   function update(dt) {
+    flashTimer = Math.max(0, flashTimer - dt);
+    if (floatText) {
+      floatText.y -= 26 * dt;
+      floatText.life -= dt;
+      if (floatText.life <= 0) floatText = null;
+    }
     if (!current) return;
 
     // 🤖 高速 AI 自動示範模式
@@ -417,14 +445,13 @@ export function createTetrisGame(context) {
     ctx.restore();
   }
 
-  function drawMiniPiece(key, bx, by) {
+  function drawMiniPiece(key, bx, by, sz = 14, boxH = 56) {
     if (!key) return;
     const def = SHAPES[key];
-    const sz = 14;
     const w = def.mat[0].length * sz;
     const h = def.mat.length * sz;
     const sx = bx + (78 - w) / 2;
-    const sy = by + (56 - h) / 2;
+    const sy = by + (boxH - h) / 2;
     for (let r = 0; r < def.mat.length; r++) {
       for (let c = 0; c < def.mat[r].length; c++) {
         if (def.mat[r][c]) {
@@ -490,6 +517,23 @@ export function createTetrisGame(context) {
       }
     }
 
+    if (flashTimer > 0) {
+      ctx.fillStyle = `rgba(255,255,255,${(flashTimer / 0.22) * 0.7})`;
+      for (const r of flashRows) ctx.fillRect(BOARD_X, BOARD_Y + r * CELL, COLS * CELL, CELL);
+    }
+    if (floatText) {
+      ctx.globalAlpha = Math.min(1, floatText.life * 2);
+      ctx.font = 'bold 18px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#090d16';
+      ctx.strokeText(floatText.text, BOARD_X + (COLS * CELL) / 2, floatText.y);
+      ctx.fillStyle = '#facc15';
+      ctx.fillText(floatText.text, BOARD_X + (COLS * CELL) / 2, floatText.y);
+      ctx.globalAlpha = 1;
+      ctx.lineWidth = 1;
+    }
+
     // Side panel: NEXT, HOLD, LINES, LEVEL
     ctx.fillStyle = '#94a3b8';
     ctx.font = 'bold 11px monospace';
@@ -497,49 +541,51 @@ export function createTetrisGame(context) {
 
     ctx.fillText('NEXT', SIDE_X, 32);
     ctx.fillStyle = '#172033';
-    ctx.fillRect(SIDE_X, 38, 78, 56);
+    ctx.fillRect(SIDE_X, 38, 78, 118);
     ctx.strokeStyle = '#334155';
-    ctx.strokeRect(SIDE_X, 38, 78, 56);
+    ctx.strokeRect(SIDE_X, 38, 78, 118);
     drawMiniPiece(nextKey, SIDE_X, 38);
+    drawMiniPiece(bag[0], SIDE_X, 90, 9, 32);
+    drawMiniPiece(bag[1], SIDE_X, 122, 9, 32);
 
     ctx.fillStyle = '#94a3b8';
-    ctx.fillText('HOLD (C)', SIDE_X, 118);
+    ctx.fillText('HOLD (C)', SIDE_X, HOLD_Y - 6);
     ctx.fillStyle = '#172033';
-    ctx.fillRect(SIDE_X, 124, 78, 56);
+    ctx.fillRect(SIDE_X, HOLD_Y, 78, 56);
     ctx.strokeStyle = '#334155';
-    ctx.strokeRect(SIDE_X, 124, 78, 56);
-    drawMiniPiece(holdKey, SIDE_X, 124);
+    ctx.strokeRect(SIDE_X, HOLD_Y, 78, 56);
+    drawMiniPiece(holdKey, SIDE_X, HOLD_Y);
 
     ctx.fillStyle = '#94a3b8';
-    ctx.fillText('LEVEL', SIDE_X, 214);
+    ctx.fillText('LEVEL', SIDE_X, 254);
     ctx.fillStyle = '#38bdf8';
     ctx.font = 'bold 18px monospace';
-    ctx.fillText(String(level), SIDE_X, 236);
+    ctx.fillText(String(level), SIDE_X, 273);
 
     ctx.fillStyle = '#94a3b8';
     ctx.font = 'bold 11px monospace';
-    ctx.fillText('LINES', SIDE_X, 274);
+    ctx.fillText('LINES', SIDE_X, 294);
     ctx.fillStyle = '#facc15';
     ctx.font = 'bold 18px monospace';
-    ctx.fillText(String(lines), SIDE_X, 296);
+    ctx.fillText(String(lines), SIDE_X, 313);
 
     if (canUseAi) {
       // 🤖 葉尚庭專屬 AI 示範切換鈕
       ctx.fillStyle = aiEnabled ? '#16a34a' : '#1e293b';
-      ctx.fillRect(SIDE_X, 312, 78, 28);
+      ctx.fillRect(SIDE_X, AI_Y, 78, 28);
       ctx.strokeStyle = aiEnabled ? '#4ade80' : '#38bdf8';
-      ctx.strokeRect(SIDE_X, 312, 78, 28);
+      ctx.strokeRect(SIDE_X, AI_Y, 78, 28);
       ctx.fillStyle = '#f8fafc';
       ctx.font = 'bold 11px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(aiEnabled ? '🤖 AI 執行中' : '🤖 AI 示範', SIDE_X + 39, 330);
+      ctx.fillText(aiEnabled ? '🤖 AI 執行中' : '🤖 AI 示範', SIDE_X + 39, AI_Y + 18);
     }
 
     ctx.fillStyle = '#64748b';
     ctx.font = '10px sans-serif';
     ctx.textAlign = 'left';
     const tips = ['點一下 旋轉', '左右拖 移動', '下拖 軟降', '下滑 硬降', '上滑 暫存'];
-    tips.forEach((t, i) => ctx.fillText(t, SIDE_X, (canUseAi ? 356 : 326) + i * 14));
+    tips.forEach((t, i) => ctx.fillText(t, SIDE_X, (canUseAi ? 372 : 340) + i * 14));
   }
 
   // ===== 手機觸控手勢：點擊旋轉、左右拖曳逐格移動、下拖軟降、快速下滑硬降、快速上滑暫存 =====
@@ -555,11 +601,11 @@ export function createTetrisGame(context) {
   const onPointerDown = (e) => {
     if (!loop.isRunning() || loop.isPaused()) return;
     const p = toLocalCoords(e.clientX, e.clientY);
-    if (p.x >= SIDE_X && p.y >= 124 && p.y <= 180) {
+    if (p.x >= SIDE_X && p.y >= HOLD_Y - 14 && p.y <= HOLD_Y + 56) {
       holdPiece();
       return;
     }
-    if (canUseAi && p.x >= SIDE_X && p.y >= 312 && p.y <= 340) {
+    if (canUseAi && p.x >= SIDE_X && p.y >= AI_Y && p.y <= AI_Y + 28) {
       toggleAi();
       return;
     }
@@ -570,7 +616,8 @@ export function createTetrisGame(context) {
       lastX: p.x,
       lastY: p.y,
       t: performance.now(),
-      moved: false
+      moved: false,
+      seq: pieceSeq
     };
     try {
       canvas.setPointerCapture?.(e.pointerId);
@@ -595,7 +642,8 @@ export function createTetrisGame(context) {
       gesture.moved = true;
     }
     while (p.y - gesture.lastY >= step) {
-      if (current && !collides(current, 0, 1)) {
+      // 方塊鎖定後，同一次拖曳不再影響下一塊
+      if (gesture.seq === pieceSeq && current && !collides(current, 0, 1)) {
         current.y++;
         score += 1;
         onScore(score);
@@ -611,7 +659,8 @@ export function createTetrisGame(context) {
     const dt = performance.now() - gesture.t;
     const dx = p.x - gesture.sx;
     const dy = p.y - gesture.sy;
-    const vertical = Math.abs(dy) > Math.abs(dx) * 1.4;
+    const samePiece = gesture.seq === pieceSeq;
+    const vertical = samePiece && Math.abs(dy) > Math.abs(dx) * 1.4;
     gesture = null;
     if (!loop.isRunning() || loop.isPaused()) return;
 

@@ -42,6 +42,7 @@ export function createScooterRushGame(context) {
   let flashColor = '#f43f5e';
   let exhaustTimer = 0;
   let pointerStart = null;
+  let lastSafeLane = 1;
   const keyHeld = { left: false, right: false };
 
   function resetGame() {
@@ -69,6 +70,7 @@ export function createScooterRushGame(context) {
     exhaustTimer = 0;
     spawnTimer = 0.55;
     pointerStart = null;
+    lastSafeLane = 1;
     keyHeld.left = false;
     keyHeld.right = false;
     onScore(0);
@@ -130,7 +132,10 @@ export function createScooterRushGame(context) {
       const pickLane = Math.floor(Math.random() * 3);
       obstacles.push({ lane: pickLane, y: -32, kind: 'helmet', emoji: '⛑️', pulse: 0 });
     } else if (Math.random() < twoLaneChance) {
-      const safeLane = Math.floor(Math.random() * 3);
+      // 安全車道每次最多偏移一線，避免連續兩波得橫跨三線才躲得過
+      const options = [lastSafeLane - 1, lastSafeLane, lastSafeLane + 1].filter((l) => l >= 0 && l <= 2);
+      const safeLane = options[Math.floor(Math.random() * options.length)];
+      lastSafeLane = safeLane;
       for (let l = 0; l < 3; l++) {
         if (l === safeLane) continue;
         obstacles.push({
@@ -159,26 +164,34 @@ export function createScooterRushGame(context) {
     pointerStart = toLocalCoords(e.clientX, e.clientY);
   };
 
-  const onPointerUp = (e) => {
+  // 滑動途中就換道，不必等手指離開；可一筆連續換兩道
+  const onPointerMove = (e) => {
+    if (!pointerStart || !loop.isRunning() || loop.isPaused()) return;
+    const p = toLocalCoords(e.clientX, e.clientY);
+    const dx = p.x - pointerStart.x;
+    if (Math.abs(dx) < 26) return;
+    shiftLane(dx < 0 ? -1 : 1);
+    pointerStart = { ...p, swiped: true };
+  };
+
+  const onPointerUp = () => {
     if (!pointerStart || !loop.isRunning() || loop.isPaused()) {
       pointerStart = null;
       return;
     }
-    const end = toLocalCoords(e.clientX, e.clientY);
-    const dx = end.x - pointerStart.x;
-    if (Math.abs(dx) > 22) {
-      shiftLane(dx < 0 ? -1 : 1);
-    } else {
-      shiftLane(pointerStart.x < WIDTH / 2 ? -1 : 1);
-    }
+    if (!pointerStart.swiped) shiftLane(pointerStart.x < WIDTH / 2 ? -1 : 1);
     pointerStart = null;
   };
 
   canvas.addEventListener('pointerdown', onPointerDown);
+  window.addEventListener('pointermove', onPointerMove);
   window.addEventListener('pointerup', onPointerUp);
 
   function update(dt) {
-    if (turboTimer > 0) turboTimer = Math.max(0, turboTimer - dt);
+    if (turboTimer > 0) {
+      turboTimer = Math.max(0, turboTimer - dt);
+      if (turboTimer === 0) invulnTimer = Math.max(invulnTimer, 0.7); // 衝刺結束留一點緩衝
+    }
     if (invulnTimer > 0) invulnTimer = Math.max(0, invulnTimer - dt);
     if (shakeTimer > 0) {
       shakeTimer = Math.max(0, shakeTimer - dt);
@@ -544,6 +557,9 @@ export function createScooterRushGame(context) {
       loop.start();
     },
     pause() {
+      keyHeld.left = false;
+      keyHeld.right = false;
+      pointerStart = null;
       loop.pause();
     },
     resume() {
@@ -552,6 +568,7 @@ export function createScooterRushGame(context) {
     destroy() {
       loop.stop();
       canvas.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       canvas.remove();
     },

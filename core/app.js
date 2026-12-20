@@ -474,6 +474,7 @@ async function launchGame(gameMeta) {
 function pauseGame() {
   if (!activeGameInstance || isPaused || isGameOver) return;
   isPaused = true;
+  deliveredKeys.clear(); // 繼續遊戲時仍按住的按鍵可重新生效
   activeGameInstance.pause();
   pauseOverlay.classList.remove('hidden');
 }
@@ -486,6 +487,7 @@ function resumeGame() {
 }
 
 function restartGame() {
+  deliveredKeys.clear();
   if (!activeGameMeta || !activeGameInstance) return;
   isPaused = false;
   isGameOver = false;
@@ -499,6 +501,7 @@ function restartGame() {
 }
 
 function teardownActiveGame() {
+  deliveredKeys.clear();
   launchSeq++; // 讓尚在載入中的遊戲作廢
   if (activeGameInstance) {
     try {
@@ -552,6 +555,9 @@ const KEY_TO_ACTION = {
   Enter: 'action'
 };
 
+// 已送進遊戲的按鍵；長按產生的重複事件不再送出，避免連續硬降、連續放料等誤觸
+const deliveredKeys = new Set();
+
 window.addEventListener('keydown', (e) => {
   if (!activeGameInstance) return;
 
@@ -565,11 +571,15 @@ window.addEventListener('keydown', (e) => {
   const action = KEY_TO_ACTION[e.code];
   if (action) {
     e.preventDefault();
+    if (e.repeat && deliveredKeys.has(e.code)) return;
+    if (isPaused || isGameOver) return;
+    deliveredKeys.add(e.code);
     dispatchGameInput(action, true);
   }
 });
 
 window.addEventListener('keyup', (e) => {
+  deliveredKeys.delete(e.code);
   if (!activeGameInstance) return;
   const action = KEY_TO_ACTION[e.code];
   if (action) {

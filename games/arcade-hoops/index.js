@@ -13,6 +13,9 @@ export function createArcadeHoopsGame(context) {
   const HEIGHT = 500;
   const DURATION = 45;
   const GRAVITY = 780;
+  const MIN_LIFT = -700; // 低於這個力道球到不了籃框高度
+  const MAX_LIFT = -830;
+  const TAP_LIFT = -735;
 
   const { canvas, ctx, toLocalCoords } = createRetroCanvas(container, WIDTH, HEIGHT);
 
@@ -110,15 +113,25 @@ export function createArcadeHoopsGame(context) {
 
   function computeSwipeVelocity(dx, dy) {
     return {
-      vx: Math.max(-360, Math.min(360, dx * 2.15)),
-      vy: Math.max(-795, Math.min(-430, dy * 3.85 - 220))
+      vx: Math.max(-360, Math.min(360, dx * 1.35)),
+      vy: Math.max(MAX_LIFT, Math.min(MIN_LIFT, dy * 1.1 - 640))
     };
+  }
+
+  /** 以指定力道投球時，球落回籃框高度所需的時間 */
+  function flightTime(vy) {
+    const rise = ball.y - hoopY;
+    return (-vy + Math.sqrt(Math.max(0, vy * vy - 2 * GRAVITY * rise))) / GRAVITY;
+  }
+
+  function shootAt(targetX) {
+    shootWithVelocity((targetX - ball.x) / flightTime(TAP_LIFT), TAP_LIFT);
   }
 
   function shootWithVelocity(vx, vy) {
     if (!ball || ball.thrown) return;
     ball.vx = Math.max(-360, Math.min(360, vx));
-    ball.vy = Math.max(-795, Math.min(-430, vy));
+    ball.vy = Math.max(MAX_LIFT, Math.min(MIN_LIFT, vy));
     ball.spin = (ball.vx * 0.028) + (ball.vx >= 0 ? 5 : -5);
     ball.thrown = true;
     sfx.jump();
@@ -149,14 +162,19 @@ export function createArcadeHoopsGame(context) {
       const vel = computeSwipeVelocity(dx, dy);
       shootWithVelocity(vel.vx, vel.vy);
     } else if (Math.hypot(dx, dy) < 16) {
-      const tx = end.x - ball.x;
-      shootWithVelocity(tx * 1.48, -665);
+      shootAt(end.x);
     }
+  };
+
+  const onPointerCancel = () => {
+    dragStart = null;
+    dragCurr = null;
   };
 
   canvas.addEventListener('pointerdown', onPointerDown);
   canvas.addEventListener('pointermove', onPointerMove);
   window.addEventListener('pointerup', onPointerUp);
+  window.addEventListener('pointercancel', onPointerCancel);
 
   function update(dt) {
     timeLeft -= dt;
@@ -260,7 +278,8 @@ export function createArcadeHoopsGame(context) {
       const dx = ball.x - rx;
       const dy = ball.y - hoopY;
       const dist = Math.hypot(dx, dy);
-      if (dist < ball.r + 4 && dist > 0.1) {
+      // 上升途中球在籃框前方，落下時才會碰框
+      if (ball.vy > 0 && dist < ball.r + 4 && dist > 0.1) {
         ball.hitRim = true;
         const nx = dx / dist;
         const ny = dy / dist;
@@ -435,13 +454,13 @@ export function createArcadeHoopsGame(context) {
       const dy = dragCurr.y - dragStart.y;
       if (dy < -16) {
         const vel = computeSwipeVelocity(dx, dy);
-        for (let step = 1; step <= 8; step++) {
+        for (let step = 1; step <= 14; step++) {
           const t = step * 0.055;
           const px = ball.x + vel.vx * t;
           const py = ball.y + vel.vy * t + 0.5 * GRAVITY * t * t;
-          ctx.fillStyle = `rgba(250, 204, 21, ${0.85 - step * 0.09})`;
+          ctx.fillStyle = `rgba(250, 204, 21, ${0.85 - step * 0.05})`;
           ctx.beginPath();
-          ctx.arc(px, py, Math.max(2, 5.2 - step * 0.42), 0, Math.PI * 2);
+          ctx.arc(px, py, Math.max(2, 5.2 - step * 0.22), 0, Math.PI * 2);
           ctx.fill();
         }
       }
@@ -533,6 +552,7 @@ export function createArcadeHoopsGame(context) {
       loop.start();
     },
     pause() {
+      onPointerCancel();
       loop.pause();
     },
     resume() {
@@ -543,12 +563,14 @@ export function createArcadeHoopsGame(context) {
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerCancel);
       canvas.remove();
     },
     handleInput(action, pressed) {
       if (!pressed || !loop.isRunning() || loop.isPaused() || !ball || ball.thrown) return;
       if (action === 'action' || action === 'up') {
-        shootWithVelocity((hoopX - ball.x) * 1.42, -670);
+        // 對準籃框目前的位置並帶一點誤差；籃框移動時要自己抓提前量
+        shootAt(hoopX + (Math.random() - 0.5) * 30);
       }
     }
   };
