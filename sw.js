@@ -1,4 +1,4 @@
-const CACHE_NAME = 'arcade-hub-v94';
+const CACHE_NAME = 'arcade-hub-v95';
 
 const CORE_ASSETS = [
   './',
@@ -80,9 +80,10 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// Network-first for HTML/JS so updates appear quickly, fallback to cache offline
+// Network-first for same-origin HTML/JS/CSS only; NEVER intercept cross-origin APIs (Firebase/Firestore streaming)
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+  if (!event.request.url.startsWith(self.location.origin)) return;
 
   event.respondWith(
     fetch(event.request, { cache: 'no-cache' })
