@@ -13,24 +13,36 @@ export function createTetrisGame(context) {
   const COLS = 10;
   const ROWS = 20;
   const CELL = 20;
-  const BOARD_X = 16;
-  const BOARD_Y = 20;
-  const SIDE_X = BOARD_X + COLS * CELL + 14;
-  const HOLD_Y = 180;
-  const AI_Y = 326;
-  const WIDTH = 340;
-  const HEIGHT = BOARD_Y * 2 + ROWS * CELL; // 440
+  const BOARD_Y = 8;
+  const HEIGHT = BOARD_Y * 2 + ROWS * CELL; // 416
+
+  // 寬畫面：HOLD 在左、NEXT 在右的三欄版面；手機：單一窄側欄，棋盤盡量放大
+  const COMPACT = (container.clientWidth || 0) < (container.clientHeight || 0) * 1.02;
+  const BOARD_X = COMPACT ? 8 : 106;
+  const SIDE_X = BOARD_X + COLS * CELL + 12;
+  const SIDE_W = COMPACT ? 60 : 86;
+  const WIDTH = SIDE_X + SIDE_W + 4;
+  const NEXT = { x: SIDE_X, y: 4, w: SIDE_W, h: COMPACT ? 138 : 190 };
+  const HOLD = COMPACT ? { x: SIDE_X, y: 150, w: SIDE_W, h: 74 } : { x: 4, y: 4, w: 86, h: 84 };
+  const STATS = { x: HOLD.x, y: HOLD.y + HOLD.h + 8, w: HOLD.w, h: 122 };
+  const AI = { x: HOLD.x, y: STATS.y + STATS.h + 8, w: HOLD.w, h: 34 };
+
+  const FONT = '-apple-system, "Segoe UI", "Noto Sans TC", "Microsoft JhengHei", sans-serif';
 
   const { canvas, ctx, toLocalCoords } = createRetroCanvas(container, WIDTH, HEIGHT);
+  // 面板直接浮在遊戲主題背景上，不需要外層黑框
+  canvas.style.background = 'transparent';
+  canvas.style.border = 'none';
+  canvas.style.boxShadow = 'none';
 
   const SHAPES = {
-    I: { color: '#38bdf8', mat: [[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]] },
-    O: { color: '#facc15', mat: [[1,1],[1,1]] },
-    T: { color: '#a855f7', mat: [[0,1,0],[1,1,1],[0,0,0]] },
-    S: { color: '#22c55e', mat: [[0,1,1],[1,1,0],[0,0,0]] },
-    Z: { color: '#ef4444', mat: [[1,1,0],[0,1,1],[0,0,0]] },
-    J: { color: '#3b82f6', mat: [[1,0,0],[1,1,1],[0,0,0]] },
-    L: { color: '#f97316', mat: [[0,0,1],[1,1,1],[0,0,0]] }
+    I: { color: '#1fc8f5', mat: [[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]] },
+    O: { color: '#ffc81f', mat: [[1,1],[1,1]] },
+    T: { color: '#b13df0', mat: [[0,1,0],[1,1,1],[0,0,0]] },
+    S: { color: '#4fd126', mat: [[0,1,1],[1,1,0],[0,0,0]] },
+    Z: { color: '#f0304f', mat: [[1,1,0],[0,1,1],[0,0,0]] },
+    J: { color: '#2f5cf5', mat: [[1,0,0],[1,1,1],[0,0,0]] },
+    L: { color: '#ff8a1a', mat: [[0,0,1],[1,1,1],[0,0,0]] }
   };
   const PIECE_KEYS = Object.keys(SHAPES);
 
@@ -53,6 +65,12 @@ export function createTetrisGame(context) {
   let flashRows = [];
   let flashTimer = 0;
   let floatText = null;
+  // 純視覺效果
+  const TRAIL_LIFE = 0.22;
+  let particles = [];
+  let trails = [];
+  let bump = 0;
+  let clock = 0;
   let dasTimer = 0;
   let dasDir = 0;
   let aiEnabled = false;
@@ -234,6 +252,9 @@ export function createTetrisGame(context) {
     flashRows = [];
     flashTimer = 0;
     floatText = null;
+    particles = [];
+    trails = [];
+    bump = 0;
     input.left = false;
     input.right = false;
     input.down = false;
@@ -308,6 +329,21 @@ export function createTetrisGame(context) {
     board.forEach((row, r) => {
       if (row.every((cell) => cell !== null)) fullRows.push(r);
     });
+    for (const r of fullRows) {
+      board[r].forEach((color, c) => {
+        for (let i = 0; i < 3; i++) {
+          particles.push({
+            x: BOARD_X + (c + 0.5) * CELL,
+            y: BOARD_Y + (r + 0.5) * CELL,
+            vx: (Math.random() - 0.5) * 190,
+            vy: -40 - Math.random() * 150,
+            size: 4 + Math.random() * 6,
+            life: 0.4 + Math.random() * 0.35,
+            color
+          });
+        }
+      });
+    }
     for (let r = ROWS - 1; r >= 0; r--) {
       if (board[r].every((cell) => cell !== null)) {
         board.splice(r, 1);
@@ -323,9 +359,11 @@ export function createTetrisGame(context) {
       score += pts;
       flashRows = fullRows;
       flashTimer = 0.22;
-      floatText = { text: cleared === 4 ? `四行全消 +${pts}` : `+${pts}`, y: BOARD_Y + fullRows[0] * CELL, life: 0.9 };
+      floatText = { text: cleared === 4 ? `四行全消 +${pts}` : `+${pts}`, y: Math.max(BOARD_Y + 60, BOARD_Y + fullRows[0] * CELL), life: 0.9 };
       lines += cleared;
-      level = 1 + Math.floor(lines / 10);
+      const newLevel = 1 + Math.floor(lines / 10);
+      if (newLevel > level) floatText = { ...floatText, text: `升到等級 ${newLevel}`, life: 1.2 };
+      level = newLevel;
       onScore(score);
       vibrate(cleared === 4 ? [20, 40, 20] : 25);
       if (cleared === 4) sfx.powerup();
@@ -339,10 +377,15 @@ export function createTetrisGame(context) {
 
   function hardDrop() {
     if (!current || !loop.isRunning() || loop.isPaused()) return;
-    let dist = 0;
-    while (!collides(current, 0, 1)) {
-      current.y++;
-      dist++;
+    const fromY = current.y;
+    while (!collides(current, 0, 1)) current.y++;
+    const dist = current.y - fromY;
+    if (dist > 1) {
+      for (let c = 0; c < current.mat[0].length; c++) {
+        const top = current.mat.findIndex((row) => row[c]);
+        if (top >= 0) trails.push({ x: current.x + c, y0: Math.max(0, fromY + top), y1: current.y + top, life: TRAIL_LIFE });
+      }
+      bump = 1;
     }
     score += dist * 2;
     onScore(score);
@@ -362,7 +405,18 @@ export function createTetrisGame(context) {
   }
 
   function update(dt) {
+    clock += dt;
+    bump = Math.max(0, bump - dt * 9);
     flashTimer = Math.max(0, flashTimer - dt);
+    for (const p of particles) {
+      p.vy += 620 * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= dt;
+    }
+    particles = particles.filter((p) => p.life > 0);
+    for (const t of trails) t.life -= dt;
+    trails = trails.filter((t) => t.life > 0);
     if (floatText) {
       floatText.y -= 26 * dt;
       floatText.life -= dt;
@@ -433,159 +487,387 @@ export function createTetrisGame(context) {
     }
   }
 
-  function drawCell(px, py, size, color, alpha = 1) {
-    ctx.save();
-    ctx.globalAlpha = alpha;
+  function roundRect(g, x, y, w, h, r) {
+    g.beginPath();
+    if (g.roundRect) g.roundRect(x, y, w, h, r);
+    else g.rect(x, y, w, h);
+  }
+
+  // ===== 稜面方塊：每種顏色預先畫成一張貼圖 =====
+  const SPRITE = 72;
+  const sprites = new Map();
+  function getSprite(color) {
+    if (sprites.has(color)) return sprites.get(color);
+    const cv = document.createElement('canvas');
+    cv.width = SPRITE;
+    cv.height = SPRITE;
+    const g = cv.getContext('2d');
+    const S = SPRITE;
+    const e = S * 0.17;
+    const face = (pts, fill) => {
+      g.fillStyle = fill;
+      g.beginPath();
+      pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+      g.closePath();
+      g.fill();
+    };
+    g.save();
+    roundRect(g, 1.5, 1.5, S - 3, S - 3, 7);
+    g.clip();
+    g.fillStyle = color;
+    g.fillRect(0, 0, S, S);
+    face([[0, 0], [S, 0], [S - e, e], [e, e]], 'rgba(255,255,255,0.62)');
+    face([[0, 0], [e, e], [e, S - e], [0, S]], 'rgba(255,255,255,0.28)');
+    face([[S, 0], [S, S], [S - e, S - e], [S - e, e]], 'rgba(0,0,0,0.26)');
+    face([[0, S], [e, S - e], [S - e, S - e], [S, S]], 'rgba(0,0,0,0.46)');
+    const shine = g.createLinearGradient(e, e, S - e, S - e);
+    shine.addColorStop(0, 'rgba(255,255,255,0.34)');
+    shine.addColorStop(0.5, 'rgba(255,255,255,0.04)');
+    shine.addColorStop(1, 'rgba(0,0,0,0.16)');
+    g.fillStyle = shine;
+    g.fillRect(e, e, S - e * 2, S - e * 2);
+    g.restore();
+    sprites.set(color, cv);
+    return cv;
+  }
+
+  function drawCell(px, py, size, color) {
+    ctx.drawImage(getSprite(color), px, py, size, size);
+  }
+
+  function drawGhostCell(px, py, color) {
+    ctx.globalAlpha = 0.2;
     ctx.fillStyle = color;
-    ctx.fillRect(px + 1, py + 1, size - 2, size - 2);
-    ctx.fillStyle = 'rgba(255,255,255,0.3)';
-    ctx.fillRect(px + 1, py + 1, size - 2, 3);
-    ctx.fillStyle = 'rgba(0,0,0,0.3)';
-    ctx.fillRect(px + 1, py + size - 4, size - 2, 3);
-    ctx.restore();
+    ctx.fillRect(px + 1.5, py + 1.5, CELL - 3, CELL - 3);
+    ctx.globalAlpha = 0.95;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.4;
+    ctx.strokeRect(px + 2, py + 2, CELL - 4, CELL - 4);
+    ctx.globalAlpha = 1;
   }
 
-  function drawMiniPiece(key, bx, by, sz = 14, boxH = 56) {
+  // 依實際佔用的格子置中，不受矩陣空白列影響
+  function drawMiniPiece(key, cx, cy, sz, alpha = 1) {
     if (!key) return;
-    const def = SHAPES[key];
-    const w = def.mat[0].length * sz;
-    const h = def.mat.length * sz;
-    const sx = bx + (78 - w) / 2;
-    const sy = by + (boxH - h) / 2;
-    for (let r = 0; r < def.mat.length; r++) {
-      for (let c = 0; c < def.mat[r].length; c++) {
-        if (def.mat[r][c]) {
-          drawCell(sx + c * sz, sy + r * sz, sz, def.color);
-        }
-      }
-    }
+    const { mat, color } = SHAPES[key];
+    const cells = [];
+    mat.forEach((row, r) => row.forEach((v, c) => v && cells.push([c, r])));
+    const xs = cells.map(([c]) => c);
+    const ys = cells.map(([, r]) => r);
+    const ox = cx - ((Math.min(...xs) + Math.max(...xs) + 1) / 2) * sz;
+    const oy = cy - ((Math.min(...ys) + Math.max(...ys) + 1) / 2) * sz;
+    ctx.globalAlpha = alpha;
+    for (const [c, r] of cells) drawCell(ox + c * sz, oy + r * sz, sz, color);
+    ctx.globalAlpha = 1;
   }
 
-  function render() {
-    ctx.fillStyle = '#090d16';
-    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+  // ===== 靜態機殼（發光外框、面板、格線）：只畫一次 =====
+  const STRIP = 20;
+  function buildHousing() {
+    const cv = document.createElement('canvas');
+    cv.width = canvas.width;
+    cv.height = canvas.height;
+    const g = cv.getContext('2d');
+    const k = canvas.width / WIDTH;
+    g.setTransform(k, 0, 0, k, 0, 0);
+    const bw = COLS * CELL;
+    const bh = ROWS * CELL;
 
-    // Playfield border & grid
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(BOARD_X, BOARD_Y, COLS * CELL, ROWS * CELL);
-    ctx.strokeStyle = '#334155';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(BOARD_X - 1, BOARD_Y - 1, COLS * CELL + 2, ROWS * CELL + 2);
+    const frame = (x, y, w, h, title) => {
+      const grad = g.createLinearGradient(0, y, 0, y + h);
+      grad.addColorStop(0, '#a6fff2');
+      grad.addColorStop(0.5, '#35dfd8');
+      grad.addColorStop(1, '#1a9fd6');
+      g.save();
+      g.shadowColor = 'rgba(70,240,235,0.75)';
+      g.shadowBlur = 5 * k;
+      g.fillStyle = grad;
+      roundRect(g, x, y, w, h, 7);
+      g.fill();
+      g.restore();
+      const top = title ? STRIP : 3;
+      g.fillStyle = '#050b26';
+      roundRect(g, x + 3, y + top, w - 6, h - top - 3, 4);
+      g.fill();
+      if (title) {
+        g.fillStyle = '#05264a';
+        g.font = `900 12px ${FONT}`;
+        g.textAlign = 'left';
+        g.fillText(title, x + 8, y + 14.5);
+      }
+    };
 
-    ctx.strokeStyle = 'rgba(148,163,184,0.07)';
-    ctx.lineWidth = 1;
+    frame(NEXT.x, NEXT.y, NEXT.w, NEXT.h, 'NEXT');
+    frame(HOLD.x, HOLD.y, HOLD.w, HOLD.h, 'HOLD');
+    frame(STATS.x, STATS.y, STATS.w, STATS.h);
+    frame(BOARD_X - 4, BOARD_Y - 4, bw + 8, bh + 8);
+
+    if (!COMPACT) {
+      g.fillStyle = '#05264a';
+      roundRect(g, HOLD.x + HOLD.w - 24, HOLD.y + 3.5, 18, 14, 3.5);
+      g.fill();
+      g.fillStyle = '#a6fff2';
+      g.font = `900 10px ${FONT}`;
+      g.textAlign = 'center';
+      g.fillText('E', HOLD.x + HOLD.w - 15, HOLD.y + 14);
+    }
+
+    const bg = g.createLinearGradient(0, BOARD_Y, 0, BOARD_Y + bh);
+    bg.addColorStop(0, '#03071c');
+    bg.addColorStop(1, '#0a1a4a');
+    g.fillStyle = bg;
+    g.fillRect(BOARD_X, BOARD_Y, bw, bh);
+    g.strokeStyle = 'rgba(120,190,255,0.15)';
+    g.lineWidth = 0.7;
+    g.beginPath();
     for (let c = 1; c < COLS; c++) {
-      ctx.beginPath();
-      ctx.moveTo(BOARD_X + c * CELL, BOARD_Y);
-      ctx.lineTo(BOARD_X + c * CELL, BOARD_Y + ROWS * CELL);
-      ctx.stroke();
+      g.moveTo(BOARD_X + c * CELL, BOARD_Y);
+      g.lineTo(BOARD_X + c * CELL, BOARD_Y + bh);
     }
     for (let r = 1; r < ROWS; r++) {
-      ctx.beginPath();
-      ctx.moveTo(BOARD_X, BOARD_Y + r * CELL);
-      ctx.lineTo(BOARD_X + COLS * CELL, BOARD_Y + r * CELL);
-      ctx.stroke();
+      g.moveTo(BOARD_X, BOARD_Y + r * CELL);
+      g.lineTo(BOARD_X + bw, BOARD_Y + r * CELL);
+    }
+    g.stroke();
+    return cv;
+  }
+  const housing = buildHousing();
+
+  // ===== 全畫面動態背景：隨等級換色的光點海面 =====
+  const PALETTES = [
+    ['#04103f', '#0a49b0', '#17b9e0', '190,250,255'],
+    ['#140a45', '#4a2bb8', '#b04fe0', '240,205,255'],
+    ['#032f3c', '#05808a', '#2fd69a', '205,255,225'],
+    ['#2c0a3d', '#a02a78', '#ff7a5c', '255,225,195'],
+    ['#1b1040', '#7a2fa8', '#f0b03c', '255,240,190']
+  ];
+  const bgCanvas = document.createElement('canvas');
+  const bgCtx = bgCanvas.getContext('2d');
+  bgCanvas.setAttribute('aria-hidden', 'true');
+  Object.assign(bgCanvas.style, {
+    position: 'fixed',
+    inset: '0',
+    width: '100%',
+    height: '100%',
+    maxWidth: 'none',
+    maxHeight: 'none',
+    zIndex: '-1',
+    border: 'none',
+    borderRadius: '0',
+    boxShadow: 'none',
+    pointerEvents: 'none'
+  });
+  container.appendChild(bgCanvas);
+  const calm = Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  const drifters = Array.from({ length: 12 }, (_, i) => ({
+    key: PIECE_KEYS[i % PIECE_KEYS.length],
+    x: (i * 0.383 + 0.05) % 1,
+    y: (i * 0.271) % 1,
+    speed: 0.012 + (i % 4) * 0.006,
+    size: 0.016 + (i % 3) * 0.008
+  }));
+  let bgSkip = 0;
+
+  function renderBackdrop() {
+    if (bgSkip++ % 2) return; // 背景半速更新即可，減輕手機負擔
+    // 低解析度繪製後由 CSS 放大，光點會自然柔化
+    const ratio = Math.min(1, 960 / Math.max(window.innerWidth || 960, window.innerHeight || 960));
+    const w = Math.max(2, Math.round((window.innerWidth || 960) * ratio));
+    const h = Math.max(2, Math.round((window.innerHeight || 640) * ratio));
+    if (bgCanvas.width !== w || bgCanvas.height !== h) {
+      bgCanvas.width = w;
+      bgCanvas.height = h;
+    }
+    const t = calm ? 0 : clock;
+    const g = bgCtx;
+    const [deep, mid, glow, dot] = PALETTES[(level - 1) % PALETTES.length];
+    const sky = g.createLinearGradient(0, 0, 0, h);
+    sky.addColorStop(0, deep);
+    sky.addColorStop(0.6, mid);
+    sky.addColorStop(1, glow);
+    g.fillStyle = sky;
+    g.fillRect(0, 0, w, h);
+
+    // 緩慢上浮的方塊剪影
+    g.fillStyle = `rgba(${dot},0.1)`;
+    const unit = Math.max(w, h);
+    for (const d of drifters) {
+      const y = h * (1.1 - ((d.y + t * d.speed) % 1.2));
+      const x = w * d.x + Math.sin(t * 0.4 + d.y * 9) * 8;
+      const s = unit * d.size;
+      SHAPES[d.key].mat.forEach((row, r) => row.forEach((v, c) => v && g.fillRect(x + c * s, y + r * s, s - 1.5, s - 1.5)));
     }
 
-    // Locked blocks
+    // 透視光點海面：越近越大，亮度隨波浪流動
+    const horizon = h * 0.46;
+    const rows = 15;
+    for (let r = 0; r < rows; r++) {
+      const z = (r + ((t * 0.35) % 1)) / rows;
+      const depth = z * z;
+      const gap = w * (0.028 + depth * 0.085);
+      const rx = gap * 0.33;
+      const cols = Math.ceil(w / gap / 2) + 1;
+      for (let band = 0; band < 3; band++) {
+        g.beginPath();
+        for (let c = -cols; c <= cols; c++) {
+          const wave = Math.sin(c * 0.55 + t * 1.3) + Math.sin(z * 9 - t * 1.7 + c * 0.2);
+          const lv = wave > 0.7 ? 2 : wave > -0.5 ? 1 : 0;
+          if (lv !== band) continue;
+          const x = w / 2 + c * gap;
+          const y = horizon + depth * h * 0.6 + Math.sin(c * 0.4 + t) * h * 0.008;
+          g.moveTo(x + rx, y);
+          g.ellipse(x, y, rx, rx * 0.5, 0, 0, Math.PI * 2);
+        }
+        g.fillStyle = `rgba(${dot},${(0.07 + band * 0.17) * Math.min(1, z * 2.5)})`;
+        g.fill();
+      }
+    }
+  }
+
+  function drawStat(label, value, x, y) {
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#8fe9ea';
+    ctx.font = `bold 10px ${FONT}`;
+    ctx.fillText(label, x, y);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `900 22px ${FONT}`;
+    ctx.fillText(String(value), x, y + 22);
+  }
+
+  function renderBoard() {
+    const bw = COLS * CELL;
+    const bh = ROWS * CELL;
+
+    for (const t of trails) {
+      const h = (t.y1 - t.y0) * CELL;
+      const grad = ctx.createLinearGradient(0, BOARD_Y + t.y0 * CELL, 0, BOARD_Y + t.y0 * CELL + h);
+      grad.addColorStop(0, 'rgba(150,245,255,0)');
+      grad.addColorStop(1, 'rgba(150,245,255,0.4)');
+      ctx.globalAlpha = t.life / TRAIL_LIFE;
+      ctx.fillStyle = grad;
+      ctx.fillRect(BOARD_X + t.x * CELL, BOARD_Y + t.y0 * CELL, CELL, h);
+    }
+    ctx.globalAlpha = 1;
+
+    // 已落定的方塊略暗，讓正在操作的方塊跳出來
     for (let r = 0; r < ROWS; r++) {
       for (let c = 0; c < COLS; c++) {
-        if (board[r][c]) {
-          drawCell(BOARD_X + c * CELL, BOARD_Y + r * CELL, CELL, board[r][c]);
-        }
+        if (!board[r][c]) continue;
+        const x = BOARD_X + c * CELL;
+        const y = BOARD_Y + r * CELL;
+        drawCell(x, y, CELL, board[r][c]);
+        ctx.fillStyle = 'rgba(4,10,40,0.2)';
+        ctx.fillRect(x, y, CELL, CELL);
       }
     }
 
-    // Ghost & Current piece
     if (current) {
-      let ghostY = current.y;
-      while (!collides(current, 0, ghostY - current.y + 1)) ghostY++;
-
-      for (let r = 0; r < current.mat.length; r++) {
-        for (let c = 0; c < current.mat[r].length; c++) {
-          if (!current.mat[r][c]) continue;
-          const gx = BOARD_X + (current.x + c) * CELL;
-          const gy = BOARD_Y + (ghostY + r) * CELL;
-          if (ghostY + r >= 0) {
-            drawCell(gx, gy, CELL, current.color, 0.22);
-          }
-          const cy = BOARD_Y + (current.y + r) * CELL;
-          if (current.y + r >= 0) {
-            drawCell(gx, cy, CELL, current.color, 1);
-          }
+      let drop = 0;
+      while (!collides(current, 0, drop + 1)) drop++;
+      const cells = [];
+      current.mat.forEach((row, r) => row.forEach((v, c) => v && cells.push([current.x + c, current.y + r])));
+      if (drop > 0) {
+        for (const [c, r] of cells) {
+          if (r + drop >= 0) drawGhostCell(BOARD_X + c * CELL, BOARD_Y + (r + drop) * CELL, current.color);
         }
+      }
+      // 外圍白光：先畫一圈較大的底
+      ctx.fillStyle = `rgba(255,255,255,${0.5 + Math.sin(clock * 5) * 0.15})`;
+      for (const [c, r] of cells) {
+        if (r >= 0) ctx.fillRect(BOARD_X + c * CELL - 1.3, BOARD_Y + r * CELL - 1.3, CELL + 2.6, CELL + 2.6);
+      }
+      for (const [c, r] of cells) {
+        if (r >= 0) drawCell(BOARD_X + c * CELL, BOARD_Y + r * CELL, CELL, current.color);
       }
     }
 
     if (flashTimer > 0) {
-      ctx.fillStyle = `rgba(255,255,255,${(flashTimer / 0.22) * 0.7})`;
-      for (const r of flashRows) ctx.fillRect(BOARD_X, BOARD_Y + r * CELL, COLS * CELL, CELL);
+      ctx.fillStyle = `rgba(255,255,255,${(flashTimer / 0.22) * 0.85})`;
+      for (const r of flashRows) ctx.fillRect(BOARD_X, BOARD_Y + r * CELL, bw, CELL);
     }
+    for (const p of particles) {
+      ctx.globalAlpha = Math.min(1, p.life * 2.5);
+      drawCell(p.x - p.size / 2, p.y - p.size / 2, p.size, p.color);
+    }
+    ctx.globalAlpha = 1;
+
+    // 疊太高：外框轉紅並閃爍
+    if (board.slice(0, 5).some((row) => row.some(Boolean))) {
+      ctx.strokeStyle = `rgba(255,60,80,${0.65 + Math.sin(clock * 7) * 0.35})`;
+      ctx.lineWidth = 4;
+      roundRect(ctx, BOARD_X - 2, BOARD_Y - 2, bw + 4, bh + 4, 6);
+      ctx.stroke();
+    }
+
     if (floatText) {
       ctx.globalAlpha = Math.min(1, floatText.life * 2);
-      ctx.font = 'bold 18px sans-serif';
+      ctx.font = `900 24px ${FONT}`;
       ctx.textAlign = 'center';
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = '#090d16';
-      ctx.strokeText(floatText.text, BOARD_X + (COLS * CELL) / 2, floatText.y);
-      ctx.fillStyle = '#facc15';
-      ctx.fillText(floatText.text, BOARD_X + (COLS * CELL) / 2, floatText.y);
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 7;
+      ctx.strokeStyle = '#061236';
+      ctx.strokeText(floatText.text, BOARD_X + bw / 2, floatText.y);
+      ctx.fillStyle = '#ffe14d';
+      ctx.fillText(floatText.text, BOARD_X + bw / 2, floatText.y);
       ctx.globalAlpha = 1;
-      ctx.lineWidth = 1;
+    }
+  }
+
+  function render() {
+    renderBackdrop();
+    ctx.clearRect(0, 0, WIDTH, HEIGHT);
+    ctx.save();
+    ctx.translate(0, bump * 3);
+    ctx.drawImage(housing, 0, 0, WIDTH, HEIGHT);
+    renderBoard();
+    ctx.restore();
+
+    // NEXT：第一個最大
+    const ncx = NEXT.x + NEXT.w / 2;
+    const ny = (f) => NEXT.y + STRIP + (NEXT.h - STRIP) * f;
+    const big = COMPACT ? 12 : 17;
+    drawMiniPiece(nextKey, ncx, ny(0.21), big);
+    drawMiniPiece(bag[0], ncx, ny(0.54), big * 0.76);
+    drawMiniPiece(bag[1], ncx, ny(0.82), big * 0.76);
+
+    // HOLD：本回合已用過時變暗
+    const hy = HOLD.y + STRIP + (HOLD.h - STRIP) / 2 - 1;
+    if (holdKey) {
+      drawMiniPiece(holdKey, HOLD.x + HOLD.w / 2, hy, big, holdUsed ? 0.35 : 1);
+    } else {
+      ctx.fillStyle = '#8fa6d8';
+      ctx.font = `10px ${FONT}`;
+      ctx.textAlign = 'center';
+      ctx.fillText(COMPACT ? '點此暫存' : '尚未暫存', HOLD.x + HOLD.w / 2, hy + 4);
     }
 
-    // Side panel: NEXT, HOLD, LINES, LEVEL
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = 'bold 11px monospace';
+    // 等級、行數與升級進度
+    const sx = STATS.x + 10;
+    const barW = STATS.w - 20;
+    drawStat('等級', level, sx, STATS.y + 19);
+    drawStat('行數', lines, sx, STATS.y + 61);
+    for (let i = 0; i < 10; i++) {
+      ctx.fillStyle = i < lines % 10 ? '#ffe14d' : 'rgba(143,233,234,0.2)';
+      ctx.fillRect(sx + (barW / 10) * i, STATS.y + 93, barW / 10 - 1.5, 6);
+    }
+    ctx.fillStyle = '#b9c8ee';
+    ctx.font = `10px ${FONT}`;
     ctx.textAlign = 'left';
-
-    ctx.fillText('NEXT', SIDE_X, 32);
-    ctx.fillStyle = '#172033';
-    ctx.fillRect(SIDE_X, 38, 78, 118);
-    ctx.strokeStyle = '#334155';
-    ctx.strokeRect(SIDE_X, 38, 78, 118);
-    drawMiniPiece(nextKey, SIDE_X, 38);
-    drawMiniPiece(bag[0], SIDE_X, 90, 9, 32);
-    drawMiniPiece(bag[1], SIDE_X, 122, 9, 32);
-
-    ctx.fillStyle = '#94a3b8';
-    ctx.fillText('HOLD (C)', SIDE_X, HOLD_Y - 6);
-    ctx.fillStyle = '#172033';
-    ctx.fillRect(SIDE_X, HOLD_Y, 78, 56);
-    ctx.strokeStyle = '#334155';
-    ctx.strokeRect(SIDE_X, HOLD_Y, 78, 56);
-    drawMiniPiece(holdKey, SIDE_X, HOLD_Y);
-
-    ctx.fillStyle = '#94a3b8';
-    ctx.fillText('LEVEL', SIDE_X, 254);
-    ctx.fillStyle = '#38bdf8';
-    ctx.font = 'bold 18px monospace';
-    ctx.fillText(String(level), SIDE_X, 273);
-
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = 'bold 11px monospace';
-    ctx.fillText('LINES', SIDE_X, 294);
-    ctx.fillStyle = '#facc15';
-    ctx.font = 'bold 18px monospace';
-    ctx.fillText(String(lines), SIDE_X, 313);
+    ctx.fillText(COMPACT ? `再 ${10 - (lines % 10)} 行` : `再 ${10 - (lines % 10)} 行升級`, sx, STATS.y + 113);
 
     if (canUseAi) {
-      // 🤖 葉尚庭專屬 AI 示範切換鈕
-      ctx.fillStyle = aiEnabled ? '#16a34a' : '#1e293b';
-      ctx.fillRect(SIDE_X, AI_Y, 78, 28);
-      ctx.strokeStyle = aiEnabled ? '#4ade80' : '#38bdf8';
-      ctx.strokeRect(SIDE_X, AI_Y, 78, 28);
-      ctx.fillStyle = '#f8fafc';
-      ctx.font = 'bold 11px sans-serif';
+      // 葉尚庭專屬 AI 示範切換鈕
+      ctx.fillStyle = aiEnabled ? '#1f9d55' : '#0b2a66';
+      roundRect(ctx, AI.x, AI.y, AI.w, AI.h, 7);
+      ctx.fill();
+      ctx.strokeStyle = aiEnabled ? '#a8ffc9' : '#35dfd8';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `bold 11px ${FONT}`;
       ctx.textAlign = 'center';
-      ctx.fillText(aiEnabled ? '🤖 AI 執行中' : '🤖 AI 示範', SIDE_X + 39, AI_Y + 18);
+      ctx.fillText(aiEnabled ? 'AI 執行中' : 'AI 示範', AI.x + AI.w / 2, AI.y + AI.h / 2 + 4);
     }
-
-    ctx.fillStyle = '#64748b';
-    ctx.font = '10px sans-serif';
-    ctx.textAlign = 'left';
-    const tips = ['點一下 旋轉', '左右拖 移動', '下拖 軟降', '下滑 硬降', '上滑 暫存'];
-    tips.forEach((t, i) => ctx.fillText(t, SIDE_X, (canUseAi ? 372 : 340) + i * 14));
   }
 
   // ===== 手機觸控手勢：點擊旋轉、左右拖曳逐格移動、下拖軟降、快速下滑硬降、快速上滑暫存 =====
@@ -601,11 +883,12 @@ export function createTetrisGame(context) {
   const onPointerDown = (e) => {
     if (!loop.isRunning() || loop.isPaused()) return;
     const p = toLocalCoords(e.clientX, e.clientY);
-    if (p.x >= SIDE_X && p.y >= HOLD_Y - 14 && p.y <= HOLD_Y + 56) {
+    const inside = (b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h;
+    if (inside(HOLD)) {
       holdPiece();
       return;
     }
-    if (canUseAi && p.x >= SIDE_X && p.y >= AI_Y && p.y <= AI_Y + 28) {
+    if (canUseAi && inside(AI)) {
       toggleAi();
       return;
     }
@@ -677,11 +960,15 @@ export function createTetrisGame(context) {
     gesture = null;
   };
 
+  // E 為主鍵（左手自然落點；Shift 連按會觸發 Windows 相黏鍵，僅作相容保留）
+  const HOLD_KEYS = ['KeyE', 'KeyQ', 'KeyC', 'ShiftLeft', 'ShiftRight'];
+
   const onKeyExtra = (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (!loop.isRunning() || loop.isPaused()) return;
-    if (e.code === 'KeyC' || e.code === 'ShiftLeft') {
+    if (HOLD_KEYS.includes(e.code)) {
       e.preventDefault();
-      holdPiece();
+      if (!e.repeat) holdPiece(); // 按住不放不會連續暫存下一塊
     } else if (e.code === 'KeyI') {
       e.preventDefault();
       toggleAi();
@@ -717,6 +1004,7 @@ export function createTetrisGame(context) {
       canvas.removeEventListener('pointerup', onPointerUp);
       canvas.removeEventListener('pointercancel', onPointerCancel);
       window.removeEventListener('keydown', onKeyExtra);
+      bgCanvas.remove();
       canvas.remove();
     },
     handleInput(action, pressed) {
