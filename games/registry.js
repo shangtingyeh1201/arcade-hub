@@ -201,12 +201,12 @@ export const GAMES = [
     id: 'bubble-bobble',
     title: '泡泡龍',
     category: 'retro',
-    description: '水晶泡泡三消、6 大特製關卡、炸彈/閃電/彩虹泡泡，支援晶透與復古雙風格切換！',
+    description: '海島沙灘上的泡泡三消！6 大特製關卡、炸彈/光束/彩虹泡泡，可切換海島與復古風。',
     icon: '🫧',
     theme: 'linear-gradient(135deg, #06b6d4, #3b82f6)',
     orientation: 'portrait',
     controls: 'lr',
-    hint: '手指按住瞄準、放開發射（滑鼠直接點擊）；按 C 或點擊左下角小泡泡可交換泡泡，右上角可切換晶透／復古風！',
+    hint: '手指按住瞄準、放開發射（滑鼠直接點擊）；按 C 或點陶罐裡的泡泡可交換，右上角可切換海島／復古風！',
     load: () => import('./bubble-bobble/index.js').then((m) => m.createBubbleBobbleGame)
   },
   {

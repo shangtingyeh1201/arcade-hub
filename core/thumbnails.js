@@ -190,14 +190,16 @@ const THUMB_SCENES = {
     <text x="222" y="53" text-anchor="middle" fill="#facc15" font-size="13" font-weight="bold" font-family="monospace">E</text>
   `,
   'bubble-bobble': `
-    <defs><linearGradient id="g-bubble" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#123a73"/><stop offset="1" stop-color="#1b7aa6"/></linearGradient></defs>
+    <defs><linearGradient id="g-bubble" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#15497f"/><stop offset="1" stop-color="#58b3b4"/></linearGradient></defs>
     <rect width="320" height="180" fill="url(#g-bubble)"/>
-    ${['#ff5a6e', '#ffd23f', '#3bb8ff', '#3bb8ff', '#34c759', '#ff5a6e', '#ffd23f', '#b07cf7'].map((c, i) => ball(6 + i * 44, 14, 21.5, c)).join('')}
-    ${['#ffd23f', '#34c759', '#3bb8ff', '#ff5a6e', '#ff5a6e', '#b07cf7', '#34c759'].map((c, i) => ball(28 + i * 44, 52, 21.5, c)).join('')}
-    ${[[50, '#b07cf7'], [94, '#34c759'], [226, '#ffd23f'], [270, '#ffd23f']].map(([x, c]) => ball(x, 90, 21.5, c)).join('')}
-    <path d="M160 146V84" stroke="#fff" stroke-width="4" stroke-dasharray="1 11" stroke-linecap="round"/>
-    <path d="M122 180c0-22 16-36 38-36s38 14 38 36z" fill="#0d2850"/>
-    ${ball(160, 152, 21.5, '#ff5a6e')}
+    <rect y="128" width="320" height="30" fill="#4cc4c6"/>
+    <path d="M0 156Q80 144 160 156T320 152V180H0z" fill="#ffe2a0"/>
+    ${['#ff4fb0', '#ffd91a', '#2f9bff', '#2f9bff', '#3fd23a', '#ff4fb0', '#ffd91a'].map((c, i) => ball(28 + i * 44, 34, 21.5, c)).join('')}
+    ${['#ffd91a', '#3fd23a', '#2f9bff', '#ff4fb0', '#ff4fb0', '#a670ff'].map((c, i) => ball(50 + i * 44, 72, 21.5, c)).join('')}
+    <path d="M0 0H320V12L304 20 288 12 272 20 256 12 240 20 224 12 208 20 192 12 176 20 160 12 144 20 128 12 112 20 96 12 80 20 64 12 48 20 32 12 16 20 0 12z" fill="#4db83c"/>
+    <path d="M160 132V96" stroke="#ff9fd2" stroke-width="5" stroke-dasharray="1 10" stroke-linecap="round"/>
+    <path d="M122 152q12-9 19 0 9-9 19 0 9-9 19 0 9-9 19 0-5 24-22 28h-32q-17-4-22-28z" fill="#f99fb2"/>
+    ${ball(160, 146, 19, '#ff4fb0')}
   `,
   'retro-pinball': `
     <rect width="320" height="180" fill="#070a1c"/>

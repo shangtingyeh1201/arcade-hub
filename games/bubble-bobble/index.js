@@ -2,13 +2,17 @@ import { createRetroCanvas } from '../_shared/canvas.js';
 import { createGameLoop } from '../_shared/loop.js';
 import { sfx } from '../_shared/sfx.js';
 import { getSpecialStageForLevel } from './stages.js';
+import {
+  FONT, PALETTE, createBubbleSprites, disc, drawBackdrop, drawBeam, drawBlast, drawCanopy,
+  drawCrab, drawLauncher, drawPot, drawTurtle, rr
+} from './art.js';
 
 /**
- * 一般泡泡龍 (Puzzle Bobble 介面優化版 — 參考 D:\泡泡龍)
- * - 水晶透亮泡泡 + 內嵌符號（可切換「現代晶透 / 1986 復古 CRT」風格）
- * - 頂部進度條、左右藤蔓/磚牆邊框、發射台交換泡泡 (Swap / 右鍵或 C 鍵或點 NEXT 泡泡)
- * - 特殊泡泡（🌈 彩虹萬用、💣 炸彈、⚡ 橫排閃電）與木箱障礙 'X'
- * - 多段反彈虛線瞄準、粒子爆破、浮動得分文字與震動回饋
+ * 泡泡龍 (海島版)
+ * - 海島沙灘場景、藤蔓木柱與亮面圖案泡泡（可切換「海島 / 復古」風格）
+ * - 發射台交換泡泡（C 鍵或點陶罐裡的泡泡）
+ * - 特殊泡泡（彩虹萬用、炸彈、橫排光束）與木箱障礙 'X'
+ * - 反彈瞄準線與落點提示、逐顆爆破、光束與爆風特效
  */
 export function createBubbleBobbleGame(context) {
   const { container, onScore, onGameOver } = context;
@@ -31,18 +35,13 @@ export function createBubbleBobbleGame(context) {
   const DANGER_Y = SHOOTER_Y - 46;
   const ROWS = 13;
 
-  const PALETTE = [
-    { fill: '#ff4ca3', light: '#ffc4e3', dark: '#b51763', symbol: '♥' },
-    { fill: '#ffd21f', light: '#fff5a8', dark: '#c78500', symbol: '★' },
-    { fill: '#2da6ff', light: '#bce5ff', dark: '#0b5cb5', symbol: '♦' },
-    { fill: '#48d63a', light: '#c8ffba', dark: '#17821b', symbol: '♣' },
-    { fill: '#b084ff', light: '#e5d6ff', dark: '#5f32b8', symbol: '✦' },
-    { fill: '#ff7e2e', light: '#ffd3b0', dark: '#b54206', symbol: '☀' }
-  ];
-
   const { canvas, ctx, toLocalCoords } = createRetroCanvas(container, WIDTH, HEIGHT);
+  const SCALE = canvas.width / WIDTH;
+  const drawBubble = createBubbleSprites(R, SCALE);
+  const backdrops = {};
+  const calm = Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 
-  let theme = 'modern'; // 'modern' | 'retro'
+  let theme = 'island'; // 'island' | 'retro'
   let grid = [];
   let ceilingOffset = 0;
   let shotsPerDrop = 6;
@@ -53,6 +52,16 @@ export function createBubbleBobbleGame(context) {
   let projectile = null;
   let falling = [];
   let particles = [];
+  let popping = []; // 等待逐顆爆破的泡泡（僅畫面）
+  let effects = []; // 光束、爆風、爆破光圈
+  let loadAnim = 1; // 陶罐 → 發射台的裝填動畫
+  let swapAnim = false;
+  let recoil = 0;
+  let cheer = 0;
+  let introAnim = 1;
+  let banner = null;
+  let boardVersion = 0;
+  let guide = { key: '', dots: [], land: null };
   let floatTexts = [];
   let shakeTime = 0;
   let time = 0;
@@ -95,9 +104,8 @@ export function createBubbleBobbleGame(context) {
     grid = Array.from({ length: ROWS }, (_, r) => Array(maxCols(r)).fill(null));
     ceilingOffset = 0;
     projectile = null;
-    falling = [];
-    particles = [];
-    floatTexts = [];
+    boardVersion++;
+    introAnim = 0;
 
     const special = getSpecialStageForLevel(level);
     if (special) {
@@ -134,6 +142,17 @@ export function createBubbleBobbleGame(context) {
     aimAngle = -Math.PI / 2;
     input.left = false;
     input.right = false;
+    falling = [];
+    particles = [];
+    popping = [];
+    effects = [];
+    floatTexts = [];
+    banner = null;
+    shakeTime = 0;
+    cheer = 0;
+    recoil = 0;
+    loadAnim = 1;
+    swapAnim = false;
     initLevel();
     onScore(0);
   }
@@ -143,6 +162,8 @@ export function createBubbleBobbleGame(context) {
     const tmp = currentBubble;
     currentBubble = nextBubble;
     nextBubble = tmp;
+    loadAnim = 0;
+    swapAnim = true;
     sfx.blip();
   }
 
@@ -167,8 +188,8 @@ export function createBubbleBobbleGame(context) {
     }
   }
 
-  function addFloatText(text, x, y, color = '#facc15') {
-    floatTexts.push({ text, x, y, color, life: 0.9 });
+  function addFloatText(text, x, y, color = '#fff27a', size = 17) {
+    floatTexts.push({ text, x: Math.max(48, Math.min(WIDTH - 48, x)), y, color, size, life: 0.9 });
   }
 
   function snapToGrid(x, y) {
@@ -228,7 +249,7 @@ export function createBubbleBobbleGame(context) {
       for (let c = 0; c < maxCols(r); c++) {
         if (grid[r][c] && !anchored.has(`${r},${c}`)) {
           const p = cellPos(r, c);
-          falling.push({ x: p.x, y: p.y, vy: 50 + Math.random() * 60, cell: grid[r][c] });
+          falling.push({ x: p.x, y: p.y, vx: (Math.random() - 0.5) * 70, vy: -40 - Math.random() * 60, cell: grid[r][c] });
           grid[r][c] = null;
           dropped++;
         }
@@ -238,21 +259,27 @@ export function createBubbleBobbleGame(context) {
   }
 
   function popCells(coords, x, y) {
-    for (const [r, c] of coords) {
-      const cell = grid[r][c];
-      if (!cell) continue;
-      const p = cellPos(r, c);
-      const col = cell.type === 'color' ? PALETTE[cell.color].fill : '#facc15';
-      spawnParticles(p.x, p.y, col, 6);
-      grid[r][c] = null;
-    }
+    // 由命中點向外逐顆爆破；盤面立即清空，只有畫面延後
+    const order = coords
+      .filter(([r, c]) => grid[r][c])
+      .map(([r, c]) => {
+        const p = cellPos(r, c);
+        return { ...p, cell: grid[r][c], r, c, d: Math.hypot(p.x - x, p.y - y) };
+      })
+      .sort((a, b) => a.d - b.d);
+    order.forEach((o, i) => {
+      popping.push({ x: o.x, y: o.y, cell: o.cell, delay: calm ? 0 : Math.min(0.32, i * 0.035) });
+      grid[o.r][o.c] = null;
+    });
     const dropped = dropFloating();
     const matchPts = coords.length * 10 + Math.max(0, coords.length - 3) * 5;
     const dropPts = dropped * 25;
     const total = matchPts + dropPts;
     score += total;
     onScore(score);
-    addFloatText(`+${total}`, x, y);
+    addFloatText(`+${total}`, x, y - 6);
+    if (dropped > 0) addFloatText(`掉落 ×${dropped}`, x, y + 16, '#a5f3fc', 13);
+    cheer = 0.9;
     if (dropped > 0 || coords.length >= 5) shakeTime = 0.2;
     sfx.coin();
   }
@@ -263,9 +290,11 @@ export function createBubbleBobbleGame(context) {
     const p = cellPos(r, c);
     grid[r][c] = { ...kind };
     projectile = null;
+    boardVersion++;
 
     if (kind.type === 'bomb') {
       const blast = [[r, c], ...neighbors(r, c).filter(([nr, nc]) => grid[nr][nc])];
+      effects.push({ kind: 'blast', x: p.x, y: p.y, t: 0, dur: 0.6 });
       popCells(blast, p.x, p.y);
       sfx.explode();
     } else if (kind.type === 'lightning') {
@@ -273,6 +302,7 @@ export function createBubbleBobbleGame(context) {
       for (let cc = 0; cc < maxCols(r); cc++) {
         if (grid[r][cc]) rowCells.push([r, cc]);
       }
+      effects.push({ kind: 'beam', x: p.x, y: p.y, t: 0, dur: 0.65 });
       popCells(rowCells, p.x, p.y);
       sfx.powerup();
     } else if (kind.type === 'rainbow') {
@@ -315,7 +345,7 @@ export function createBubbleBobbleGame(context) {
       grid.forEach((row, rr) => row.forEach((cell, cc) => {
         if (!cell) return;
         const cp = cellPos(rr, cc);
-        spawnParticles(cp.x, cp.y, '#b45309', 6);
+        falling.push({ x: cp.x, y: cp.y, vx: (Math.random() - 0.5) * 70, vy: -60, cell });
         score += 25;
         grid[rr][cc] = null;
       }));
@@ -344,6 +374,10 @@ export function createBubbleBobbleGame(context) {
       onScore(score);
       sfx.win();
       initLevel();
+      banner = { title: '過關！', sub: stageLabel, t: 0 };
+      cheer = 1.8;
+      loadAnim = 0;
+      swapAnim = false;
       return;
     }
 
@@ -353,6 +387,8 @@ export function createBubbleBobbleGame(context) {
       currentBubble.color = avail[0];
     }
     nextBubble = rollNextBubble();
+    loadAnim = 0;
+    swapAnim = false;
   }
 
   function shoot() {
@@ -363,8 +399,10 @@ export function createBubbleBobbleGame(context) {
       y: SHOOTER_Y,
       vx: Math.cos(aimAngle) * speed,
       vy: Math.sin(aimAngle) * speed,
-      bubble: currentBubble
+      bubble: currentBubble,
+      trail: []
     };
+    recoil = 1;
     sfx.laser();
   }
 
@@ -383,7 +421,7 @@ export function createBubbleBobbleGame(context) {
     const { x, y } = toLocalCoords(e.clientX, e.clientY);
     // Top-right theme switch pill
     if (x > WIDTH - 94 && y < TOP_BAR) {
-      theme = theme === 'modern' ? 'retro' : 'modern';
+      theme = theme === 'island' ? 'retro' : 'island';
       sfx.blip();
       return;
     }
@@ -417,7 +455,7 @@ export function createBubbleBobbleGame(context) {
       e.preventDefault();
       swapBubbles();
     } else if (e.code === 'KeyT') {
-      theme = theme === 'modern' ? 'retro' : 'modern';
+      theme = theme === 'island' ? 'retro' : 'island';
     }
   };
 
@@ -434,13 +472,25 @@ export function createBubbleBobbleGame(context) {
     if (input.right) aimAngle = Math.min(-0.17, aimAngle + 2.0 * dt);
 
     for (let i = falling.length - 1; i >= 0; i--) {
-      falling[i].vy += 480 * dt;
-      falling[i].y += falling[i].vy * dt;
-      if (falling[i].y > HEIGHT + 30) falling.splice(i, 1);
+      const fb = falling[i];
+      fb.vy += 760 * dt;
+      fb.x += fb.vx * dt;
+      fb.y += fb.vy * dt;
+      if (fb.x < PLAY_LEFT + R || fb.x > PLAY_RIGHT - R) {
+        fb.x = Math.max(PLAY_LEFT + R, Math.min(PLAY_RIGHT - R, fb.x));
+        fb.vx *= -0.7;
+      }
+      // 落到海面就濺起水花
+      if (fb.y > DANGER_Y + 14) {
+        spawnParticles(fb.x, fb.y, '#d6fbff', 5);
+        effects.push({ kind: 'ring', x: fb.x, y: fb.y, t: 0, dur: 0.35, color: '#e8ffff', flat: true });
+        falling.splice(i, 1);
+      }
     }
     for (let i = particles.length - 1; i >= 0; i--) {
       const pt = particles[i];
       pt.x += pt.vx * dt;
+      pt.vy += 260 * dt;
       pt.y += pt.vy * dt;
       pt.life -= dt;
       if (pt.life <= 0) particles.splice(i, 1);
@@ -451,7 +501,28 @@ export function createBubbleBobbleGame(context) {
       if (floatTexts[i].life <= 0) floatTexts.splice(i, 1);
     }
 
+    for (let i = popping.length - 1; i >= 0; i--) {
+      const pp = popping[i];
+      pp.delay -= dt;
+      if (pp.delay > 0) continue;
+      const col = pp.cell.type === 'color' ? PALETTE[pp.cell.color].fill : pp.cell.type === 'crate' ? '#d08a3c' : '#fff27a';
+      spawnParticles(pp.x, pp.y, col, 6);
+      effects.push({ kind: 'ring', x: pp.x, y: pp.y, t: 0, dur: 0.28, color: col });
+      popping.splice(i, 1);
+    }
+    for (let i = effects.length - 1; i >= 0; i--) {
+      effects[i].t += dt / effects[i].dur;
+      if (effects[i].t >= 1) effects.splice(i, 1);
+    }
+    if (banner && (banner.t += dt) > 1.5) banner = null;
+    loadAnim = Math.min(1, loadAnim + dt / 0.16);
+    introAnim = Math.min(1, introAnim + dt / 0.45);
+    recoil = Math.max(0, recoil - dt * 6);
+    cheer = Math.max(0, cheer - dt);
+
     if (!projectile) return;
+    projectile.trail.push([projectile.x, projectile.y]);
+    if (projectile.trail.length > 7) projectile.trail.shift();
     const steps = 4;
     const subDt = dt / steps;
     for (let s = 0; s < steps; s++) {
@@ -484,204 +555,221 @@ export function createBubbleBobbleGame(context) {
     }
   }
 
-  function drawCrystalBubble(x, y, cell, radius = R - 1) {
-    ctx.save();
-    if (cell.type === 'crate') {
-      ctx.fillStyle = '#b45309';
-      ctx.fillRect(x - radius + 2, y - radius + 2, (radius - 2) * 2, (radius - 2) * 2);
-      ctx.strokeStyle = '#fde68a';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(x - radius + 3, y - radius + 3, (radius - 3) * 2, (radius - 3) * 2);
-      ctx.beginPath();
-      ctx.moveTo(x - radius + 5, y - radius + 5);
-      ctx.lineTo(x + radius - 5, y + radius - 5);
-      ctx.stroke();
-      ctx.restore();
-      return;
+  /** 沿路徑模擬到第一次碰撞，供瞄準線與落點提示使用 */
+  function aimGuide() {
+    const key = `${aimAngle.toFixed(4)}|${boardVersion}|${ceilingOffset}`;
+    if (guide.key === key) return guide;
+    const STEP = 3;
+    const MAX_LEN = 480;
+    const solid = [];
+    grid.forEach((row, r) => row.forEach((cell, c) => cell && solid.push(cellPos(r, c))));
+    let x = SHOOTER_X;
+    let y = SHOOTER_Y;
+    let vx = Math.cos(aimAngle) * STEP;
+    const vy = Math.sin(aimAngle) * STEP;
+    const dots = [];
+    let land = null;
+    for (let len = 0; len < MAX_LEN && !land; len += STEP) {
+      x += vx;
+      y += vy;
+      if (x - R <= PLAY_LEFT) {
+        x = PLAY_LEFT + R;
+        vx = Math.abs(vx);
+      } else if (x + R >= PLAY_RIGHT) {
+        x = PLAY_RIGHT - R;
+        vx = -Math.abs(vx);
+      }
+      if (len > 42) dots.push([x, y]);
+      if (y - R <= TOP_BAR + ceilingOffset || solid.some((p) => Math.hypot(x - p.x, y - p.y) <= DIAM * 0.88)) {
+        const cell = snapToGrid(x, y);
+        land = cellPos(cell.r, cell.c);
+      }
+    }
+    guide = { key, dots, land };
+    return guide;
+  }
+
+  function getBackdrop() {
+    if (!backdrops[theme]) {
+      const c = document.createElement('canvas');
+      c.width = canvas.width;
+      c.height = canvas.height;
+      const g = c.getContext('2d');
+      g.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+      drawBackdrop(g, theme, WIDTH, HEIGHT, WALL_W, TOP_BAR, DANGER_Y + 6);
+      backdrops[theme] = c;
+    }
+    return backdrops[theme];
+  }
+
+  function outlined(text, x, y, size, fill, stroke = '#3b1d5e') {
+    ctx.font = `900 ${size}px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = size * 0.28;
+    ctx.strokeStyle = stroke;
+    ctx.strokeText(text, x, y);
+    ctx.fillStyle = fill;
+    ctx.fillText(text, x, y);
+  }
+
+  function pill(x, y, w, h, stroke) {
+    ctx.fillStyle = theme === 'retro' ? '#0f172a' : 'rgba(38, 24, 74, .86)';
+    rr(ctx, x, y, w, h, h / 2);
+    ctx.fill();
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
+  function drawHud() {
+    const accent = theme === 'retro' ? '#38bdf8' : '#ff5fb4';
+    ctx.textBaseline = 'middle';
+    pill(18, 5, 132, 23, accent);
+    ctx.fillStyle = '#fff';
+    ctx.font = `800 13px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(stageLabel, 84, 17.5);
+
+    // 天花板下降倒數：剩幾發就亮幾顆
+    const warn = shotsLeft <= 2;
+    pill(156, 5, 138, 23, warn ? '#ff7a59' : accent);
+    ctx.fillStyle = warn ? '#ffd0bd' : '#e6dcff';
+    ctx.font = `800 12px ${FONT}`;
+    ctx.textAlign = 'left';
+    ctx.fillText('下降', 168, 17.5);
+    for (let i = 0; i < shotsPerDrop; i++) {
+      ctx.fillStyle = i < shotsLeft ? (warn ? '#ff7a59' : '#ffe24a') : 'rgba(255,255,255,.2)';
+      disc(ctx, 206 + i * 12.5, 16.5, 4.3);
     }
 
-    if (cell.type === 'bomb' || cell.type === 'lightning' || cell.type === 'rainbow') {
-      const grad = ctx.createRadialGradient(x - 4, y - 4, 2, x, y, radius);
-      grad.addColorStop(0, '#ffffff');
-      grad.addColorStop(
-        0.5,
-        cell.type === 'bomb' ? '#ef4444' : cell.type === 'lightning' ? '#facc15' : `hsl(${(time * 160) % 360}, 90%, 60%)`
-      );
-      grad.addColorStop(1, '#1e293b');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(x, y, radius, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.font = 'bold 14px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(cell.type === 'bomb' ? '💣' : cell.type === 'lightning' ? '⚡' : '🌈', x, y + 1);
-      ctx.restore();
-      return;
-    }
-
-    const pal = PALETTE[cell.color % PALETTE.length];
-    if (theme === 'retro') {
-      ctx.fillStyle = pal.fill;
-      ctx.beginPath();
-      ctx.arc(x, y, radius, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = pal.dark;
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(x - 6, y - 6, 4, 4);
-    } else {
-      const grad = ctx.createRadialGradient(x - radius * 0.35, y - radius * 0.35, 2, x, y, radius);
-      grad.addColorStop(0, pal.light);
-      grad.addColorStop(0.55, pal.fill);
-      grad.addColorStop(1, pal.dark);
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(x, y, radius, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.strokeStyle = 'rgba(255,255,255,0.45)';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-
-      ctx.fillStyle = 'rgba(255,255,255,0.65)';
-      ctx.font = 'bold 11px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(pal.symbol, x, y + 1);
-    }
-    ctx.restore();
+    pill(300, 5, 62, 23, accent);
+    ctx.fillStyle = '#fff';
+    ctx.font = `800 12px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(theme === 'island' ? '復古風' : '海島風', 331, 17.5);
   }
 
   function render() {
     ctx.save();
-    if (shakeTime > 0) {
-      ctx.translate((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6);
+    ctx.drawImage(getBackdrop(), 0, 0, WIDTH, HEIGHT);
+    if (shakeTime > 0 && !calm) ctx.translate((Math.random() - 0.5) * 5, (Math.random() - 0.5) * 5);
+
+    let lowest = 0;
+    grid.forEach((row, r) => {
+      if (row.some(Boolean)) lowest = Math.max(lowest, cellPos(r, 0).y + R);
+    });
+    const danger = lowest > DANGER_Y - ROW_H * 2;
+    const mood = cheer > 0 ? 'cheer' : danger ? 'worry' : 'idle';
+
+    // 警戒線
+    const blink = danger ? 0.65 + Math.sin(time * 8) * 0.35 : 0.85;
+    ctx.fillStyle = danger ? `rgba(255, 72, 88, ${blink})` : `rgba(255, 248, 214, ${blink})`;
+    for (let x = PLAY_LEFT + 6; x < PLAY_RIGHT; x += 7) disc(ctx, x, DANGER_Y, danger ? 2.2 : 1.6);
+
+    drawLauncher(ctx, SHOOTER_X, SHOOTER_Y, aimAngle, recoil);
+
+    // 瞄準線與落點
+    if (!projectile && currentBubble) {
+      const { dots, land } = aimGuide();
+      const color = currentBubble.type === 'color' ? PALETTE[currentBubble.color] : { fill: '#fff27a', light: '#ffffff' };
+      const shift = calm ? 0 : Math.floor(time * 12) % 5;
+      for (let i = shift; i < dots.length; i += 5) {
+        ctx.fillStyle = 'rgba(10, 30, 70, .35)';
+        disc(ctx, dots[i][0], dots[i][1] + 0.8, 3.7);
+        ctx.fillStyle = color.fill;
+        disc(ctx, dots[i][0], dots[i][1], 3.1);
+        ctx.fillStyle = color.light;
+        disc(ctx, dots[i][0] - 0.8, dots[i][1] - 0.9, 1.2);
+      }
+      if (land) {
+        ctx.globalAlpha = 0.32;
+        drawBubble(ctx, theme, currentBubble, land.x, land.y);
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = 'rgba(255,255,255,.75)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(land.x, land.y, R - 1, 0, Math.PI * 2);
+        ctx.stroke();
+      }
     }
 
-    // Backdrop
-    if (theme === 'retro') {
-      ctx.fillStyle = '#050811';
-    } else {
-      const bg = ctx.createLinearGradient(0, 0, 0, HEIGHT);
-      bg.addColorStop(0, '#0f172a');
-      bg.addColorStop(1, '#1e293b');
-      ctx.fillStyle = bg;
-    }
-    ctx.fillRect(0, 0, WIDTH, HEIGHT);
-
-    // Side pillars
-    ctx.fillStyle = theme === 'retro' ? '#334155' : '#14532d';
-    ctx.fillRect(0, TOP_BAR, WALL_W, HEIGHT - TOP_BAR);
-    ctx.fillRect(PLAY_RIGHT, TOP_BAR, WALL_W, HEIGHT - TOP_BAR);
-
-    // Ceiling
-    ctx.fillStyle = theme === 'retro' ? '#475569' : '#166534';
-    ctx.fillRect(PLAY_LEFT, TOP_BAR, PLAY_RIGHT - PLAY_LEFT, Math.max(4, ceilingOffset + 4));
-
-    // Danger line
-    ctx.strokeStyle = 'rgba(244, 63, 94, 0.72)';
-    ctx.setLineDash([7, 6]);
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(PLAY_LEFT, DANGER_Y);
-    ctx.lineTo(PLAY_RIGHT, DANGER_Y);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // Grid bubbles
+    const slide = calm ? 0 : -((1 - introAnim) ** 3) * 260;
     for (let r = 0; r < ROWS; r++) {
       for (let c = 0; c < maxCols(r); c++) {
-        if (grid[r][c]) {
-          const p = cellPos(r, c);
-          drawCrystalBubble(p.x, p.y, grid[r][c]);
-        }
+        if (!grid[r][c]) continue;
+        const p = cellPos(r, c);
+        drawBubble(ctx, theme, grid[r][c], p.x, p.y + slide);
+      }
+    }
+    for (const pp of popping) drawBubble(ctx, theme, pp.cell, pp.x, pp.y, R * 1.06);
+    drawCanopy(ctx, theme, WIDTH, WALL_W, TOP_BAR, ceilingOffset);
+    for (const fb of falling) drawBubble(ctx, theme, fb.cell, fb.x, fb.y);
+
+    for (const e of effects) {
+      if (e.kind === 'beam') drawBeam(ctx, PLAY_LEFT, PLAY_RIGHT, e.x, e.y, e.t);
+      else if (e.kind === 'blast') {
+        drawBlast(ctx, e.x, e.y, e.t);
+      } else {
+        ctx.globalAlpha = 1 - e.t;
+        ctx.strokeStyle = e.color;
+        ctx.lineWidth = 3 * (1 - e.t) + 0.5;
+        ctx.beginPath();
+        ctx.ellipse(e.x, e.y, R * (0.7 + e.t * 0.8), R * (0.7 + e.t * 0.8) * (e.flat ? 0.35 : 1), 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
       }
     }
 
-    // Falling bubbles
-    for (const fb of falling) drawCrystalBubble(fb.x, fb.y, fb.cell);
+    // 沙灘夥伴、陶罐與待發泡泡
+    if (theme === 'island') {
+      drawCrab(ctx, NEXT_X - 53, NEXT_Y + 12, time, mood);
+      drawTurtle(ctx, SHOOTER_X + 92, NEXT_Y + 4, time, mood);
+      drawPot(ctx, NEXT_X, NEXT_Y + 8);
+    }
+    const k = 1 - (1 - loadAnim) ** 2;
+    const lerp = (a, b) => a + (b - a) * k;
+    if (nextBubble) {
+      if (swapAnim) drawBubble(ctx, theme, nextBubble, lerp(SHOOTER_X, NEXT_X), lerp(SHOOTER_Y, NEXT_Y) + Math.sin(k * Math.PI) * 14, lerp(R, 14));
+      else drawBubble(ctx, theme, nextBubble, NEXT_X, NEXT_Y, 14 * k);
+    }
+    if (currentBubble && !projectile) {
+      drawBubble(ctx, theme, currentBubble, lerp(NEXT_X, SHOOTER_X), lerp(NEXT_Y, SHOOTER_Y) - Math.sin(k * Math.PI) * 18, lerp(14, R));
+    }
+    outlined('交換 C', NEXT_X, NEXT_Y + 33, 11, '#fff', '#6b3a14');
 
-    // Multi-bounce aim guide
-    if (!projectile) {
-      let ax = SHOOTER_X;
-      let ay = SHOOTER_Y;
-      let avx = Math.cos(aimAngle);
-      let avy = Math.sin(aimAngle);
-      ctx.fillStyle = 'rgba(248, 250, 252, 0.78)';
-      for (let i = 0; i < 34; i++) {
-        ax += avx * 13;
-        ay += avy * 13;
-        if (ax - R <= PLAY_LEFT) {
-          ax = PLAY_LEFT + R;
-          avx = Math.abs(avx);
-        } else if (ax + R >= PLAY_RIGHT) {
-          ax = PLAY_RIGHT - R;
-          avx = -Math.abs(avx);
-        }
-        if (ay < TOP_BAR + ceilingOffset) break;
-        if (i % 2 === 0) {
-          ctx.beginPath();
-          ctx.arc(ax, ay, 2.5, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
+    if (projectile) {
+      projectile.trail.forEach(([x, y], i) => {
+        ctx.globalAlpha = (i + 1) * 0.045;
+        drawBubble(ctx, theme, projectile.bubble, x, y, R * (0.5 + i * 0.06));
+      });
+      ctx.globalAlpha = 1;
+      drawBubble(ctx, theme, projectile.bubble, projectile.x, projectile.y);
     }
 
-    // Boardwalk / shooter base
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
-    ctx.fillRect(PLAY_LEFT, DANGER_Y + 6, PLAY_RIGHT - PLAY_LEFT, HEIGHT - DANGER_Y);
-
-    // Cannon pointer
-    ctx.save();
-    ctx.translate(SHOOTER_X, SHOOTER_Y);
-    ctx.rotate(aimAngle + Math.PI / 2);
-    ctx.fillStyle = '#fbbf24';
-    ctx.fillRect(-5, -34, 10, 26);
-    ctx.restore();
-
-    if (currentBubble) drawCrystalBubble(SHOOTER_X, SHOOTER_Y, currentBubble, R);
-    if (projectile) drawCrystalBubble(projectile.x, projectile.y, projectile.bubble, R);
-
-    // NEXT bubble & Swap badge
-    if (nextBubble) drawCrystalBubble(NEXT_X, NEXT_Y, nextBubble, 13);
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = 'bold 10px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('點我交換 (C)', NEXT_X, NEXT_Y + 24);
-
-    // Particles & floating texts
     for (const pt of particles) {
+      ctx.globalAlpha = Math.min(1, pt.life * 4);
       ctx.fillStyle = pt.color;
-      ctx.fillRect(pt.x - 2, pt.y - 2, 4, 4);
+      disc(ctx, pt.x, pt.y, 1.2 + pt.life * 5);
     }
     for (const ft of floatTexts) {
-      ctx.fillStyle = ft.color;
-      ctx.font = 'bold 14px monospace';
-      ctx.textAlign = 'center';
-      ctx.fillText(ft.text, ft.x, ft.y);
+      ctx.globalAlpha = Math.min(1, ft.life * 3);
+      outlined(ft.text, ft.x, ft.y, ft.size, ft.color);
     }
+    ctx.globalAlpha = 1;
 
-    // Top HUD bar
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(0, 0, WIDTH, TOP_BAR);
-    ctx.fillStyle = '#facc15';
-    ctx.font = 'bold 12px sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText(`${stageLabel} · 降落倒數 ${shotsLeft}`, 12, 24);
+    drawHud();
 
-    // Theme toggle pill
-    ctx.fillStyle = '#1e293b';
-    ctx.fillRect(WIDTH - 92, 8, 82, 22);
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(WIDTH - 92, 8, 82, 22);
-    ctx.fillStyle = '#38bdf8';
-    ctx.font = 'bold 10px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(theme === 'modern' ? '✨ 晶透風' : '🕹️ 復古風', WIDTH - 51, 23);
-
+    if (banner) {
+      const a = Math.min(1, banner.t * 6, (1.5 - banner.t) * 4);
+      ctx.globalAlpha = Math.max(0, a);
+      ctx.fillStyle = 'rgba(38, 24, 74, .72)';
+      ctx.fillRect(PLAY_LEFT, 318, PLAY_RIGHT - PLAY_LEFT, 78);
+      outlined(banner.title, WIDTH / 2, 345, 30, '#ffe24a', '#b0356f');
+      outlined(`下一關 ${banner.sub}`, WIDTH / 2, 377, 14, '#fff');
+      ctx.globalAlpha = 1;
+    }
     ctx.restore();
   }
 
