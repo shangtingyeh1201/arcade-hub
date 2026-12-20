@@ -225,7 +225,7 @@ export const GAMES = [
     id: 'battle-city',
     title: '坦克大戰',
     category: 'retro',
-    description: '磚牆與鋼板地形戰、保護底部老鷹基地與多波次敵坦 AI。',
+    description: '磚牆、鋼板、河流與樹叢地形戰！擊退一波波敵坦，守住底部的老鷹基地。',
     icon: '🎖️',
     theme: 'linear-gradient(135deg, #ca8a04, #16a34a)',
     orientation: 'any',

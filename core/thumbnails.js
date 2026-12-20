@@ -216,12 +216,16 @@ const THUMB_SCENES = {
     ${ball(160, 144, 9, '#c9d3ea')}
   `,
   'battle-city': `
-    <rect width="320" height="180" fill="#090d16"/>
-    <g fill="#b45309"><rect x="64" y="34" width="28" height="28"/><rect x="96" y="34" width="28" height="28"/><rect x="196" y="34" width="28" height="28"/><rect x="228" y="34" width="28" height="28"/><rect x="132" y="138" width="56" height="28"/></g>
-    <rect x="148" y="144" width="24" height="22" rx="4" fill="#facc15"/>
-    <rect x="148" y="88" width="24" height="24" rx="3" fill="#22c55e"/><rect x="157" y="72" width="6" height="18" fill="#f8fafc"/>
-    <rect x="74" y="90" width="24" height="24" rx="3" fill="#ef4444"/><rect x="222" y="90" width="24" height="24" rx="3" fill="#fb923c"/>
-    <circle cx="160" cy="56" r="4" fill="#facc15"/>
+    <defs><linearGradient id="g-tank" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6b180a"/><stop offset=".55" stop-color="#f2701a"/><stop offset="1" stop-color="#ffe08a"/></linearGradient><linearGradient id="g-tank2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd487"/><stop offset="1" stop-color="#7a481b"/></linearGradient></defs>
+    <rect width="320" height="130" fill="url(#g-tank)"/>
+    <circle cx="246" cy="74" r="30" fill="#e0621c"/><circle cx="272" cy="88" r="26" fill="#c93a10"/><circle cx="242" cy="86" r="20" fill="#ffd05a"/>
+    <path d="M0 124V92h18V80h16v22h22v-14l14 10v26zM214 124v-18h22v-10h20v14h22V90h18v12h24v22z" fill="#3a130c"/>
+    <rect y="122" width="320" height="58" fill="#4a1f0e"/>
+    <path d="M82 122h34v50H90zM204 122h34l-8 50h-26z" fill="#1a0f0a"/><path d="M86 132h30M88 142h28M89 152h27M91 162h25M204 132h30M204 142h28M204 152h27M204 162h25" stroke="#7a5230" stroke-width="5"/>
+    <path d="M76 120l8-12h152l8 12-6 12H82z" fill="#a56a2c"/><path d="M108 112h104l10 28H98z" fill="url(#g-tank2)"/><path d="M98 140h124l-14 24h-96z" fill="#3f2410"/>
+    <path d="M116 112l8-28 18-12h42l18 12 8 28z" fill="url(#g-tank2)" stroke="#2e1809" stroke-width="3"/>
+    <path d="M160 94L228 36" stroke="#2e1809" stroke-width="22"/><path d="M160 94L228 36" stroke="#d0924a" stroke-width="16"/><ellipse cx="229" cy="35" rx="8" ry="13" transform="rotate(-40 229 35)" fill="#e9b061"/><ellipse cx="230" cy="34" rx="5" ry="9" transform="rotate(-40 230 34)" fill="#0d0604"/>
+    <circle cx="118" cy="108" r="6" fill="#fff3c4"/><circle cx="202" cy="108" r="6" fill="#fff3c4"/>
   `,
   'pac-maze': `
     <rect width="320" height="180" fill="#060a14"/>
