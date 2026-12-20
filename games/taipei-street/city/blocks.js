@@ -1,0 +1,364 @@
+import { Grid, bounds, hash, along } from '../../taipei-commute/map/geom.js';
+import { toXY } from '../../taipei-commute/map/projection.js';
+import { overlap } from '../../taipei-commute/sim/collision.js';
+import { CHUNK, ARCADE, LANDMARK_101 } from '../config.js';
+import { beside, dist2 } from './roads.js';
+
+/**
+ * 街廓生成。OSM 只有部分建物，其餘沿街補上台北常見的連棟店面與公寓：
+ * 大路旁有騎樓，巷弄是四五樓公寓。同一條路每次生成的結果都固定。
+ */
+export function insidePoly(poly, x, y) {
+  let hit = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i];
+    const [xj, yj] = poly[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit;
+  }
+  return hit;
+}
+
+const unpack = (list, from) => {
+  const out = [];
+  for (let i = from; i + 1 < list.length; i += 2) out.push([list[i], list[i + 1]]);
+  const a = out[0];
+  const b = out[out.length - 1];
+  if (out.length > 3 && Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.05) out.pop();
+  return out;
+};
+const area = (p) => p.reduce((a, q, i) => {
+  const r = p[(i + 1) % p.length];
+  return a + q[0] * r[1] - r[0] * q[1];
+}, 0) / 2;
+export const cellOf = (x, y) => [Math.floor(x / CHUNK), Math.floor(y / CHUNK)];
+
+export class Blocks {
+  constructor(roads, scenery) {
+    this.roads = roads;
+    this.cells = new Map();
+    this.lots = new Grid(30);
+    this.solids = new Grid(20);
+    this.areas = new Grid(80); // 公園與水域
+    this.osm = new Grid(60);
+    this.segsBy = new Map();
+    this.osmBy = new Map();
+    const push = (map, x, y, v) => {
+      const k = cellOf(x, y).join();
+      if (!map.has(k)) map.set(k, []);
+      map.get(k).push(v);
+    };
+    for (const s of roads.all) {
+      const m = along(s.pts, s.cum, s.length / 2);
+      push(this.segsBy, m.x, m.y, s);
+    }
+    for (const b of scenery.buildings) {
+      const poly = unpack(b, 1);
+      if (poly.length < 3) continue;
+      if (area(poly) < 0) poly.reverse();
+      const bb = bounds(poly);
+      const o = { id: this.osmBy.size * 7 + poly.length * 131 + Math.round(poly[0][0]), h: b[0], poly, bb, ok: null };
+      this.osm.insert(o, ...bb);
+      push(this.osmBy, (bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2, o);
+    }
+    this.parks = [];
+    this.water = [];
+    for (const [list, kind] of [[scenery.parks, 'park'], [scenery.water, 'water']]) {
+      for (const raw of list) {
+        const poly = unpack(raw, 0);
+        if (poly.length < 3) continue;
+        if (area(poly) < 0) poly.reverse();
+        const a = { kind, poly, bb: bounds(poly) };
+        this[kind === 'park' ? 'parks' : 'water'].push(a);
+        this.areas.insert(a, ...a.bb);
+      }
+    }
+    const [tx, ty] = toXY(LANDMARK_101.lon, LANDMARK_101.lat);
+    this.tower = { x: tx, y: ty, poly: [[tx - 32, ty - 32], [tx + 32, ty - 32], [tx + 32, ty + 32], [tx - 32, ty + 32]] };
+    this.tower.bb = bounds(this.tower.poly);
+    this.solids.insert({ poly: this.tower.poly }, ...this.tower.bb);
+  }
+
+  areaAt(x, y, kind) {
+    for (const a of this.areas.query(x, y, 0)) if (a.kind === kind && insidePoly(a.poly, x, y)) return a;
+    return null;
+  }
+
+  /** OSM 建物若壓到道路中心線（例如跨站大樓）就不蓋，避免擋住車流 */
+  osmOk(o) {
+    if (o.ok != null) return o.ok;
+    const cx = (o.bb[0] + o.bb[2]) / 2;
+    const cy = (o.bb[1] + o.bb[3]) / 2;
+    const r = Math.max(o.bb[2] - o.bb[0], o.bb[3] - o.bb[1]) / 2;
+    o.ok = true;
+    if (Math.abs(cx - this.tower.x) < 60 && Math.abs(cy - this.tower.y) < 60) o.ok = false;
+    for (const s of this.roads.grid.query(cx, cy, r)) {
+      for (let d = 0; o.ok && d <= s.length; d += 4) {
+        const p = along(s.pts, s.cum, d);
+        for (const q of [-0.6, 0, 0.6]) if (insidePoly(o.poly, p.x + p.hy * s.hw * q, p.y - p.hx * s.hw * q)) o.ok = false;
+      }
+      if (!o.ok) break;
+    }
+    return o.ok;
+  }
+
+  free(lot) {
+    const { x, y, hx, hy } = lot;
+    const a = lot.len / 2;
+    const b = lot.wid / 2;
+    const pts = [];
+    const at = (i, j) => [x + hx * a * i + hy * b * j, y + hy * a * i - hx * b * j];
+    const n = Math.ceil(lot.len / 4); // 取樣要比巷子密，才不會整條漏掉
+    const m = Math.ceil(lot.wid / 4);
+    for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) pts.push(at((i / n) * 2 - 1, (j / m) * 2 - 1));
+    const r = Math.hypot(a, b);
+    for (const s of this.roads.grid.query(x, y, r)) {
+      const need = (s.hw + (s.elev ? 1.5 : s.walk) - 0.35) ** 2;
+      for (const p of pts) if (dist2(s, p[0], p[1]) < need) return false;
+    }
+    const t = this.tower;
+    if (Math.abs(x - t.x) < 50 && Math.abs(y - t.y) < 50) return false;
+    for (const o of this.lots.query(x, y, r)) if (overlap(lot, o)?.pen > 0.25) return false;
+    for (const o of this.osm.query(x, y, r)) {
+      if (!this.osmOk(o)) continue;
+      if (pts.some((p) => insidePoly(o.poly, p[0], p[1]))) return false;
+      for (const q of o.poly) {
+        const f = (q[0] - x) * hx + (q[1] - y) * hy;
+        const l = (q[0] - x) * hy - (q[1] - y) * hx;
+        if (Math.abs(f) < a && Math.abs(l) < b) return false;
+      }
+    }
+    for (const p of [at(-1, -1), at(-1, 1), at(0, 0), at(1, -1), at(1, 1)]) {
+      for (const g of this.areas.query(p[0], p[1], 0)) if (insidePoly(g.poly, p[0], p[1])) return false;
+    }
+    return true;
+  }
+
+  /** 分段執行的生成器：呼叫端可以把工作攤到多個影格 */
+  * build(cx, cy) {
+    const k = `${cx},${cy}`;
+    const cell = { k, cx, cy, x: (cx + 0.5) * CHUNK, y: (cy + 0.5) * CHUNK, segs: this.segsBy.get(k) || [], lots: [], osm: [], trees: [], lamps: [], parked: [], poles: [], ready: false };
+    for (const o of this.osmBy.get(k) || []) {
+      if (!this.osmOk(o)) continue;
+      cell.osm.push(o);
+      this.solids.insert({ poly: o.poly }, ...o.bb);
+    }
+    yield;
+    for (const s of cell.segs) {
+      if (s.elev) this.piers(cell, s);
+      if (s.elev || s.tunnel || s.link || s.banned || s.length < 8) continue;
+      for (const side of [1, -1]) {
+        this.frontage(cell, s, side, 0);
+        yield;
+        this.frontage(cell, s, side, 1);
+        this.furniture(cell, s, side);
+        yield;
+      }
+    }
+    cell.ready = true;
+    this.cells.set(k, cell);
+    return cell;
+  }
+
+  force(cx, cy) {
+    const k = `${cx},${cy}`;
+    if (!this.cells.has(k)) {
+      const it = this.build(cx, cy);
+      while (!it.next().done);
+    }
+    return this.cells.get(k);
+  }
+
+  /** 高架橋墩，避開底下的車道 */
+  piers(cell, seg) {
+    for (let s = 12; s < seg.length; s += 26) {
+      const h = this.roads.height(seg, s);
+      if (h < 3.5) continue;
+      for (const lat of [0, seg.hw * 0.6, -seg.hw * 0.6]) {
+        const p = beside(seg, s, lat);
+        if (this.roads.onRoad(p.x, p.y) || this.areaAt(p.x, p.y, 'water')) continue;
+        cell.poles.push({ ...p, h });
+        this.solids.insert({ c: [p.x, p.y, 0.8] }, p.x - 1, p.y - 1, p.x + 1, p.y + 1);
+        break;
+      }
+    }
+  }
+
+  /** row 0 是臨街店面，row 1 是後面的公寓 */
+  frontage(cell, seg, side, row) {
+    const main = seg.rank >= 2;
+    let s = 1;
+    let n = 0;
+    while (s < seg.length - 5) {
+      const id = seg.way * 13 + Math.round(s * 10) * 7 + (side > 0 ? 3 : 0) + row * 5 + seg.id;
+      const r = hash(id);
+      const big = main && r > 0.86;
+      let w = big ? 16 + r * 8 : row ? 10 + r * 6 : 5.4 + hash(id + 1) * 3.4;
+      w = Math.min(w, seg.length - 1 - s);
+      const depth = big ? 18 : row ? 11 : 10 + hash(id + 2) * 5;
+      let lot = null;
+      for (const d of [depth, 7]) {
+        const front = seg.hw + seg.walk + (row ? 17.5 : 0);
+        const p = beside(seg, s + w / 2, side * (front + d / 2));
+        const t = { x: p.x, y: p.y, hx: p.hx * side, hy: p.hy * side, len: w, wid: d };
+        if (this.free(t)) {
+          lot = t;
+          break;
+        }
+        if (row) break;
+      }
+      if (!lot) {
+        s += 2.5;
+        continue;
+      }
+      const q = hash(id + 3);
+      lot.id = id;
+      lot.row = row;
+      lot.arcade = main && !row ? ARCADE : 0;
+      lot.shop = !row && (main || q < 0.3);
+      lot.floors = big ? 8 + Math.floor(q * 8) : row ? 4 + Math.floor(q * 4) : seg.rank >= 3 ? 4 + Math.floor(q * q * 9) : seg.rank === 2 ? 3 + Math.floor(q * 4) : 3 + Math.floor(q * 3);
+      lot.style = big ? (q < 0.6 ? 2 : 3) : Math.floor(hash(id + 4) * 2.99) % 3 === 2 ? 4 : Math.floor(hash(id + 4) * 2);
+      this.lots.insert(lot, ...rectBounds(lot, 0));
+      cell.lots.push(lot);
+      const g = lot.arcade;
+      const body = corners(lot, g);
+      this.solids.insert({ poly: body }, ...bounds(body));
+      if (g) {
+        for (const e of [-1, 1]) {
+          const f = e * (w / 2 - 0.3);
+          const l = -lot.wid / 2 + 0.3;
+          const c = [lot.x + lot.hx * f + lot.hy * l, lot.y + lot.hy * f - lot.hx * l, 0.34];
+          this.solids.insert({ c }, c[0] - 0.4, c[1] - 0.4, c[0] + 0.4, c[1] + 0.4);
+        }
+      }
+      s += w + (hash(id + 5) < (main ? 0.04 : 0.12) ? 1.6 : 0);
+      if (++n > 400) break;
+    }
+  }
+
+  /** 行道樹、路燈、路邊停放的機車與汽車 */
+  furniture(cell, seg, side) {
+    const { roads } = this;
+    const main = seg.walk > 1;
+    const clear = (p, pad) => !roads.onRoad(p.x, p.y, null, pad) && !this.areaAt(p.x, p.y, 'water');
+    if (main) {
+      for (let s = 9; s < seg.length - 7; s += 13) {
+        const p = beside(seg, s, side * (seg.hw + 0.9));
+        if (!clear(p, 0.3)) continue;
+        const i = Math.round((s - 9) / 13);
+        const c = [p.x, p.y, 0.22];
+        if (i % 3 === 1) cell.lamps.push({ ...p, side, h: Math.atan2(-p.hx * side, p.hy * side) + Math.PI });
+        else if (seg.rank >= 3 && hash(seg.id * 5 + i + side) < 0.85) cell.trees.push({ x: p.x, y: p.y, size: 0.8 + hash(seg.id + i * 3) * 0.5 });
+        else continue;
+        this.solids.insert({ c }, c[0] - 0.3, c[1] - 0.3, c[0] + 0.3, c[1] + 0.3);
+      }
+      for (let s = 11.5; s < seg.length - 12; s += 13) {
+        const r = hash(seg.id * 17 + Math.round(s) + side * 3);
+        if (r > 0.42) continue;
+        const n = 5 + Math.floor(r * 14);
+        for (let i = 0; i < n; i++) {
+          const p = beside(seg, s + i * 0.78, side * (seg.hw + 1));
+          if (!clear(p, 0.7)) break;
+          const h = Math.atan2(-p.hx * side, p.hy * side) + Math.PI + (hash(seg.id + i * 9 + Math.round(s)) - 0.5) * 0.2;
+          cell.parked.push(parked('scooter', p, h, hash(i * 7 + seg.id + Math.round(s)), 0.13));
+        }
+      }
+    }
+    const e = seg.edges.length === 2 ? seg.edges[side > 0 ? 0 : 1] : seg.edges[0];
+    if (seg.rank <= 3 && e && e.hw - e.lane0 > 5.2 && (side > 0 || seg.edges.length === 2)) {
+      for (let s = 16; s < seg.length - 22; s += 7) {
+        const r = hash(seg.id * 23 + Math.round(s) + side);
+        const p = beside(seg, s, side * (seg.hw - 1));
+        if (r > 0.16 || roads.onRoad(p.x, p.y, seg)) continue;
+        cell.parked.push(parked(r < 0.03 ? 'van' : r < 0.05 ? 'taxi' : 'car', p, Math.atan2(p.hy * side, p.hx * side), hash(seg.id + Math.round(s)), 0));
+      }
+    }
+  }
+
+  /** 把半徑 r 的圓推出所有實體。回傳 { x, y, nx, ny } 或 null */
+  resolve(x, y, r) {
+    let hit = null;
+    for (let pass = 0; pass < 3; pass++) {
+      let moved = false;
+      for (const o of this.solids.query(x, y, r)) {
+        const n = o.c ? circleOut(o.c, x, y, r) : polyOut(o.poly, x, y, r);
+        if (!n) continue;
+        x += n.nx * n.pen;
+        y += n.ny * n.pen;
+        hit = { nx: n.nx, ny: n.ny };
+        moved = true;
+      }
+      if (!moved) break;
+    }
+    return hit && { x, y, ...hit };
+  }
+
+  /** 兩點之間是否有建物擋住 */
+  blocked(x0, y0, x1, y1) {
+    const L = Math.hypot(x1 - x0, y1 - y0);
+    for (let d = 4; d < L; d += 5) {
+      const x = x0 + ((x1 - x0) * d) / L;
+      const y = y0 + ((y1 - y0) * d) / L;
+      for (const o of this.solids.query(x, y, 0)) if (o.poly && insidePoly(o.poly, x, y)) return true;
+    }
+    return false;
+  }
+}
+
+function parked(kind, p, h, r, z) {
+  const dim = { scooter: [1.85, 0.7], car: [4.4, 1.8], taxi: [4.5, 1.8], van: [4.9, 1.9] }[kind];
+  const cars = ['#f2f3f5', '#c4c9d1', '#34383f', '#7d1f2c', '#24466f', '#8a8f98', '#e4dfd2'];
+  const bikes = ['#eceef1', '#c8303a', '#2a62c4', '#23272e', '#e0a32a', '#35936f', '#8fa3b5'];
+  const list = kind === 'scooter' ? bikes : cars;
+  return {
+    kind, x: p.x, y: p.y, z, h, hx: Math.cos(h), hy: Math.sin(h), len: dim[0], wid: dim[1], v: 0, static: true, blink: 0,
+    color: kind === 'taxi' ? '#ffc400' : kind === 'van' ? '#eceae4' : list[Math.floor(r * list.length)]
+  };
+}
+
+/** 矩形四角（逆時針）。局部座標：+len 沿路、側向 -wid/2 是臨街面；inset 讓臨街面內縮 */
+export function corners(lot, inset = 0) {
+  const a = lot.len / 2;
+  const b = lot.wid / 2;
+  const at = (f, l) => [lot.x + lot.hx * f + lot.hy * l, lot.y + lot.hy * f - lot.hx * l];
+  return [at(-a, -b + inset), at(-a, b), at(a, b), at(a, -b + inset)];
+}
+const rectBounds = (lot, inset) => bounds(corners(lot, inset));
+
+function circleOut([cx, cy, cr], x, y, r) {
+  const dx = x - cx;
+  const dy = y - cy;
+  const d = Math.hypot(dx, dy);
+  if (d >= r + cr) return null;
+  return d < 1e-6 ? { nx: 1, ny: 0, pen: r + cr } : { nx: dx / d, ny: dy / d, pen: r + cr - d };
+}
+
+function polyOut(poly, x, y, r) {
+  let bd = Infinity;
+  let bx = 0;
+  let by = 0;
+  let ex = 0;
+  let ey = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % poly.length];
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const L2 = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / L2));
+    const px = a[0] + dx * t;
+    const py = a[1] + dy * t;
+    const d = (x - px) ** 2 + (y - py) ** 2;
+    if (d < bd) {
+      bd = d;
+      bx = px;
+      by = py;
+      const L = Math.sqrt(L2);
+      ex = dy / L; // 逆時針多邊形的外法向量
+      ey = -dx / L;
+    }
+  }
+  const d = Math.sqrt(bd);
+  if (insidePoly(poly, x, y)) return { nx: ex, ny: ey, pen: d + r };
+  if (d >= r) return null;
+  return d < 1e-6 ? { nx: ex, ny: ey, pen: r } : { nx: (x - bx) / d, ny: (y - by) / d, pen: r - d };
+}

@@ -303,6 +303,21 @@ const THUMB_SCENES = {
     <g><rect x="33" y="150" width="7" height="18" fill="#9a5b34"/><circle cx="36" cy="142" r="15" fill="#2f8f53"/><circle cx="31" cy="137" r="6" fill="#57b878"/></g>
     <g><rect x="283" y="28" width="7" height="18" fill="#9a5b34"/><circle cx="286" cy="22" r="15" fill="#2f8f53"/><circle cx="281" cy="17" r="6" fill="#57b878"/></g>
   `,
+  'taipei-street': `
+    <rect width="320" height="180" fill="#f2a36b"/>
+    <rect width="320" height="70" fill="#5a7fb8"/>
+    <path d="M0 70h320v30H0z" fill="#f7c892" opacity="0.6"/>
+    <path d="M153 88l3-60 4-16 4 16 3 60zM150 78h20v4h-20zM151 62h18v4h-18zM152 46h16v4h-16z" fill="#3f6e68"/>
+    <path d="M0 0h84l34 70v36L0 142z" fill="#3a4354"/><path d="M320 0h-84l-34 70v36l118 36z" fill="#2d3546"/>
+    <g fill="#ffd98a"><path d="M10 18h22v20H10zM44 26h18v18H44zM12 56h22v18H12zM46 60h18v15H46zM80 48h12v12H80zM82 74h12v10H82z"/><path d="M288 18h22v20h-22zM256 28h18v18h-18zM286 56h22v18h-22zM254 60h18v15h-18z"/></g>
+    <rect x="70" y="30" width="22" height="66" rx="2" fill="#e8352b"/><text x="81" y="57" text-anchor="middle" fill="#fff3a6" font-size="17" font-weight="900">火</text><text x="81" y="80" text-anchor="middle" fill="#fff3a6" font-size="17" font-weight="900">鍋</text>
+    <rect x="226" y="36" width="20" height="58" rx="2" fill="#f7d417"/><text x="236" y="60" text-anchor="middle" fill="#c4161c" font-size="15" font-weight="900">當</text><text x="236" y="82" text-anchor="middle" fill="#c4161c" font-size="15" font-weight="900">舖</text>
+    <path d="M128 100h64l92 80H36z" fill="#4a4f5a"/><path d="M158 104h4l2 14h-8zM155 126h10l4 22h-18z" fill="#f4f4ee"/>
+    <g><rect x="178" y="104" width="34" height="20" rx="5" fill="#ffc400"/><rect x="183" y="98" width="24" height="10" rx="3" fill="#1b2730"/><circle cx="183" cy="116" r="2.500" fill="#ff3b30"/><circle cx="207" cy="116" r="2.500" fill="#ff3b30"/></g>
+    <g><circle cx="106" cy="100" r="5" fill="#e6b88f"/><path d="M99 107h14l2 20h-18z" fill="#3f6ea8"/><path d="M100 126h5v16h-5zM107 126h5v16h-5z" fill="#23262d"/></g>
+    <path d="M52 180c10-26 60-38 108-38s98 12 108 38z" fill="#20242b"/><path d="M110 180a50 40 0 0 1 100 0" fill="none" stroke="#0e1013" stroke-width="11"/>
+    <circle cx="118" cy="158" r="9" fill="#e0b08a"/><circle cx="202" cy="158" r="9" fill="#e0b08a"/>
+  `,
   'taipei-commute': `
     <rect width="320" height="180" fill="#ffd21f"/>
     <path d="M0 34h320M0 92h92M228 92h92M0 146h62M258 146h62M40 0v180M282 0v180M96 0v60M224 0v60" stroke="#fff3bd" stroke-width="7" fill="none"/>

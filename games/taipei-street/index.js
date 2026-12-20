@@ -1,0 +1,608 @@
+import { createGameLoop } from '../_shared/loop.js';
+import { loadSnapshot, loadScenery } from '../taipei-commute/map/loader.js';
+import { clamp, wrap, lerp } from '../taipei-commute/map/geom.js';
+import { STARTS, MODES, WEATHERS, DAY } from './config.js';
+import { Roads } from './city/roads.js';
+import { Blocks } from './city/blocks.js';
+import { City } from './sim/city.js';
+import { CityMap } from './view/map.js';
+import { Hud, el, add, cash } from './view/hud.js';
+import { CSS } from './view/style.js';
+import { StreetAudio } from './audio.js';
+
+/**
+ * 台北街頭 — 第一人稱自由城市。走路、騎車、開車、接任務，違規會引來警察。
+ * 路網與部分建物資料 © OpenStreetMap contributors（ODbL），其餘街景為程式生成。
+ */
+const PREFS = 'arcade_hub_taipei_street_v1';
+const PITCH = 1.25;
+
+const readPrefs = () => {
+  try {
+    return JSON.parse(localStorage.getItem(PREFS)) || {};
+  } catch {
+    return {};
+  }
+};
+const known = (list, id) => (list.some((x) => x.id === id) ? id : list[0].id);
+
+export function createTaipeiStreetGame(context) {
+  const { container, onScore, onScoreSubmit } = context;
+  const saved = readPrefs();
+  const pick = { start: known(STARTS, saved.start), mode: known(MODES, saved.mode), weather: known(WEATHERS, saved.weather) };
+  const touch = Boolean(window.matchMedia?.('(pointer: coarse)').matches);
+
+  let dead = false;
+  let mode = 'load'; // load → menu → play ⇄ map → result
+  let net = null;
+  let scene = null;
+  let city = null;
+  let hud = null;
+  let map = null;
+  let orbit = 0;
+  let idle = 0;
+  let big = null;
+  const audio = new StreetAudio();
+  const keys = { up: false, down: false, left: false, right: false, run: false, hand: false, jump: false };
+  const stick = { x: 0, y: 0 };
+  const pad = { gas: 0, brake: 0 };
+
+  const root = el('div', `ts${touch ? ' touch' : ''}`);
+  const style = el('style', '', CSS);
+  const canvas = el('canvas', 'ts-view');
+  const load = add(el('div', 'ts-load', null, { role: 'status' }));
+  const loadText = el('span', '', '正在載入台北路網');
+  const loadBar = el('i');
+  const panel = el('div', 'ts-panel');
+  const tools = el('div', 'ts-tools');
+  const padBox = el('div', 'ts-pad');
+  add(load, loadText, loadBar);
+  add(root, style, canvas, panel, padBox, tools, load);
+  add(container, root);
+
+  const progress = (text, p) => {
+    loadText.textContent = text;
+    loadBar.style.setProperty('--p', p);
+  };
+  const show = (name) => {
+    mode = name;
+    root.classList?.toggle('play', name === 'play');
+    load.hidden = name !== 'load';
+    panel.hidden = name !== 'menu' && name !== 'result';
+    padBox.hidden = name !== 'play' || !touch;
+    tools.hidden = name !== 'play';
+    if (hud) hud.el.hidden = name !== 'play';
+  };
+  show('load');
+
+  // ==================== 載入 ====================
+  async function boot() {
+    try {
+      const [{ graph }, scenery, { Scene }] = await Promise.all([loadSnapshot(), loadScenery(), import('./view/scene.js')]);
+      if (dead) return;
+      const roads = new Roads(graph);
+      net = { graph, roads, blocks: new Blocks(roads, scenery) };
+      map = new CityMap(roads, net.blocks);
+      try {
+        scene = new Scene(canvas, { ...net, lite: touch });
+      } catch {
+        throw new Error('這個瀏覽器無法啟用 WebGL，請更新瀏覽器或開啟硬體加速。');
+      }
+      hud = new Hud(root, map, touch);
+      root.insertBefore(hud.el, panel);
+      layout();
+      await enter('menu');
+    } catch (err) {
+      if (!dead) fail(err);
+    }
+  }
+
+  function fail(err) {
+    console.error('[taipei-street]', err);
+    load.textContent = '';
+    const b = el('button', 'ts-opt', '再試一次', { type: 'button' });
+    b.addEventListener('click', () => {
+      load.textContent = '';
+      add(load, loadText, loadBar);
+      boot();
+    });
+    add(load, el('span', '', err.message || '載入失敗'), b);
+    show('load');
+  }
+
+  /** 建立城市並把周圍街景準備好，再切換到選單或遊戲 */
+  async function enter(next) {
+    show('load');
+    progress('正在蓋房子', 0.1);
+    await new Promise((r) => { setTimeout(r, 20); });
+    if (dead) return;
+    city = new City({
+      ...net,
+      start: STARTS.find((s) => s.id === pick.start),
+      mode: next === 'menu' ? 'free' : pick.mode,
+      weather: pick.weather,
+      seed: (Date.now() & 0xffffff) + 1,
+      emit: next === 'menu' ? () => {} : onEvent,
+      lite: touch,
+      clock: next === 'menu' ? 16.4 * 60 : pick.mode === 'day' ? DAY.start : 15 * 60
+    });
+    await scene.preload(city, (p) => progress('正在蓋房子', 0.1 + p * 0.9));
+    if (dead) return;
+    hud.clear();
+    orbit = 0;
+    release();
+    if (next === 'menu') openMenu();
+    else {
+      show('play');
+      hud.toast(city.mode === 'day' ? '22:00 前盡量賺錢！' : '隨意逛逛吧', 'big', 2.4);
+      if (!touch) lock();
+    }
+    loop.start();
+  }
+
+  // ==================== 選單 ====================
+  function group(title, list, key) {
+    const box = el('div', 'ts-opts');
+    const buttons = list.map((o) => {
+      const b = add(el('button', 'ts-opt', null, { type: 'button' }), el('strong', '', o.title));
+      if (o.note) add(b, el('small', '', o.note));
+      const sync = () => b.setAttribute('aria-pressed', String(pick[key] === o.id));
+      b.addEventListener('click', () => {
+        pick[key] = o.id;
+        for (const f of buttons) f();
+        try {
+          localStorage.setItem(PREFS, JSON.stringify(pick));
+        } catch { /* 無痕模式不儲存 */ }
+      });
+      add(box, b);
+      sync();
+      return sync;
+    });
+    return add(el('section'), el('h2', '', title), box);
+  }
+
+  function openMenu() {
+    onScore(0);
+    panel.textContent = '';
+    const go = el('button', 'ts-go', '上街', { type: 'button' });
+    go.addEventListener('click', () => {
+      go.disabled = true;
+      audio.start();
+      enter('play').catch((err) => { if (!dead) fail(err); });
+    });
+    const tips = touch
+      ? [['左搖桿', '走路、轉向'], ['滑動右側', '轉頭看'], ['上車', '靠近停好的車'], ['光柱', '走進去接任務']]
+      : [['WASD', '走路、駕駛'], ['滑鼠', '轉頭看'], ['F', '上下車'], ['Shift', '跑步'], ['空白鍵', '跳、手煞車'], ['H', '喇叭'], ['M', '大地圖'], ['光柱', '走進去接任務']];
+    const help = el('div', 'ts-keys');
+    for (const [k, v] of tips) add(help, el('b', '', k), el('span', '', v));
+    add(panel, add(
+      el('div', 'ts-menu'),
+      add(el('header'), el('h1', '', '台北街頭'), el('p', '', '路邊停的車都能開走，街上的光柱都是工作。守規矩慢慢賺，或是試試警察追不追得上你。')),
+      group('從哪裡開始', STARTS, 'start'), group('玩法', MODES, 'mode'), group('天氣', WEATHERS, 'weather'),
+      go, help, el('footer', '', '道路與部分建物 © OpenStreetMap contributors，其餘街景為程式生成，店名皆為虛構。')
+    ));
+    show('menu');
+    go.focus?.({ preventScroll: true });
+  }
+
+  function finish() {
+    release();
+    audio.quiet();
+    unlock();
+    if (city.mode !== 'day') {
+      enter('menu').catch((err) => { if (!dead) fail(err); });
+      return;
+    }
+    panel.textContent = '';
+    const s = city.stats;
+    const rows = [['完成任務', `${s.jobs} 件`], ['開車騎車', `${(s.driven / 1000).toFixed(1)} 公里`], ['走路', `${Math.round(s.walked)} 公尺`], ['違規', `${s.tickets} 次`], ['被警察攔下', `${s.busted} 次`]];
+    const dl = el('dl');
+    for (const [k, v] of rows) add(dl, el('dt', '', k), el('dd', '', v));
+    const submit = el('button', 'ts-go', '登錄成績', { type: 'button' });
+    submit.addEventListener('click', submitScore);
+    add(panel, add(el('div', 'ts-result'), el('h1', '', '今天賺到'), el('div', 'sum', cash(city.money)), dl, submit));
+    show('result');
+    submit.focus?.({ preventScroll: true });
+  }
+
+  function submitScore() {
+    if (mode !== 'result') return;
+    mode = 'done';
+    loop.stop();
+    const s = city.stats;
+    onScoreSubmit(Math.round(city.money), `任務 ${s.jobs} 件｜違規 ${s.tickets} 次｜被攔 ${s.busted} 次`);
+  }
+
+  // ==================== 大地圖 ====================
+  function openMap() {
+    if (mode !== 'play') return;
+    unlock();
+    release();
+    audio.quiet();
+    const box = el('div', 'ts-big');
+    const c = el('canvas');
+    const view = { x: city.player.x, y: city.player.y, scale: 0.5 };
+    const draw = () => {
+      const r = Math.min(2, window.devicePixelRatio || 1);
+      const w = root.clientWidth;
+      const h = root.clientHeight;
+      c.width = w * r;
+      c.height = h * r;
+      map.draw(c.getContext('2d'), w, h, view, city, { big: true });
+    };
+    const zoom = (k) => {
+      view.scale = clamp(view.scale * k, 0.06, 1.6);
+      draw();
+    };
+    const nav = el('nav');
+    const btn = (text, f) => {
+      const b = el('button', '', text, { type: 'button' });
+      b.addEventListener('click', f);
+      add(nav, b);
+    };
+    btn('放大', () => zoom(1.6));
+    btn('縮小', () => zoom(1 / 1.6));
+    if (!city.jobs.job) {
+      btn('取消導航', () => {
+        city.jobs.route(null);
+        draw();
+      });
+    }
+    btn(city.mode === 'day' ? '提早收工' : '結束閒逛', () => {
+      closeMap();
+      finish();
+    });
+    btn('回到街上', closeMap);
+    let drag = null;
+    c.addEventListener('pointerdown', (e) => {
+      capture(c, e.pointerId);
+      drag = { x: e.clientX, y: e.clientY, moved: 0 };
+    });
+    c.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      const dx = e.clientX - drag.x;
+      const dy = e.clientY - drag.y;
+      drag = { x: e.clientX, y: e.clientY, moved: drag.moved + Math.abs(dx) + Math.abs(dy) };
+      if (drag.moved < 6) return;
+      view.x -= dx / view.scale;
+      view.y += dy / view.scale;
+      draw();
+    });
+    c.addEventListener('pointerup', (e) => {
+      const tap = drag && drag.moved < 6;
+      drag = null;
+      if (!tap || city.jobs.job) return;
+      const r = c.getBoundingClientRect();
+      city.jobs.route({ x: view.x + (e.clientX - r.left - r.width / 2) / view.scale, y: view.y - (e.clientY - r.top - r.height / 2) / view.scale });
+      draw();
+    });
+    c.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      zoom(e.deltaY < 0 ? 1.2 : 1 / 1.2);
+    }, { passive: false });
+    add(box, c, el('p', '', city.jobs.job ? '任務進行中，導航會帶你到目的地' : '點一下地圖設定導航，拖曳可移動'), nav);
+    add(root, box);
+    big = { box, draw };
+    show('map');
+    draw();
+  }
+
+  function closeMap() {
+    big?.box.remove();
+    big = null;
+    show('play');
+  }
+
+  // ==================== 事件 ====================
+  function onEvent(kind, d) {
+    switch (kind) {
+      case 'offense':
+        hud.toast(d.fine ? `${d.label}，罰 ${cash(d.fine)}` : d.label, 'bad');
+        audio.play(d.up ? 'star' : 'ticket');
+        break;
+      case 'clear':
+        hud.toast('甩掉警察了', 'good');
+        audio.play('ok');
+        break;
+      case 'job':
+        hud.toast(`${d.conf.title}　酬勞 ${cash(d.reward)}`, 'big', 3);
+        hud.toast(d.conf.brief, '', 4);
+        audio.play('ok');
+        break;
+      case 'need-car':
+        hud.toast('載客需要四輪車，去開一台過來');
+        break;
+      case 'job-done':
+        hud.toast(`完成！＋${cash(d.total)}`, 'good big', 3.2);
+        if (d.tip) hud.toast(d.cut ? `提早送達獎金 ${cash(d.tip)}，碰撞扣 ${cash(d.cut)}` : `含提早送達獎金 ${cash(d.tip)}`, '', 3.2);
+        audio.play('cash');
+        break;
+      case 'job-fail':
+        hud.toast(`任務失敗：${d.why}`, 'bad', 3);
+        audio.play('fail');
+        break;
+      case 'crash':
+        audio.play('crash', d.force);
+        scene.shake = Math.min(1.4, 0.35 + d.force * 0.07);
+        break;
+      case 'bump':
+        audio.play('bump');
+        scene.shake = Math.min(1, 0.3 + d.force * 0.06);
+        break;
+      case 'broken':
+        hud.toast('車子拋錨了', 'bad');
+        break;
+      case 'hurt':
+        hud.red = Math.min(1, 0.3 + d.n / 50);
+        scene.shake = Math.max(scene.shake, 0.8);
+        break;
+      case 'hospital':
+        hud.clear();
+        hud.toast('你在醫院醒來', 'bad big', 3.5);
+        if (d.cost) hud.toast(`醫藥費 ${cash(d.cost)}`, '', 3.5);
+        break;
+      case 'busted':
+        hud.clear();
+        hud.toast('被警察攔下了', 'bad big', 3.5);
+        if (d.cost) hud.toast(`罰款 ${cash(d.cost)}，車輛拖吊`, '', 3.5);
+        audio.play('fail');
+        break;
+      case 'enter':
+      case 'exit':
+        audio.play('door');
+        syncPad();
+        break;
+      case 'fall':
+        syncPad();
+        break;
+      case 'too-fast':
+        hud.toast('先停下來再下車');
+        break;
+      case 'horn':
+        audio.play('horn');
+        break;
+      case 'over':
+        audio.play('punch');
+        break;
+      default:
+    }
+  }
+
+  // ==================== 每格更新 ====================
+  function controls() {
+    const x = clamp((keys.right ? 1 : 0) - (keys.left ? 1 : 0) + stick.x, -1, 1);
+    const y = clamp((keys.up ? 1 : 0) - (keys.down ? 1 : 0) + stick.y, -1, 1);
+    const jump = keys.jump;
+    keys.jump = false;
+    return {
+      fwd: y,
+      side: x,
+      run: keys.run || Math.hypot(stick.x, stick.y) > 0.92,
+      jump,
+      gas: Math.max(pad.gas, keys.up ? 1 : 0),
+      brake: Math.max(pad.brake, keys.down ? 1 : 0),
+      steer: -x,
+      hand: keys.hand
+    };
+  }
+
+  function update(dt) {
+    if (mode === 'menu') {
+      orbit += dt;
+      city.update(dt, {});
+      return;
+    }
+    if (mode !== 'play') return;
+    const p = city.player;
+    // 開車時一段時間沒轉頭，視線自動回到前方
+    idle += dt;
+    if (p.car && idle > 1.2) {
+      const k = Math.min(1, dt * 3.2 * Math.min(1, Math.abs(p.car.v) / 3));
+      p.h = wrap(p.h + wrap(p.car.h - p.h) * k);
+      p.pitch = lerp(p.pitch, 0, k);
+    }
+    city.update(dt, controls());
+    if (city.over) {
+      finish();
+      return;
+    }
+    onScore(Math.round(city.money));
+    audio.update(city, dt);
+    hud.update(city, scene, dt);
+  }
+
+  let last = 0;
+  function render() {
+    if (mode === 'map' || mode === 'load' || !city) return;
+    const now = performance.now();
+    const dt = Math.min(0.1, (now - last) / 1000);
+    last = now;
+    scene.adapt(dt);
+    scene.render(city, dt, mode === 'menu' ? { orbit } : null);
+  }
+  const loop = createGameLoop({ update, render, maxDt: 0.05 });
+
+  function layout() {
+    const w = root.clientWidth;
+    const h = root.clientHeight;
+    if (!w || !h) return;
+    scene?.resize(w, h);
+    big?.draw();
+  }
+  const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(layout) : null;
+  observer?.observe(root);
+
+  // ==================== 輸入 ====================
+  function release() {
+    for (const k of Object.keys(keys)) keys[k] = false;
+    stick.x = stick.y = pad.gas = pad.brake = 0;
+  }
+  const lock = () => {
+    try {
+      canvas.requestPointerLock?.()?.catch?.(() => {});
+    } catch { /* 不支援時改用拖曳轉頭 */ }
+  };
+  const unlock = () => {
+    if (document.pointerLockElement === canvas) document.exitPointerLock();
+  };
+  function turn(dx, dy, k) {
+    if (mode !== 'play') return;
+    const p = city.player;
+    idle = 0;
+    p.h = wrap(p.h - dx * k);
+    if (p.car) p.h = wrap(p.car.h + clamp(wrap(p.h - p.car.h), -2.5, 2.5));
+    p.pitch = clamp(p.pitch - dy * k, -PITCH, PITCH);
+  }
+
+  let held = null;
+  const onMove = (e) => {
+    if (document.pointerLockElement === canvas) turn(e.movementX, e.movementY, 0.0023);
+    else if (held?.id === e.pointerId) {
+      turn(e.clientX - held.x, e.clientY - held.y, touch ? 0.0062 : 0.004);
+      held.x = e.clientX;
+      held.y = e.clientY;
+    }
+  };
+  const onDown = (e) => {
+    if (mode !== 'play' || held) return;
+    held = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    if (e.pointerType === 'mouse' && document.pointerLockElement !== canvas) lock();
+  };
+  const capture = (node, id) => {
+    try {
+      node.setPointerCapture?.(id);
+    } catch { /* 指標已放開 */ }
+  };
+  const onUp = (e) => { if (held?.id === e.pointerId) held = null; };
+  canvas.addEventListener('pointerdown', onDown);
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onUp);
+  window.addEventListener('pointercancel', onUp);
+
+  const onKey = (e) => {
+    const down = e.type === 'keydown';
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') keys.run = down && mode === 'play';
+    if (!down || e.repeat) return;
+    if (mode === 'map' && e.code === 'KeyM') closeMap();
+    else if (mode === 'play') {
+      if (e.code === 'KeyF') city.interact();
+      else if (e.code === 'KeyH') city.horn();
+      else if (e.code === 'KeyM') openMap();
+    }
+  };
+  window.addEventListener('keydown', onKey);
+  window.addEventListener('keyup', onKey);
+  window.addEventListener('blur', release);
+
+  // 觸控：左側搖桿，右側按鈕
+  const knob = el('i');
+  const stickBox = add(el('div', 'ts-stick', null, { 'aria-label': '搖桿' }), knob);
+  let stickId = null;
+  const moveStick = (e) => {
+    if (e.pointerId !== stickId) return;
+    const r = stickBox.getBoundingClientRect();
+    let x = (e.clientX - r.left - r.width / 2) / (r.width / 2 - 14);
+    let y = (e.clientY - r.top - r.height / 2) / (r.height / 2 - 14);
+    const L = Math.max(1, Math.hypot(x, y));
+    x /= L;
+    y /= L;
+    stick.x = Math.abs(x) < 0.12 ? 0 : x;
+    stick.y = Math.abs(y) < 0.12 ? 0 : -y;
+    knob.style.transform = `translate(${x * 38}px,${y * 38}px)`;
+  };
+  stickBox.addEventListener('pointerdown', (e) => {
+    stickId = e.pointerId;
+    capture(stickBox, stickId);
+    moveStick(e);
+  });
+  stickBox.addEventListener('pointermove', moveStick);
+  for (const k of ['pointerup', 'pointercancel']) {
+    stickBox.addEventListener(k, (e) => {
+      if (e.pointerId !== stickId) return;
+      stickId = null;
+      stick.x = stick.y = 0;
+      knob.style.transform = '';
+    });
+  }
+  add(padBox, stickBox);
+  const padKey = (cls, text, press, up) => {
+    const b = el('button', cls, text, { type: 'button' });
+    b.addEventListener('pointerdown', (e) => {
+      capture(b, e.pointerId);
+      b.classList.add('on');
+      press();
+    });
+    for (const k of ['pointerup', 'pointercancel']) {
+      b.addEventListener(k, () => {
+        b.classList.remove('on');
+        up?.();
+      });
+    }
+    add(padBox, b);
+    return b;
+  };
+  const gas = padKey('p-a', '油門', () => { pad.gas = 1; }, () => { pad.gas = 0; });
+  const brake = padKey('p-b', '煞車', () => { pad.brake = 1; }, () => { pad.brake = 0; });
+  const jump = padKey('p-b', '跳', () => { keys.jump = true; });
+  const enterKey = padKey('p-c', '上車', () => city?.interact());
+  const horn = padKey('p-d', '喇叭', () => city?.horn());
+  function syncPad() {
+    const driving = Boolean(city?.player.car);
+    for (const b of [gas, brake, horn]) b.hidden = !driving;
+    jump.hidden = driving;
+    enterKey.textContent = driving ? '下車' : '上車';
+    pad.gas = pad.brake = 0;
+  }
+  syncPad();
+  const mapKey = el('button', '', touch ? '地圖' : '地圖 M', { type: 'button' });
+  mapKey.addEventListener('click', openMap);
+  add(tools, mapKey);
+
+  return {
+    start() {
+      if (!net) boot();
+      else enter('menu').catch(fail);
+    },
+    pause() {
+      release();
+      unlock();
+      loop.pause();
+      audio.stop();
+    },
+    resume() {
+      if (mode === 'play' || mode === 'map') audio.start();
+      loop.resume();
+    },
+    destroy() {
+      dead = true;
+      unlock();
+      loop.stop();
+      audio.destroy();
+      observer?.disconnect();
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keyup', onKey);
+      window.removeEventListener('blur', release);
+      scene?.destroy();
+      root.remove();
+    },
+    handleInput(action, pressed) {
+      if (mode === 'menu' || mode === 'result') {
+        // 大廳會攔截 Enter 與空白鍵，這裡替目前聚焦的按鈕補上點擊
+        const a = document.activeElement;
+        if (action === 'action' && pressed && a?.tagName === 'BUTTON' && root.contains(a)) a.click();
+        return;
+      }
+      if (mode !== 'play') return;
+      if (action === 'action') {
+        if (city.player.car) keys.hand = pressed;
+        else {
+          keys.hand = false;
+          if (pressed) keys.jump = true;
+        }
+      } else if (action in keys) keys[action] = pressed;
+    }
+  };
+}

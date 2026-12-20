@@ -116,6 +116,20 @@ export const GAMES = [
     load: () => import('./candy-crush/index.js').then((m) => m.createCandyCrushGame)
   },
   {
+    id: 'taipei-street',
+    title: '台北街頭 3D',
+    category: 'trivia',
+    hot: true,
+    description: '第一人稱自由城市！在真實台北路網上走路、騎車、開車接任務，小心違規引來警察。',
+    icon: '🏙️',
+    theme: 'linear-gradient(135deg, #0f4c81, #e8502f)',
+    orientation: 'any',
+    controls: 'none',
+    nativeGestures: true,
+    hint: 'WASD 移動或駕駛、滑鼠轉頭、F 上下車、Shift 跑步、空白鍵跳躍或手煞車、H 喇叭、M 大地圖。走進光柱接任務。',
+    load: () => import('./taipei-street/index.js').then((m) => m.createTaipeiStreetGame)
+  },
+  {
     id: 'taipei-commute',
     title: '台北通勤機車',
     category: 'trivia',

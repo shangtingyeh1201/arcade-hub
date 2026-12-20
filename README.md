@@ -31,6 +31,7 @@
 - **🧋 台灣特色**
   - 🛗 深夜電梯守則 (`night-elevator`)
   - 🎣 夜市撈金魚 (`goldfish-scoop`)
+  - 🏙️ 台北街頭 3D (`taipei-street`)
   - 🛵 台北通勤機車 (`taipei-commute`)
   - 🧋 台灣小知識大挑戰 (`taiwan-trivia`)
   - 🏪 看圖猜台灣店家 (`taiwan-shop-guess`)
@@ -62,6 +63,14 @@ npm run test:taipei
 
 - 擴充區域：在 `games/taipei-commute/config.js` 的 `SNAPSHOT_REGIONS` 加入 `[南, 西, 北, 東]`，再重新產生快照。
 - 改用其他 Overpass 伺服器：把 `.env.example` 複製成 `.env`，修改 `OVERPASS_ENDPOINTS`（只影響快照腳本）。
+
+## 台北街頭 3D
+
+第一人稱自由城市，與通勤機車共用同一份路網快照、尋路、號誌與車流 AI。OSM 沒有的沿街店面、人行道與高架坡度由程式推算，店名皆為虛構。
+
+- `city/`：高度、街廓生成與碰撞；`sim/`：步行、駕駛、行人、警察與任務（不碰 DOM）；`view/`：three.js 畫面與介面。
+- 3D 引擎為 `vendor/three.module.min.js`（three.js 0.187.0，MIT），以 esbuild 由 npm 官方套件打包成單一檔案，離線可用、不依賴 CDN。
+- `npm run test:street`：無畫面模擬測試。
 
 ## Firebase Firestore 安全規則
 

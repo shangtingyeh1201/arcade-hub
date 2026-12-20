@@ -8,6 +8,7 @@
     "dev": "npx serve -l 8080",
     "check": "node scripts/check.mjs",
     "snapshot:taipei": "node scripts/build-taipei-snapshot.mjs",
-    "test:taipei": "node scripts/test-taipei-commute.mjs"
+    "test:taipei": "node scripts/test-taipei-commute.mjs",
+    "test:street": "node scripts/test-taipei-street.mjs"
   }
 }

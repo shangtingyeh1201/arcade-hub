@@ -1,4 +1,4 @@
-const CACHE_NAME = 'arcade-hub-v117';
+const CACHE_NAME = 'arcade-hub-v118';
 
 const CORE_ASSETS = [
   './',
@@ -39,6 +39,27 @@ const CORE_ASSETS = [
   './games/burger-stack/index.js',
   './games/snack-hole/index.js',
   './games/snack-hole/art.js',
+  './vendor/three.module.min.js',
+  './games/taipei-street/audio.js',
+  './games/taipei-street/city/blocks.js',
+  './games/taipei-street/city/roads.js',
+  './games/taipei-street/config.js',
+  './games/taipei-street/index.js',
+  './games/taipei-street/sim/cars.js',
+  './games/taipei-street/sim/city.js',
+  './games/taipei-street/sim/jobs.js',
+  './games/taipei-street/sim/peds.js',
+  './games/taipei-street/sim/police.js',
+  './games/taipei-street/view/chunks.js',
+  './games/taipei-street/view/crowd.js',
+  './games/taipei-street/view/hud.js',
+  './games/taipei-street/view/map.js',
+  './games/taipei-street/view/mesher.js',
+  './games/taipei-street/view/models.js',
+  './games/taipei-street/view/scene.js',
+  './games/taipei-street/view/sky.js',
+  './games/taipei-street/view/style.js',
+  './games/taipei-street/view/textures.js',
   './games/taipei-commute/audio.js',
   './games/taipei-commute/config.js',
   './games/taipei-commute/index.js',
