@@ -281,32 +281,27 @@ export function createCandyCrushGame(context) {
   function applyGravityAndRefill() {
     const lvl = currentLvl();
     for (let c = 0; c < COLS; c++) {
+      // 貓咪會穿過缺口往下掉，缺口下方的格子也要補滿
       let writeR = ROWS - 1;
-      for (let r = ROWS - 1; r >= 0; r--) {
-        if (mask[r][c] === '#') {
-          writeR = r - 1;
-          continue;
-        }
+      const skipHoles = () => {
         while (writeR >= 0 && mask[writeR][c] === '#') writeR--;
-        if (grid[r][c]) {
-          if (writeR !== r) {
-            const dist = (writeR - r) * CELL;
-            grid[writeR][c] = grid[r][c];
-            grid[writeR][c].yOffset = -dist;
-            grid[r][c] = null;
-          }
-          writeR--;
-        }
-      }
-      let dropStack = 1;
+      };
+      skipHoles();
       for (let r = writeR; r >= 0; r--) {
-        if (mask[r][c] === '#') continue;
-        grid[r][c] = {
-          color: randomColor(lvl.colors),
-          special: null,
-          yOffset: -CELL * (dropStack + 1)
-        };
-        dropStack++;
+        const cell = grid[r][c];
+        if (!cell) continue;
+        if (writeR !== r) {
+          cell.yOffset = -(writeR - r) * CELL;
+          grid[writeR][c] = cell;
+          grid[r][c] = null;
+        }
+        writeR--;
+        skipHoles();
+      }
+      for (let dropStack = 1; writeR >= 0; dropStack++) {
+        grid[writeR][c] = { color: randomColor(lvl.colors), special: null, yOffset: -CELL * (dropStack + 1) };
+        writeR--;
+        skipHoles();
       }
     }
   }
@@ -715,10 +710,14 @@ export function createCandyCrushGame(context) {
       }
     }
 
-    // 掉落中的貓咪只在棋盤範圍內顯示，不會蓋到木牌
+    // 掉落中的貓咪只在棋盤格內顯示，不會蓋到木牌，也不會浮在缺口上
     ctx.save();
     ctx.beginPath();
-    ctx.rect(BOARD_X, BOARD_Y, COLS * CELL, ROWS * CELL);
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        if (mask[r][c] !== '#') ctx.rect(BOARD_X + c * CELL, BOARD_Y + r * CELL, CELL, CELL);
+      }
+    }
     ctx.clip();
     if (selected && grid[selected.r]?.[selected.c]) drawSelect(ctx, BOARD_X + selected.c * CELL, BOARD_Y + selected.r * CELL, calm ? 0 : time);
     for (let r = 0; r < ROWS; r++) {
