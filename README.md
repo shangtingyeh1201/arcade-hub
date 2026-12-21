@@ -66,10 +66,11 @@ npm run test:taipei
 
 ## 台北街頭 3D
 
-第一人稱自由城市，與通勤機車共用同一份路網快照、尋路、號誌與車流 AI。OSM 沒有的沿街店面、人行道與高架坡度由程式推算，店名與位置取自 OSM 店家快照（`npm run snapshot:shops` 更新，不需 API Key），會掛到同一條路最近的店面，位置為近似值；沒有資料的店面使用通用招牌。
+第一人稱自由城市，與通勤機車共用同一份路網快照、尋路、號誌與車流 AI，並加上永和、中和路網（`data/south-*.json`，`npm run snapshot:south` 更新）。OSM 沒有的沿街店面、人行道與高架坡度由程式推算，店名與位置取自 OSM 店家快照（`npm run snapshot:shops` 更新，不需 API Key），會掛到同一條路最近的店面，位置為近似值；沒有資料的店面使用通用招牌。
 
 - `city/`：高度、街廓生成與碰撞；`sim/`：步行、駕駛、行人、警察與任務（不碰 DOM）；`view/`：three.js 畫面與介面。
 - 3D 引擎為 `vendor/three.module.min.js`（three.js 0.187.0，MIT），以 esbuild 由 npm 官方套件打包成單一檔案，離線可用、不依賴 CDN。
+- `sim/makes.js`：車款規格（廠牌只用文字，不放商標）；`sim/drive.js`：四輪車抓地力、甩尾與變速箱；`view/cockpit.js`：駕駛艙。
 - `npm run test:street`：無畫面模擬測試。
 
 ## Firebase Firestore 安全規則

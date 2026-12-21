@@ -381,10 +381,18 @@ export class PeopleKit {
 const KIND = (part) => ({ head: 'HEAD', eye: 'EYES', shoe: 'SHOES', collar: 'TOP', chain: 'CHAIN', helmet: 'HELMET', pants: 'LOW', shorts: 'LOW', skirt: 'LOW', cap: 'GEAR', pack: 'GEAR' }[part] || (part.startsWith('hair') ? 'HAIR' : part.startsWith('top') ? 'TOP' : 'SKIN'));
 
 /** 讀取烘焙好的模型 */
-export async function loadPeople(kit, scene) {
-  const res = await fetch(new URL('../data/people.bin', import.meta.url));
+let early = null;
+/** 一載入模組就開始下載，和地圖資料同時進行 */
+const people = () => (early ||= fetch(new URL('../data/people.bin', import.meta.url)).then((res) => {
   if (!res.ok) throw new Error(`人物模型載入失敗 ${res.status}`);
-  const buf = await res.arrayBuffer();
+  return res.arrayBuffer();
+}));
+people().catch(() => { early = null; });
+
+export async function loadPeople(kit, scene) {
+  const got = people();
+  early = null; // 用完就放掉，下次重新進遊戲再讀快取
+  const buf = await got;
   const size = new DataView(buf).getUint32(0, true);
   const list = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, size)));
   const base = 4 + size;

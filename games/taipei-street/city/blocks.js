@@ -4,6 +4,7 @@ import { overlap } from '../../taipei-commute/sim/collision.js';
 import { CHUNK, ARCADE, LANDMARK_101 } from '../config.js';
 import { beside, dist2 } from './roads.js';
 import { locate, assign, dress, fronted } from './shops.js';
+import { pickMake, outfit } from '../sim/makes.js';
 
 /**
  * 街廓生成。OSM 只有部分建物，其餘沿街補上台北常見的連棟店面與公寓：
@@ -31,6 +32,8 @@ const area = (p) => p.reduce((a, q, i) => {
   const r = p[(i + 1) % p.length];
   return a + q[0] * r[1] - r[0] * q[1];
 }, 0) / 2;
+/** 先比外框再細算；o 需有 poly 與 bb */
+const inside = (o, x, y) => x >= o.bb[0] && y >= o.bb[1] && x <= o.bb[2] && y <= o.bb[3] && insidePoly(o.poly, x, y);
 export const cellOf = (x, y) => [Math.floor(x / CHUNK), Math.floor(y / CHUNK)];
 
 export class Blocks {
@@ -97,7 +100,7 @@ export class Blocks {
     for (let d = Math.max(1, q.seg.hw); d < Math.max(L, q.seg.hw) + 10; d += 1.5) {
       const x = q.px + ((q.x - q.px) * d) / L;
       const y = q.py + ((q.y - q.py) * d) / L;
-      for (const b of this.osm.query(x, y, 0)) if (insidePoly(b.poly, x, y) && this.osmOk(b)) return b;
+      for (const b of this.osm.query(x, y, 0)) if (inside(b, x, y) && this.osmOk(b)) return b;
     }
     return null;
   }
@@ -116,7 +119,7 @@ export class Blocks {
   }
 
   areaAt(x, y, kind) {
-    for (const a of this.areas.query(x, y, 0)) if (a.kind === kind && insidePoly(a.poly, x, y)) return a;
+    for (const a of this.areas.query(x, y, 0)) if (a.kind === kind && inside(a, x, y)) return a;
     return null;
   }
 
@@ -131,7 +134,7 @@ export class Blocks {
     for (const s of this.roads.grid.query(cx, cy, r)) {
       for (let d = 0; o.ok && d <= s.length; d += 4) {
         const p = along(s.pts, s.cum, d);
-        for (const q of [-0.6, 0, 0.6]) if (insidePoly(o.poly, p.x + p.hy * s.hw * q, p.y - p.hx * s.hw * q)) o.ok = false;
+        for (const q of [-0.6, 0, 0.6]) if (inside(o, p.x + p.hy * s.hw * q, p.y - p.hx * s.hw * q)) o.ok = false;
       }
       if (!o.ok) break;
     }
@@ -157,7 +160,7 @@ export class Blocks {
     for (const o of this.lots.query(x, y, r)) if (overlap(lot, o)?.pen > 0.25) return false;
     for (const o of this.osm.query(x, y, r)) {
       if (!this.osmOk(o)) continue;
-      if (pts.some((p) => insidePoly(o.poly, p[0], p[1]))) return false;
+      if (pts.some((p) => inside(o, p[0], p[1]))) return false;
       for (const q of o.poly) {
         const f = (q[0] - x) * hx + (q[1] - y) * hy;
         const l = (q[0] - x) * hy - (q[1] - y) * hx;
@@ -165,7 +168,7 @@ export class Blocks {
       }
     }
     for (const p of [at(-1, -1), at(-1, 1), at(0, 0), at(1, -1), at(1, 1)]) {
-      for (const g of this.areas.query(p[0], p[1], 0)) if (insidePoly(g.poly, p[0], p[1])) return false;
+      for (const g of this.areas.query(p[0], p[1], 0)) if (inside(g, p[0], p[1])) return false;
     }
     return true;
   }
@@ -355,10 +358,11 @@ function parked(kind, p, h, r, z) {
   const cars = ['#f2f3f5', '#c4c9d1', '#34383f', '#7d1f2c', '#24466f', '#8a8f98', '#e4dfd2'];
   const bikes = ['#eceef1', '#c8303a', '#2a62c4', '#23272e', '#e0a32a', '#35936f', '#8fa3b5'];
   const list = kind === 'scooter' ? bikes : cars;
-  return {
+  const v = {
     kind, x: p.x, y: p.y, z, h, hx: Math.cos(h), hy: Math.sin(h), len: dim[0], wid: dim[1], v: 0, static: true, blink: 0,
     color: kind === 'taxi' ? '#ffc400' : kind === 'van' ? '#eceae4' : list[Math.floor(r * list.length)]
   };
+  return outfit(v, pickMake(kind, hash(p.x * 3.1 + p.y * 7.7)), hash(p.y * 5.3 + p.x));
 }
 
 /** 矩形四角（逆時針）。局部座標：+len 沿路、側向 -wid/2 是臨街面；inset 讓臨街面內縮 */

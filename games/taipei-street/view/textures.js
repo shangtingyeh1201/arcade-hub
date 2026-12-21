@@ -4,11 +4,14 @@ import { makeRng } from '../../taipei-commute/map/geom.js';
 /** 全部貼圖都以 Canvas 2D 現場繪製，不使用外部圖片。真實店家的招牌在 signs.js */
 const FONT = '"Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif';
 
+/** 畫好就要交給 WebGL 的畫布留在主記憶體，上傳時才不必從顯示卡讀回來 */
+export const SOFT = { willReadFrequently: true };
+
 function canvas(w, h, draw) {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
-  draw(c.getContext('2d'), w, h);
+  draw(c.getContext('2d', SOFT), w, h);
   return c;
 }
 
@@ -48,7 +51,7 @@ export function facades() {
       g.fillStyle = '#000';
       g.fillRect(0, 0, size, size);
     });
-    const gg = glow.getContext('2d');
+    const gg = glow.getContext('2d', SOFT);
     const map = canvas(size, size, (g) => {
       g.fillStyle = s.wall;
       g.fillRect(0, 0, size, size);
@@ -185,7 +188,7 @@ export function signAtlas() {
     g.fillStyle = '#000';
     g.fillRect(0, 0, ATLAS, ATLAS);
   });
-  const gg = glow.getContext('2d');
+  const gg = glow.getContext('2d', SOFT);
   const map = canvas(ATLAS, ATLAS, (g) => {
     g.textAlign = 'center';
     g.textBaseline = 'middle';

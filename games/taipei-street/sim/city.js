@@ -4,7 +4,7 @@ import { Signals } from '../../taipei-commute/sim/signals.js';
 import { overlap } from '../../taipei-commute/sim/collision.js';
 import { cellOf } from '../city/blocks.js';
 import { beside } from '../city/roads.js';
-import { CHUNK, DAY, RIDES } from '../config.js';
+import { CHUNK, DAY } from '../config.js';
 import { CityTraffic, makeRide, stepRide } from './cars.js';
 import { Peds } from './peds.js';
 import { Police } from './police.js';
@@ -12,6 +12,7 @@ import { Jobs } from './jobs.js';
 import { wound, touchPoint } from './damage.js';
 import { exchange, push, glide, velocity } from './shove.js';
 import { Brawl } from './fight.js';
+import { spec } from './makes.js';
 import { say as lineFor } from './talk.js';
 import { open as openTalk, choose as chooseTalk, options as talkOptions, emotion, title, TRAITS } from './talk.js';
 
@@ -39,6 +40,7 @@ export class City {
     this.progress = 0;
     this.peds = [];
 
+    this.stock = new Map(); // 各街廓路邊停的車，每一局各自一份
     this.loose = []; // 玩家開過或被撞壞、停在路上的車
     this.sliding = []; // 被撞開、還在滑行的車
     this.wrongT = 0;
@@ -99,9 +101,15 @@ export class City {
     if (k === this.cell) return;
     this.cell = k;
     this.near = [];
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) this.near.push(this.blocks.force(cx + i, cy + j));
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) this.near.push(this.curb(this.blocks.force(cx + i, cy + j)));
     this.loose = this.loose.filter((c) => Math.hypot(c.x - p.x, c.y - p.y) < (c.wreck ? 200 : 500));
     this.listParked();
+  }
+
+  /** 街廓資料是各局共用的，開走或撞凹的車只能改這一局的副本 */
+  curb(cell) {
+    if (!this.stock.has(cell.k)) this.stock.set(cell.k, { ...cell, parked: cell.parked.map((o) => ({ ...o })) });
+    return this.stock.get(cell.k);
   }
 
   listParked() {
@@ -325,9 +333,13 @@ export class City {
         this.stillRev++;
       }
       c.v += hit.a[0] * c.hx + hit.a[1] * c.hy;
+      c.w += c.len > 3 ? hit.a[1] * c.hx - hit.a[0] * c.hy : 0;
       if (rel < 2) continue;
       c.yaw += clamp(((at.x - c.x) * hit.a[1] - (at.y - c.y) * hit.a[0]) * 0.35, -2.2, 2.2);
-      if (!v.static || rel > 5) this.police.offend('hitCar', v.kind === 'police' ? 1.6 : 1);
+      // 被警車主動撞上不算玩家的錯
+      const [ux, uy] = velocity(v);
+      const rammed = v.kind === 'police' && ux * o.nx + uy * o.ny > rel * 0.5;
+      if (!rammed && (!v.static || rel > 5)) this.police.offend('hitCar', v.kind === 'police' ? 1.6 : 1);
       wound(c, at.x, at.y, o.nx, o.ny, rel * (light ? 0.6 : 1));
       wound(v, at.x, at.y, -o.nx, -o.ny, rel * (light ? 1.3 : 1));
       const thrown = light && !v.static && rel > 4;
@@ -570,17 +582,17 @@ export class City {
     this.endTalk('leave');
     for (const cell of this.near) cell.parked = cell.parked.filter((o) => o !== c);
     this.loose = this.loose.filter((o) => o !== c);
-    const r = makeRide(c.kind, c.x, c.y, c.z, c.h, c.color);
-    Object.assign(r, { hp: c.hp ?? 100, dents: c.dents, wear: c.wear });
+    const r = makeRide(c.kind, c.x, c.y, c.z, c.h, c.color, c.make);
+    Object.assign(r, { flat: Boolean(c.flat), hp: c.hp ?? 100, dents: c.dents, wear: c.wear });
     Object.assign(p, { car: r, x: r.x, y: r.y, z: r.z, h: r.h, pitch: 0, vz: 0 });
     this.listParked();
-    this.emit('enter', { name: RIDES[c.kind].name, kind: c.kind });
+    this.emit('enter', { name: spec(c).title, kind: c.kind });
   }
 
   leave() {
     const p = this.player;
     const c = p.car;
-    this.loose.push({ ...c, v: 0, static: true, blink: 0, lean: 0, brake: false });
+    this.loose.push({ ...c, v: 0, w: 0, yaw: 0, skid: 0, static: true, blink: 0, lean: 0, brake: false });
     p.car = null;
     p.vx = p.vy = 0;
     // 從左側下車，被擋住就改右側

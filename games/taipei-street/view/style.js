@@ -26,6 +26,14 @@ export const CSS = `
 .ts-speed strong{font-size:52px;font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
 .ts-speed span{font-size:15px;font-weight:700;margin-left:5px}
 .ts-speed em{display:block;font-style:normal;font-size:14px;font-weight:700}
+.ts-speed .ts-gear{display:inline-block;min-width:34px;margin-right:10px;padding:0 7px;border-radius:8px;background:rgba(21,24,31,.75);color:var(--taxi);font-size:30px;font-weight:900;line-height:40px;text-align:center;vertical-align:8px;text-shadow:none}
+.ts-rev{width:210px;height:9px;margin:0 0 6px auto;border-radius:5px;background:rgba(21,24,31,.75);overflow:hidden}
+.ts:not(.touch) .ts-rev{display:none}
+.ts-rev i{display:block;height:100%;background:linear-gradient(90deg,#25d98a,#25d98a 60%,var(--taxi) 85%);transform-origin:left}
+.ts-rev i.red{background:var(--bad)}
+.ts-alert{position:absolute;left:50%;top:92px;transform:translateX(-50%);padding:5px 14px;border-radius:999px;font-size:15px;font-weight:800;white-space:nowrap;text-shadow:none;background:#b92d22}
+.ts-alert[data-kind=stop]{background:#1f56c4}
+.ts-alert[data-kind=search]{background:rgba(21,24,31,.86);color:var(--taxi)}
 .ts-light{display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:6px;vertical-align:-2px;box-shadow:0 0 0 2px rgba(21,24,31,.7)}
 .ts-job{position:absolute;top:14px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:14px;padding:9px 16px;border-radius:12px;background:rgba(21,24,31,.82);text-shadow:none;max-width:min(560px,calc(100% - 340px))}
 .ts-job div{min-width:0}
@@ -40,6 +48,7 @@ export const CSS = `
 .ts-toast{padding:7px 14px;border-radius:9px;background:rgba(21,24,31,.86);font-size:17px;font-weight:700;text-align:center;text-shadow:none;animation:ts-in .18s ease-out}
 .ts-toast.bad{background:#b92d22}
 .ts-toast.good{background:#0c7d4c}
+.ts-toast.cop{background:#1f56c4}
 .ts-toast.big{font-size:27px;font-weight:900;padding:12px 24px}
 @keyframes ts-in{from{opacity:0;transform:translateY(8px)}}
 .ts-say{position:absolute;left:0;top:0;padding:4px 10px;border-radius:10px;background:#fff;color:var(--ink);font-size:14px;font-weight:700;white-space:nowrap;text-shadow:none;will-change:transform}
@@ -70,6 +79,8 @@ export const CSS = `
 .ts-pad .p-c,.ts-pad .p-e{--x:106px;--y:62px;background:rgba(255,194,26,.92);color:var(--ink)}
 .ts-pad .p-d{--x:106px;--y:140px}
 .ts-pad .p-f{--x:21px;--y:192px}
+.ts-pad .p-g{--x:106px;--y:140px}
+.ts-pad .p-h{--x:21px;--y:192px}
 @container (max-width:350px){.ts-pad{--k:.84}}
 .ts-tools{position:absolute;top:104px;right:16px;display:flex;gap:8px;pointer-events:auto}
 .ts-tools button{height:44px;padding:0 14px;border-radius:10px;background:rgba(21,24,31,.75);font-size:15px;font-weight:700}
@@ -142,6 +153,9 @@ export const CSS = `
   .ts-toast.big{font-size:21px}
   .ts.touch .ts-speed{left:auto;right:12px;top:92px;transform:none;text-align:right}
   .ts.touch .ts-talk{bottom:16px}
+  .ts.touch .ts-rev{width:104px;height:6px;margin-bottom:3px}
+  .ts.touch .ts-gear{min-width:24px;margin-right:6px;padding:0 5px;font-size:19px;line-height:26px;vertical-align:5px}
+  .ts-alert{top:214px;font-size:14px}
 }
 @media (max-height:500px){
   .ts-menu{padding:14px 22px;gap:11px}
@@ -160,6 +174,10 @@ export const CSS = `
 @container (max-height:360px){
   .ts-pad{--k:.76}
   .ts-pad .p-f{--x:106px;--y:140px}
+  .ts-pad .p-h{--x:198px;--y:22px}
+  .ts.touch .ts-rev{width:120px;height:5px;margin:0 auto 2px}
+  .ts.touch .ts-gear{min-width:24px;margin-right:6px;padding:0 5px;font-size:18px;line-height:24px;vertical-align:4px}
+  .ts-alert{top:66px;font-size:13px;padding:3px 11px}
   .ts.touch .ts-map{width:96px}
   .ts.touch .ts-map canvas,.ts-map button{height:68px}
   .ts.touch .ts-hp{margin-top:6px}

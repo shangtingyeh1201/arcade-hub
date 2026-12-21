@@ -3,6 +3,7 @@
  *
  *   npm run snapshot:shops                下載並更新 games/taipei-street/data/shops.json
  *   npm run snapshot:shops -- --raw FILE  把原始回應存到 FILE，已存在時直接重用
+ *   npm run snapshot:shops -- --south     改抓永和、中和，寫到 south-shops.json
  *
  * 範圍與通勤機車的 SNAPSHOT_REGIONS 相同；端點可用 .env 的 OVERPASS_ENDPOINTS 覆寫，不需要 API Key。
  */
@@ -11,8 +12,12 @@ import zlib from 'node:zlib';
 import { SNAPSHOT_REGIONS, OVERPASS_ENDPOINTS } from '../games/taipei-commute/config.js';
 import { toXY } from '../games/taipei-commute/map/projection.js';
 import { CATEGORIES } from '../games/taipei-street/city/shops.js';
+import { SOUTH } from '../games/taipei-street/config.js';
 
-const out = new URL('../games/taipei-street/data/shops.json', import.meta.url);
+const south = process.argv.includes('--south');
+const regions = south ? [SOUTH] : SNAPSHOT_REGIONS;
+const file = south ? 'south-shops.json' : 'shops.json';
+const out = new URL(`../games/taipei-street/data/${file}`, import.meta.url);
 const env = new URL('../.env', import.meta.url);
 const at = process.argv.indexOf('--raw');
 const raw = at > 0 ? process.argv[at + 1] : null;
@@ -20,7 +25,7 @@ const own = process.env.OVERPASS_ENDPOINTS || (fs.existsSync(env) && fs.readFile
 const hosts = own ? own.split(',').map((s) => s.trim()).filter(Boolean) : OVERPASS_ENDPOINTS;
 
 const AMENITY = 'restaurant|cafe|fast_food|food_court|ice_cream|bar|pub|bank|post_office|pharmacy|clinic|dentist|doctors|veterinary|cinema|theatre|karaoke_box|prep_school|language_school|internet_cafe';
-const query = `[out:json][timeout:90];(${SNAPSHOT_REGIONS.map((b) => {
+const query = `[out:json][timeout:90];(${regions.map((b) => {
   const box = b.join(',');
   return `nwr["shop"]["name"](${box});nwr["amenity"~"^(${AMENITY})$"]["name"](${box});nwr["tourism"~"^(hotel|hostel)$"]["name"](${box});nwr["office"="estate_agent"]["name"](${box});nwr["leisure"~"^(fitness_centre|amusement_arcade)$"]["name"](${box});`;
 }).join('')});out center tags qt;`;
@@ -106,4 +111,4 @@ if (kept.length < 1000) throw new Error(`只整理出 ${kept.length} 家店，�
 const text = JSON.stringify(data);
 fs.mkdirSync(new URL('.', out), { recursive: true });
 fs.writeFileSync(out, text);
-console.log(`✅ shops.json：${kept.length} 家（略過 ${skipped}），${(text.length / 1024).toFixed(0)} KB 字元，壓縮後 ${(zlib.gzipSync(text).length / 1024).toFixed(0)} KB`);
+console.log(`✅ ${file}：${kept.length} 家（略過 ${skipped}），${(text.length / 1024).toFixed(0)} KB 字元，壓縮後 ${(zlib.gzipSync(text).length / 1024).toFixed(0)} KB`);

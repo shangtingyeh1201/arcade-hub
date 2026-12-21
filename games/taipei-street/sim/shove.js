@@ -6,7 +6,7 @@ const MASS = { scooter: 0.25, car: 1.3, taxi: 1.35, van: 1.8, bus: 9, police: 1.
 const HIGH = { scooter: 1.05, van: 2.15 };
 const mass = (v) => MASS[v.kind] || 1.3;
 
-export const velocity = (v) => (v.slide ? [v.slide.vx, v.slide.vy] : [(v.v || 0) * v.hx, (v.v || 0) * v.hy]);
+export const velocity = (v) => (v.slide ? [v.slide.vx, v.slide.vy] : [(v.v || 0) * v.hx - (v.w || 0) * v.hy, (v.v || 0) * v.hy + (v.w || 0) * v.hx]);
 
 /** 兩車相撞：n 由 b 指向 a。回傳接近速度與雙方的速度變化（動量守恆，略帶彈性） */
 export function exchange(a, b, n) {

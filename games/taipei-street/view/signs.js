@@ -1,6 +1,7 @@
 import * as THREE from '../../../vendor/three.module.min.js';
 import { hash } from '../../taipei-commute/map/geom.js';
 import { CATEGORIES } from '../city/shops.js';
+import { SOFT } from './textures.js';
 
 /**
  * 真實店家的招牌：每個街廓一張貼圖，只畫會用到的店名。
@@ -37,11 +38,14 @@ export class SignSheet {
     this.k = scale;
     this.boards = new Map([...new Map(boards.map((q) => [q.name, q])).values()].map((q, i) => [q.name, { q, i }]));
     this.talls = new Map([...new Set(talls)].map((n, i) => [n, i]));
-    this.w = 2048;
-    this.cols = Math.floor(this.w / WIDE[0]);
-    this.row = Math.floor(this.w / TALL[0]);
-    this.top = Math.ceil(this.boards.size / this.cols) * WIDE[1];
-    this.h = Math.max(8, this.top + Math.ceil(this.talls.size / this.row) * TALL[1]);
+    // 挑面積最小的欄數，招牌少的街廓貼圖就小
+    const fit = [1, 2, 3, 4, 5].map((cols) => {
+      const w = cols * WIDE[0];
+      const row = Math.floor(w / TALL[0]);
+      const top = Math.ceil(this.boards.size / cols) * WIDE[1];
+      return { cols, w, row, top, h: Math.max(8, top + Math.ceil(this.talls.size / row) * TALL[1]) };
+    });
+    Object.assign(this, fit.filter((f) => f.h <= 2048).sort((a, b) => a.w * a.h - b.w * b.h)[0] || fit[4]);
   }
 
   get empty() { return !this.boards.size; }
@@ -55,11 +59,12 @@ export class SignSheet {
   board(name) { return this.rect(...this.boardAt(this.boards.get(name).i), ...WIDE); }
   tall(name) { return this.rect(...this.tallAt(this.talls.get(name)), ...TALL); }
 
-  texture() {
+  /** 分段畫完整張貼圖，最後回傳貼圖 */
+  * texture() {
     const c = document.createElement('canvas');
     c.width = Math.round(this.w * this.k);
     c.height = Math.round(this.h * this.k);
-    const g = c.getContext('2d');
+    const g = c.getContext('2d', SOFT);
     g.scale(this.k, this.k);
     g.textBaseline = 'middle';
     const [W, H] = WIDE;
@@ -86,6 +91,7 @@ export class SignSheet {
         if (wide > W * 1.15) g.font = `900 ${Math.max(26, Math.floor((46 * W * 1.08) / wide))}px ${FONT}`;
         g.fillText(q.name, x + W / 2, y + H / 2, W - 24);
       }
+      if (i % 6 === 5) yield;
     }
     g.textAlign = 'center';
     for (const [name, i] of this.talls) {
@@ -101,6 +107,7 @@ export class SignSheet {
       const step = Math.min(66, 264 / list.length);
       g.font = `900 ${Math.min(50, step * 0.94)}px ${FONT}`;
       list.forEach((ch, j) => g.fillText(ch, x + TALL[0] / 2, y + TALL[1] / 2 + (j - (list.length - 1) / 2) * step, 56));
+      if (i % 6 === 5) yield;
     }
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;

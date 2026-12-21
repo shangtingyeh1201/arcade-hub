@@ -1,7 +1,8 @@
 import { el, add, hhmm } from '../../taipei-commute/view/hud.js';
 import { nearestOn } from '../../taipei-commute/map/geom.js';
 import { nearestSeg } from '../../taipei-commute/map/graph.js';
-import { RIDES, STARS } from '../config.js';
+import { STARS } from '../config.js';
+import { spec } from '../sim/makes.js';
 import { title } from '../sim/talk.js';
 
 export const cash = (n) => `$${Math.round(n).toLocaleString('en-US')}`;
@@ -19,6 +20,7 @@ export class Hud {
     this.money = el('div', 'ts-money');
     this.clock = el('div', 'ts-clock');
     this.stars = el('div', 'ts-stars');
+    this.alert = el('div', 'ts-alert', '', { role: 'status' });
     const top = add(el('div', 'ts-top'), this.money, this.clock, this.stars);
     this.canvas = el('canvas');
     this.hp = el('i');
@@ -27,7 +29,9 @@ export class Hud {
     this.speed = el('strong');
     this.light = el('span', 'ts-light');
     this.carName = el('span', '', '', { style: 'margin:0' });
-    this.speedBox = add(el('div', 'ts-speed'), this.speed, el('span', '', 'km/h'), add(el('em'), this.light, this.carName));
+    this.gear = el('b', 'ts-gear');
+    this.revs = el('i');
+    this.speedBox = add(el('div', 'ts-speed'), add(el('div', 'ts-rev'), this.revs), this.gear, this.speed, el('span', '', 'km/h'), add(el('em'), this.light, this.carName));
     this.jobText = el('small');
     this.jobTo = el('strong');
     this.jobTime = el('b');
@@ -35,7 +39,8 @@ export class Hud {
     this.prompt = el('div', 'ts-prompt');
     this.toasts = el('div', 'ts-toasts', null, { 'aria-live': 'polite' });
     this.arrestBar = el('i');
-    this.arrest = add(el('div', 'ts-arrest', '警察靠近，快離開！'), this.arrestBar);
+    this.arrestText = el('span');
+    this.arrest = add(el('div', 'ts-arrest'), this.arrestText, this.arrestBar);
     this.says = Array.from({ length: SAYS }, () => el('div', 'ts-say'));
     // 對話框：稱呼、個性、情緒、台詞與選項
     this.talkWho = el('strong');
@@ -45,7 +50,7 @@ export class Hud {
     this.talkOpts = el('div', 'opts');
     this.talkBox = add(el('div', 'ts-talk', null, { role: 'dialog', 'aria-live': 'polite' }), add(el('header'), this.talkWho, this.talkTrait, this.talkMood), this.talkLine, this.talkOpts);
     this.talkBox.hidden = true;
-    add(h, this.hurt, this.dot, ...this.says, top, box, this.speedBox, this.jobBox, this.prompt, this.arrest, this.toasts, this.talkBox);
+    add(h, this.hurt, this.dot, ...this.says, top, box, this.speedBox, this.jobBox, this.prompt, this.arrest, this.alert, this.toasts, this.talkBox);
     add(root, h);
     this.last = {};
     this.mapT = 0;
@@ -136,7 +141,15 @@ export class Hud {
       const l = city.lightAhead();
       this.show(this.light, Boolean(l));
       if (l) this.light.style.background = LIGHT[l.color];
-      this.set('car', this.carName, c.dead ? '拋錨了，換台車吧' : RIDES[c.kind].name);
+      this.set('car', this.carName, c.dead ? '拋錨了，換台車吧' : c.flat ? '爆胎了' : spec(c).title);
+      const geared = c.kind !== 'scooter';
+      this.show(this.gear, geared);
+      this.show(this.revs.parentNode, geared);
+      if (geared) {
+        this.set('gear', this.gear, c.v < -0.3 ? 'R' : spec(c).gears ? String(c.gear || 1) : 'D');
+        this.revs.style.transform = `scaleX(${Math.min(1, c.rpm || 0).toFixed(3)})`;
+        this.revs.classList.toggle('red', (c.rpm || 0) > 0.88);
+      }
     }
 
     const { job, gps } = city.jobs;
@@ -150,6 +163,14 @@ export class Hud {
     }
     const a = city.police.arrest / city.police.arrestAt;
     this.show(this.arrest, a > 0.02);
+    if (a > 0.02) this.set('arrest', this.arrestText, stars === 1 && c ? '停好別動，警察開單中' : '警察靠近，快離開！');
+    const { state } = city.police;
+    this.show(this.alert, state !== 'idle' && a <= 0.02);
+    this.set('alert', this.alert, { stop: '警察要你靠邊停車', chase: '追捕中', search: '警察搜索中，先躲好' }[state] || '');
+    if (this.last.alertKind !== state) {
+      this.last.alertKind = state;
+      this.alert.dataset.kind = state;
+    }
     this.arrestBar.style.transform = `scaleX(${Math.min(1, a)})`;
 
     const near = city.reachable();
@@ -157,7 +178,7 @@ export class Hud {
     this.talkable = who;
     this.near = near;
     this.show(this.prompt, Boolean(c?.dead) || (!this.touch && Boolean(near || who))); // 觸控版由按鈕提示
-    if (near || c?.dead) this.ask(near ? (near.kind === 'scooter' ? '騎上機車' : `開${RIDES[near.kind].name}`) : '下車');
+    if (near || c?.dead) this.ask(near ? (near.kind === 'scooter' ? `騎 ${spec(near).title}` : `開 ${spec(near).title}`) : '下車');
     else if (who) this.ask(`跟${title(who)}說話`, 'E');
 
     this.mapT -= dt;

@@ -4,7 +4,11 @@
  */
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
-import { buildGraph } from '../games/taipei-commute/map/graph.js';
+import { matchEdge } from '../games/taipei-commute/map/graph.js';
+import { findPath, makeRoute } from '../games/taipei-commute/map/pathfind.js';
+import { joinCity } from '../games/taipei-street/city/net.js';
+import { MAKES, spec, pickMake } from '../games/taipei-street/sim/makes.js';
+import { dynamics } from '../games/taipei-street/sim/drive.js';
 import { along } from '../games/taipei-commute/map/geom.js';
 import { toXY } from '../games/taipei-commute/map/projection.js';
 import { Roads, beside } from '../games/taipei-street/city/roads.js';
@@ -19,10 +23,13 @@ import { wound } from '../games/taipei-street/sim/damage.js';
 import { STARTS, DAY } from '../games/taipei-street/config.js';
 
 const read = (n) => JSON.parse(fs.readFileSync(new URL(`../games/taipei-commute/data/${n}`, import.meta.url)));
-const graph = buildGraph(read('taipei-roads.json'));
+const mine = (n) => JSON.parse(fs.readFileSync(new URL(`../games/taipei-street/data/${n}`, import.meta.url)));
+const { graph, scenery, shops } = joinCity(
+  { roads: read('taipei-roads.json'), scenery: read('taipei-scenery.json'), shops: mine('shops.json') },
+  { roads: mine('south-roads.json'), scenery: mine('south-scenery.json'), shops: mine('south-shops.json') }
+);
 const roads = new Roads(graph);
-const shops = JSON.parse(fs.readFileSync(new URL('../games/taipei-street/data/shops.json', import.meta.url)));
-const blocks = new Blocks(roads, read('taipei-scenery.json'), shops);
+const blocks = new Blocks(roads, scenery, shops);
 const DT = 1 / 30;
 let events = [];
 const make = (o = {}) => {
@@ -61,7 +68,7 @@ const ok = (name) => console.log(`✅ ${name}`);
   ok(`${lots.length} 棟生成建物都沒有壓到車道`);
 }
 
-// 四個起點都站在人行道上，能走動且不會穿牆
+// 每個起點都站在人行道上，能走動且不會穿牆
 for (const st of STARTS) {
   const c = make({ start: st });
   const p = c.player;
@@ -112,6 +119,22 @@ const grab = (c, kind) => {
   c.interact();
   return p.car;
 };
+// 上一局開走、撞凹的車，下一局要恢復原狀
+{
+  const a = make({ start: STARTS[0] });
+  const n = a.still.length;
+  const near = [...a.still];
+  near[0].dents = [{ f: 1, l: 0, d: 0.3 }];
+  near[0].x += 5;
+  Object.assign(a.player, { x: near[1].x + near[1].hy * 1.2, y: near[1].y - near[1].hx * 1.2, z: near[1].z });
+  a.interact();
+  assert(a.player.car && a.still.length === n - 1);
+  const b = make({ start: STARTS[0] });
+  assert.equal(b.still.length, n);
+  assert(!b.still[0].dents && Math.abs(b.still[0].x - near[0].x + 5) < 1e-9);
+  ok('每一局的路邊車輛各自獨立');
+}
+
 for (const kind of ['scooter', 'car']) {
   const c = make({ start: STARTS[1] });
   assert(grab(c, kind), `${kind} 上車失敗`);
@@ -232,9 +255,9 @@ ok('闖紅燈會被舉發，綠燈通過不會');
   const slots = [0, 7, 14].map((s) => ({ s, stack: [], room: 1 }));
   const left = assign(slots, [{ s: 1 }, { s: 0 }, { s: 7 }, { s: 13 }, { s: 200 }, { s: 6, up: true }]);
   assert(slots.every((q) => q.stack[0]) && left === 1 && slots[0].stack[0].s === 0 && slots[1].stack[1], JSON.stringify(slots));
-  const plain = new Blocks(roads, read('taipei-scenery.json')).force(...cellOf(...toXY(STARTS[1].lon, STARTS[1].lat)));
+  const plain = new Blocks(roads, scenery).force(...cellOf(...toXY(STARTS[1].lon, STARTS[1].lat)));
   assert(plain.lots.length && plain.lots.every((l) => !l.signs));
-  ok(`${shops.shops.length} 家真實店家，四個起點附近都掛在對應路段的店面`);
+  ok(`${shops.shops.length} 家真實店家，各起點附近都掛在對應路段的店面`);
 }
 
 // 撞到行人：跌倒後會站起來，並引來關注
@@ -391,7 +414,7 @@ ok('闖紅燈會被舉發，綠燈通過不會');
   assert(['angry', 'stare'].includes(c.people.list[0].act));
 
   [c, car] = quiet();
-  v = put(c, car, 'car', 3.1, Math.PI / 2);
+  v = put(c, car, 'car', 3, Math.PI / 2);
   c.traffic.list = [v];
   c.contact();
   settle(c);
@@ -657,7 +680,131 @@ for (const st of STARTS) {
   c.police.spawn = () => {};
   run(c, 20);
   assert.equal(c.police.stars, 0);
-  ok('警車在四個起點都追得到玩家，躲開後會解除關注');
+  ok('警車在每個起點都追得到玩家，躲開後會解除關注');
+}
+
+// 一星只是攔檢：靠邊停下開張罰單就放行，不會被抓走
+{
+  const c = make({ start: STARTS[1] });
+  const car = drive(c, graph.edges.find(straight), 30, 'car', 0);
+  c.earn(3000);
+  c.police.heat = 25;
+  c.police.add('patrol', car.x - car.hx * 9, car.y - car.hy * 9, car.h);
+  run(c, 5, { brake: 0 });
+  assert(events.some(([k]) => k === 'ticketed') && c.player.car && c.stats.busted === 0 && c.police.stars === 0, '沒有開單放行');
+  ok('一星靠邊停車只會被開單，不會被逮捕');
+}
+
+// 沒有警察看到的小違規只開罰單；巡邏車看到就會追
+{
+  const c = make({ start: STARTS[1] });
+  const car = drive(c, graph.edges.find(straight), 30, 'car', 5);
+  c.police.cars = [];
+  c.police.offend('red');
+  assert(c.police.stars === 0 && events.at(-1)[1].camera, '沒人看到不該有星');
+  const cop = c.police.add('patrol', car.x - car.hx * 15, car.y - car.hy * 15, car.h, { patrol: true, siren: false });
+  cop.sees = true;
+  c.police.offend('speeding');
+  assert.equal(c.police.stars, 1);
+  c.update(DT, {});
+  assert(cop.siren && !cop.patrol, '巡邏車沒有開始追');
+  ok('小違規要被巡邏車看到才會追捕，否則只收罰單');
+}
+
+// 看不到玩家時只搜索最後目擊位置
+{
+  const c = make({ start: STARTS[1] });
+  drive(c, graph.edges.find(straight), 30, 'car', 0);
+  c.police.spawn = () => {};
+  c.police.heat = 60;
+  c.police.update(DT);
+  const seen = { ...c.police.last };
+  c.player.car.x += 400;
+  c.player.x += 400;
+  c.police.hidden = 3;
+  c.police.update(DT);
+  assert(c.police.state === 'search' && c.police.last.x === seen.x, '不該知道玩家的新位置');
+  ok('躲起來後警察只會在最後目擊的地方搜索');
+}
+
+// 三星以上會在前方設路障，四星加釘刺帶；壓過會爆胎，跑不快
+{
+  const c = make({ start: STARTS[1] });
+  const e = graph.edges.filter((q) => straight(q) && q.len > 200 && q.hw > 7.5).sort((a, b) => b.len - a.len)[0];
+  const car = drive(c, e, 15, 'car', 16);
+  c.police.spawn = () => {};
+  c.police.heat = 120;
+  c.police.blockT = 0;
+  c.police.spot();
+  c.police.update(DT);
+  const posts = c.police.cars.filter((q) => q.post);
+  assert(posts.length >= 2 && c.police.strips.length === 1, `路障 ${posts.length}`);
+  assert(posts.every((q) => Math.hypot(q.x - car.x, q.y - car.y) > 90 && roads.onRoad(q.x, q.y)), '路障位置不對');
+  const strip = c.police.strips[0];
+  Object.assign(car, { x: strip.x + strip.hy * strip.lat, y: strip.y - strip.hx * strip.lat });
+  c.police.spikes();
+  assert(car.flat && events.some(([k]) => k === 'burst'));
+  assert(e.hw * 2 - posts.length * 5.2 > 2.5, '路障沒有留縫');
+  ok(`三星以上會設路障（${posts.length} 台）與釘刺帶，壓過會爆胎`);
+}
+
+// 廠牌：每款車數值合理、性能有差異，街上與路邊都看得到不同廠牌
+{
+  assert(MAKES.every((m) => m.brand && m.name && spec({ kind: m.kind, make: m.id }).vmax > 15));
+  const to100 = (id) => {
+    const c = makeRide('car', 0, 0, 0, 0, '#fff', id);
+    let t = 0;
+    for (; c.v < 27.78 && t < 40; t += 1 / 60) dynamics(c, { gas: 1 }, 1 / 60, 1);
+    return t;
+  };
+  const [slow, fast] = [to100('altis'), to100('huracan')];
+  assert(slow > 8 && slow < 12 && fast < 4, `${slow} ${fast}`);
+  const c = make({ start: STARTS[1] });
+  const kinds = new Set([...c.traffic.list, ...c.still].filter((v) => v.kind !== 'bus').map((v) => v.make));
+  assert(!kinds.has(undefined) && kinds.size > 10, `只有 ${kinds.size} 款`);
+  assert.equal(pickMake('bus', 0.5), null);
+  const car = grab(c, 'car');
+  assert(car.make && events.find(([k]) => k === 'enter')[1].name.includes(spec(car).brand));
+  ok(`${MAKES.length} 款車，附近看得到 ${kinds.size} 款；0–100：Altis ${slow.toFixed(1)} 秒、Huracán ${fast.toFixed(1)} 秒`);
+}
+
+// 賽車式動態：手煞車會甩尾且救得回來，過彎不超過抓地力，停車不會倒退，數值穩定
+{
+  for (const m of MAKES.filter((q) => q.kind !== 'scooter')) {
+    const c = makeRide(m.kind, 0, 0, 0, 0, '#fff', m.id);
+    c.v = 17;
+    let slip = 0;
+    for (let t = 0; t < 4; t += DT) {
+      dynamics(c, t < 0.7 ? { steer: 1, hand: true } : { gas: 0.4 }, DT, 1);
+      slip = Math.max(slip, Math.abs(c.slip));
+      assert(Number.isFinite(c.x + c.y + c.v + c.w + c.yaw));
+    }
+    assert(slip > 0.3 && Math.abs(c.slip) < 0.08, `${m.id} 甩尾 ${slip} → ${c.slip}`);
+    c.v = 25;
+    for (let t = 0; t < 6; t += DT) dynamics(c, { brake: t < 5 ? 1 : 0 }, DT, 1);
+    assert(c.v <= 0 && c.v >= -5.5);
+    const b = makeRide(m.kind, 0, 0, 0, 0, '#fff', m.id);
+    b.v = 20;
+    for (let t = 0; t < 2; t += DT) {
+      dynamics(b, { steer: 1, gas: 0.3 }, DT, 1);
+      assert(t < 0.8 || Math.abs(b.yaw * b.v) < spec(b).grip * 1.25, `${m.id} 超過抓地力`);
+    }
+  }
+  ok('四輪車會甩尾並救回，過彎受抓地力限制，數值穩定');
+}
+
+// 永和、中和和台北連在一起，能從市區開過橋
+{
+  const at = (s) => matchEdge(graph, ...toXY(s.lon, s.lat)).edge;
+  for (const st of STARTS.slice(4)) {
+    const path = findPath(graph, at(STARTS[2]), at(st));
+    const route = path && makeRoute(path, 0, 1);
+    assert(route && route.len > 3000 && route.len < 13000, `${st.title} 到不了`);
+    assert(route.pts.every(([x, y]) => Number.isFinite(x + y)));
+  }
+  assert(graph.segs.some((s) => s.name === '永和路二段') && graph.segs.some((s) => s.name === '興南路一段') && graph.segs.some((s) => s.name === '中正橋'));
+  assert.equal(new Set(shops.shops.map((s) => `${s[0]}|${s[2]},${s[3]}`)).size, shops.shops.length, '店家重複');
+  ok('永和、中和與台北連成同一張地圖，可以過橋往返');
 }
 
 // 每種任務都能接單、領錢、逾時

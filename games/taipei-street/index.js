@@ -1,9 +1,10 @@
 import { createGameLoop } from '../_shared/loop.js';
-import { loadSnapshot, loadScenery } from '../taipei-commute/map/loader.js';
+import { loadScenery } from '../taipei-commute/map/loader.js';
 import { clamp, wrap, lerp } from '../taipei-commute/map/geom.js';
 import { STARTS, MODES, WEATHERS, DAY } from './config.js';
 import { Roads } from './city/roads.js';
 import { Blocks } from './city/blocks.js';
+import { loadCity } from './city/net.js';
 import { City } from './sim/city.js';
 import { CityMap } from './view/map.js';
 import { Hud, el, add, cash } from './view/hud.js';
@@ -24,8 +25,6 @@ const readPrefs = () => {
     return {};
   }
 };
-/** 真實店家快照；載入失敗時改用通用店面，不影響遊戲 */
-const loadShops = () => fetch(new URL('./data/shops.json', import.meta.url)).then((r) => (r.ok ? r.json() : null)).catch(() => null);
 const known = (list, id) => (list.some((x) => x.id === id) ? id : list[0].id);
 
 export function createTaipeiStreetGame(context) {
@@ -66,6 +65,11 @@ export function createTaipeiStreetGame(context) {
     loadText.textContent = text;
     loadBar.style.setProperty('--p', p);
   };
+  /** 更新進度後讓出一格，畫面才來得及顯示 */
+  const stage = (text, p) => {
+    progress(text, p);
+    return new Promise((r) => { setTimeout(r, 20); });
+  };
   const show = (name) => {
     mode = name;
     root.classList?.toggle('play', name === 'play');
@@ -80,11 +84,15 @@ export function createTaipeiStreetGame(context) {
   // ==================== 載入 ====================
   async function boot() {
     try {
-      const [{ graph }, scenery, { Scene }, shops] = await Promise.all([loadSnapshot(), loadScenery(), import('./view/scene.js'), loadShops()]);
+      const [{ graph, scenery, shops }, { Scene }] = await Promise.all([loadCity(loadScenery), import('./view/scene.js')]);
+      if (dead) return;
+      await stage('正在安排店家', 0.3);
       if (dead) return;
       const roads = new Roads(graph);
       net = { graph, roads, blocks: new Blocks(roads, scenery, shops) };
       map = new CityMap(roads, net.blocks);
+      await stage('正在準備車輛', 0.45);
+      if (dead) return;
       try {
         scene = new Scene(canvas, { ...net, lite: touch });
       } catch {
@@ -116,8 +124,7 @@ export function createTaipeiStreetGame(context) {
   /** 建立城市並把周圍街景準備好，再切換到選單或遊戲 */
   async function enter(next) {
     show('load');
-    progress('正在蓋房子', 0.1);
-    await new Promise((r) => { setTimeout(r, 20); });
+    await stage('正在蓋房子', 0.55);
     if (dead) return;
     city = new City({
       ...net,
@@ -129,7 +136,10 @@ export function createTaipeiStreetGame(context) {
       lite: touch,
       clock: next === 'menu' ? 16.4 * 60 : pick.mode === 'day' ? DAY.start : 15 * 60
     });
-    await scene.preload(city, (p) => progress('正在蓋房子', 0.1 + p * 0.9));
+    await scene.preload(city, (p) => progress('正在蓋房子', 0.55 + p * 0.3));
+    if (dead) return;
+    if (!scene.warmed) await stage('正在點亮街燈', 0.9);
+    await scene.warm(city);
     if (dead) return;
     hud.clear();
     orbit = 0;
@@ -174,13 +184,13 @@ export function createTaipeiStreetGame(context) {
       enter('play').catch((err) => { if (!dead) fail(err); });
     });
     const tips = touch
-      ? [['左搖桿', '走路、轉向'], ['滑動右側', '轉頭看'], ['上車', '靠近停好的車'], ['交談', '走近路人按下'], ['揮拳、丟', '打架、丟東西'], ['光柱', '走進去接任務']]
-      : [['WASD', '走路、駕駛'], ['滑鼠', '轉頭看'], ['F', '上下車'], ['E', '跟路人說話'], ['Q、左鍵', '揮拳'], ['G、右鍵', '丟東西'], ['Shift', '跑步'], ['空白鍵', '跳、手煞車'], ['H', '喇叭'], ['M', '大地圖'], ['光柱', '走進去接任務']];
+      ? [['左搖桿', '走路、轉向'], ['滑動右側', '轉頭看'], ['上車', '靠近停好的車'], ['交談', '走近路人按下'], ['揮拳、丟', '打架、丟東西'], ['手煞', '過彎甩尾'], ['光柱', '走進去接任務']]
+      : [['WASD', '走路、駕駛'], ['滑鼠', '轉頭看'], ['F', '上下車'], ['E', '跟路人說話'], ['Q、左鍵', '揮拳'], ['G、右鍵', '丟東西'], ['Shift', '跑步'], ['空白鍵', '跳、手煞車甩尾'], ['H', '喇叭'], ['M', '大地圖'], ['光柱', '走進去接任務']];
     const help = el('div', 'ts-keys');
     for (const [k, v] of tips) add(help, el('b', '', k), el('span', '', v));
     add(panel, add(
       el('div', 'ts-menu'),
-      add(el('header'), el('h1', '', '台北街頭'), el('p', '', '路邊停的車都能開走，街上的光柱都是工作。守規矩慢慢賺，或是試試警察追不追得上你。')),
+      add(el('header'), el('h1', '', '台北街頭'), el('p', '', '路邊停的車都能開走，街上的光柱都是工作。從轎車、休旅到超跑都有，現在還能過橋開到永和、中和。守規矩慢慢賺，或是試試警察追不追得上你。')),
       group('從哪裡開始', STARTS, 'start'), group('玩法', MODES, 'mode'), group('天氣', WEATHERS, 'weather'),
       go, help, el('footer', '', '道路、店家與部分建物 © OpenStreetMap contributors，其餘街景為程式生成。店家位置為近似值，可能已搬遷或歇業，與各品牌無合作關係。')
     ));
@@ -300,8 +310,21 @@ export function createTaipeiStreetGame(context) {
   function onEvent(kind, d) {
     switch (kind) {
       case 'offense':
-        hud.toast(d.fine ? `${d.label}，罰 ${cash(d.fine)}` : d.label, 'bad');
+        hud.toast(`${d.camera ? '科技執法拍到' : ''}${d.label}${d.fine ? `，罰 ${cash(d.fine)}` : ''}`, 'bad');
         audio.play(d.up ? 'star' : 'ticket');
+        break;
+      case 'radio':
+        hud.toast(`警方：${d.text}`, 'cop', 3.2);
+        audio.play('radio');
+        break;
+      case 'ticketed':
+        hud.toast(d.cost ? `開單 ${cash(d.cost)}，下次注意` : '警察口頭勸導後放行', 'good', 3.2);
+        audio.play('ticket');
+        break;
+      case 'burst':
+        hud.toast('壓到釘刺帶，爆胎了！', 'bad big', 3);
+        audio.play('burst');
+        scene.shake = 1.2;
         break;
       case 'clear':
         hud.toast('甩掉警察了', 'good');
@@ -379,6 +402,7 @@ export function createTaipeiStreetGame(context) {
       case 'enter':
       case 'exit':
         audio.play('door');
+        if (kind === 'enter') hud.toast(d.name, '', 2);
         syncPad();
         break;
       case 'fall':
@@ -438,7 +462,7 @@ export function createTaipeiStreetGame(context) {
     idle += dt;
     if (p.car && idle > 1.2) {
       const k = Math.min(1, dt * 3.2 * Math.min(1, Math.abs(p.car.v) / 3));
-      p.h = wrap(p.h + wrap(p.car.h - p.h) * k);
+      p.h = wrap(p.h + wrap(p.car.h - (p.car.kind === 'scooter' ? 0 : p.car.slip * 0.4) - p.h) * k); // 甩尾時看向車子實際前進的方向
       p.pitch = lerp(p.pitch, 0, k);
     }
     city.update(dt, controls());
@@ -610,10 +634,12 @@ export function createTaipeiStreetGame(context) {
   const talkPad = padKey('p-e', '交談', talkKey);
   const punchPad = padKey('p-a', '揮拳', () => city?.brawl.punch());
   const tossPad = padKey('p-f', '丟', () => city?.brawl.toss());
+  const drift = padKey('p-h', '手煞', () => { keys.hand = true; }, () => { keys.hand = false; });
   let padMode = '';
   function syncPad() {
     padMode = '';
     pad.gas = pad.brake = 0;
+    keys.hand = false;
     fitPad();
   }
   /** 只留用得到的按鈕：上車、交談走近才出現，對話時全部收起 */
@@ -621,8 +647,8 @@ export function createTaipeiStreetGame(context) {
     const next = city?.chat ? 'chat' : city?.player.car ? 'drive' : hud?.near ? 'enter' : hud?.talkable ? 'talk' : 'walk';
     if (next === padMode) return;
     padMode = next;
-    const on = { drive: [gas, brake, horn, enterKey], enter: [jump, punchPad, tossPad, enterKey], talk: [jump, punchPad, tossPad, talkPad], walk: [jump, punchPad, tossPad], chat: [] }[next];
-    for (const b of [gas, brake, jump, enterKey, horn, talkPad, punchPad, tossPad]) {
+    const on = { drive: [gas, brake, horn, enterKey, drift], enter: [jump, punchPad, tossPad, enterKey], talk: [jump, punchPad, tossPad, talkPad], walk: [jump, punchPad, tossPad], chat: [] }[next];
+    for (const b of [gas, brake, jump, enterKey, horn, talkPad, punchPad, tossPad, drift]) {
       b.hidden = !on.includes(b);
       if (b.hidden) b.classList?.remove('on');
     }

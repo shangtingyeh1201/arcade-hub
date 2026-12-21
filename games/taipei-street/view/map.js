@@ -89,8 +89,18 @@ export class CityMap {
       g.fillText(text, 0, 0.5);
       g.restore();
     };
+    if (city.police.state === 'search' && city.police.last) { // 警察的搜索範圍
+      const { last, radius } = city.police;
+      g.fillStyle = 'rgba(255,90,77,.2)';
+      g.strokeStyle = 'rgba(255,90,77,.8)';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.arc(px([last.x, last.y]), py([last.x, last.y]), radius * scale, 0, 7);
+      g.fill();
+      g.stroke();
+    }
     for (const c of city.police.cars) {
-      g.fillStyle = city.time % 0.4 < 0.2 ? '#ff4d4d' : '#4d8dff';
+      g.fillStyle = !c.siren ? '#8fb4ff' : city.time % 0.4 < 0.2 ? '#ff4d4d' : '#4d8dff';
       g.beginPath();
       g.arc(px([c.x, c.y]), py([c.x, c.y]), 5, 0, 7);
       g.fill();

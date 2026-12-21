@@ -1,6 +1,7 @@
 import { clamp } from '../../taipei-commute/map/geom.js';
 import { Traffic } from '../../taipei-commute/sim/traffic.js';
-import { RIDES } from '../config.js';
+import { spec, pickMake, outfit } from './makes.js';
+import { dynamics } from './drive.js';
 
 const weight = (s) => s.len * [0.2, 0.35, 0.9, 1.4, 1.6, 1.2, 0][s.rank];
 
@@ -22,6 +23,11 @@ export class CityTraffic extends Traffic {
     super(world);
     this.segs = [];
     this.segsAt = null;
+  }
+
+  make(kind, edge, s) {
+    const v = super.make(kind, edge, s);
+    return outfit(v, pickMake(kind, this.rng()), this.rng());
   }
 
   target() {
@@ -75,7 +81,16 @@ export class CityTraffic extends Traffic {
       return;
     }
     const high = v.z > 1 || this.w.player.z > 1;
-    super.drive(v, dt, things.filter((o) => (!high || Math.abs((o.z || 0) - (v.z || 0)) < 3) && (!o.isPed || notices(v, o))));
+    // 只留前方走廊內的東西，範圍比跟車判斷略寬，結果不變但省下大半計算
+    const near = [];
+    for (const o of things) {
+      const dx = o.x - v.x;
+      const dy = o.y - v.y;
+      const f = dx * v.hx + dy * v.hy;
+      if (f < -2 || f > 46 || Math.abs(dx * v.hy - dy * v.hx) > 14) continue;
+      if ((!high || Math.abs((o.z || 0) - (v.z || 0)) < 3) && (!o.isPed || notices(v, o))) near.push(o);
+    }
+    super.drive(v, dt, near);
   }
 
   pose(v) {
@@ -85,18 +100,25 @@ export class CityTraffic extends Traffic {
 }
 
 /** 可自由駕駛的車輛，玩家與警車共用 */
-export function makeRide(kind, x, y, z, h, color) {
-  const k = RIDES[kind];
+export function makeRide(kind, x, y, z, h, color, make = null) {
+  const k = spec({ kind, make });
   return {
+    make, w: 0, skid: 0, rpm: 0, gear: 1, shift: 0, flat: false,
     kind, x, y, z, h, hx: Math.cos(h), hy: Math.sin(h), len: k.len, wid: k.wid, color,
     v: 0, vz: 0, steer: 0, yaw: 0, slip: 0, lean: 0, pitch: 0, dive: 0, hp: 100, gas: 0, brake: false, blink: 0,
     safe: [x, y], ground: null
   };
 }
 
-/** 前進一格，回傳撞擊力道 (m/s) */
+/** 前進一格，回傳撞擊力道 (m/s)。四輪車的動態在 drive.js，這裡是機車 */
 export function stepRide(c, input, dt, world) {
-  const k = RIDES[c.kind];
+  if (c.kind !== 'scooter') {
+    dynamics(c, input, dt, 1 - 0.25 * world.rain);
+    c.brake = (input.brake || 0) > 0 || Boolean(input.hand);
+    c.gas = input.gas || 0;
+    return settle(c, dt, world);
+  }
+  const k = spec(c);
   const top = k.vmax * (c.hp <= 0 ? 0.25 : 1);
   const wet = 1 - 0.25 * world.rain;
   const { gas = 0, brake = 0, steer = 0, hand = false } = input;
@@ -110,10 +132,9 @@ export function stepRide(c, input, dt, world) {
   if (hand) c.v -= dir * Math.min(Math.abs(c.v), 6 * wet * dt);
   if (!gas && !brake) c.v -= dir * Math.min(Math.abs(c.v), (0.5 + 0.018 * c.v * c.v) * dt);
 
-  // 煞車時車頭下沉、加速時上仰（機車幅度較小）
+  // 煞車時車頭下沉、加速時上仰
   const acc = dt > 0 ? (c.v - v0) / dt : 0;
-  const k0 = c.kind === 'scooter' ? 0.0028 : 0.0045;
-  c.dive = (c.dive || 0) + (clamp(-acc * k0, -0.03, 0.045) - (c.dive || 0)) * Math.min(1, dt * 5);
+  c.dive = (c.dive || 0) + (clamp(-acc * 0.0028, -0.03, 0.045) - (c.dive || 0)) * Math.min(1, dt * 5);
   // 速度越快可轉的角度越小；超過抓地力就轉不過去
   const lim = k.steer / (1 + (Math.abs(c.v) / 11) ** 1.5);
   c.steer += clamp(steer * lim - c.steer, -dt * 2.2, dt * 2.2);
@@ -140,11 +161,18 @@ function settle(c, dt, world) {
   const hx = (c.hx = Math.cos(c.h));
   const hy = (c.hy = Math.sin(c.h));
   const bump = (nx, ny, x, y) => {
-    const into = -c.v * (hx * nx + hy * ny);
+    const into = -(c.v * (hx * nx + hy * ny) + (c.w || 0) * (hx * ny - hy * nx));
     if (into <= 0) return;
     if (into > force) c.hitAt = { x: x - nx * r, y: y - ny * r, nx, ny };
     force = Math.max(force, into);
-    c.v *= Math.max(-0.2, 1 - (into / Math.max(0.1, Math.abs(c.v))) * 1.25);
+    if (c.kind === 'scooter') c.v *= Math.max(-0.2, 1 - (into / Math.max(0.1, Math.abs(c.v))) * 1.25);
+    else { // 只抵銷撞向牆面的分量，沿著牆擦過去時保留大半速度
+      const j = into * 1.2;
+      c.v += j * (hx * nx + hy * ny);
+      c.w += j * (hx * ny - hy * nx);
+      c.v *= 1 - Math.min(0.3, into * 0.02);
+      c.yaw *= 0.6;
+    }
   };
   if (c.z < 3) {
     const end = c.len / 2 - r;
@@ -176,6 +204,7 @@ function settle(c, dt, world) {
     [c.x, c.y] = c.safe;
     force = Math.max(force, Math.abs(c.v));
     c.v *= -0.3;
+    c.w = 0;
     g = world.roads.surface(c.x, c.y, c.z);
   } else if (Math.hypot(c.x - c.safe[0], c.y - c.safe[1]) > 1) c.safe = [c.x, c.y];
   c.ground = g;

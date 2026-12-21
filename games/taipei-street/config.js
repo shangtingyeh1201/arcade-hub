@@ -12,8 +12,13 @@ export const STARTS = [
   { id: 'xinyi', title: '信義計畫區', note: '抬頭就是台北 101', lat: 25.0372, lon: 121.5642 },
   { id: 'east', title: '東區忠孝復興', note: '人多、計程車多', lat: 25.0416, lon: 121.5462 },
   { id: 'station', title: '台北車站', note: '公車與機車大軍', lat: 25.0461, lon: 121.5180 },
-  { id: 'dadaocheng', title: '大稻埕', note: '老街與窄巷', lat: 25.0585, lon: 121.5118 }
+  { id: 'dadaocheng', title: '大稻埕', note: '老街與窄巷', lat: 25.0585, lon: 121.5118 },
+  { id: 'yonghe', title: '永和頂溪', note: '樂華夜市與中正橋旁', lat: 25.0125, lon: 121.5152 },
+  { id: 'zhonghe', title: '中和南勢角', note: '興南夜市、彎彎的巷子', lat: 24.9902, lon: 121.5090 }
 ];
+
+/** 永和、中和延伸地圖的範圍 [南, 西, 北, 東]；修改後重跑 npm run snapshot:south */
+export const SOUTH = [24.984, 121.476, 25.0285, 121.545];
 
 export const MODES = [
   { id: 'day', title: '上班日', note: '10 分鐘從早上跑到深夜，收入計入排行榜' },

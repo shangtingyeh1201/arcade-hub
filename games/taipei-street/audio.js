@@ -1,5 +1,6 @@
 import { CommuteAudio } from '../taipei-commute/audio.js';
 import { storage } from '../../core/storage.js';
+import { spec } from './sim/makes.js';
 
 /** 沿用通勤機車的合成器，另外加上腳步、警笛、收銀與不同車種的引擎聲 */
 export class StreetAudio extends CommuteAudio {
@@ -20,11 +21,24 @@ export class StreetAudio extends CommuteAudio {
     this.sirenOsc.type = 'square';
     this.sirenOsc.connect(tone).connect(this.siren).connect(this.master);
     this.sirenOsc.start();
+    // 輪胎尖叫：窄頻雜音
+    const src = ac.createBufferSource();
+    src.buffer = this.noise;
+    src.loop = true;
+    this.squeal = ac.createBiquadFilter();
+    this.squeal.type = 'bandpass';
+    this.squeal.frequency.value = 1100;
+    this.squeal.Q.value = 9;
+    this.tyres = ac.createGain();
+    this.tyres.gain.value = 0;
+    src.connect(this.squeal).connect(this.tyres).connect(this.master);
+    src.start();
   }
 
   quiet() {
     super.quiet();
     this.siren?.gain.setTargetAtTime(0, this.ac.currentTime, 0.15);
+    this.tyres?.gain.setTargetAtTime(0, this.ac.currentTime, 0.05);
   }
 
   play(name, force = 5) {
@@ -36,6 +50,15 @@ export class StreetAudio extends CommuteAudio {
       case 'star':
         this.beep(620, 0.16, { type: 'sawtooth', vol: 0.07, to: 930 });
         this.beep(620, 0.2, { type: 'sawtooth', vol: 0.07, to: 930, at: 0.2 });
+        break;
+      case 'radio':
+        this.hiss(0.09, 0.12, 2600);
+        this.beep(1500, 0.05, { type: 'square', vol: 0.03, at: 0.08 });
+        this.hiss(0.2, 0.06, 1800);
+        break;
+      case 'burst':
+        this.hiss(0.3, 0.6, 700);
+        this.beep(90, 0.25, { vol: 0.3, to: 40 });
         break;
       case 'door':
         this.hiss(0.12, 0.35, 500);
@@ -85,20 +108,25 @@ export class StreetAudio extends CommuteAudio {
     if (c) {
       // 四輪車轉速依檔位起伏，機車為無段變速
       const bike = c.kind === 'scooter';
-      const gear = bike ? 0 : Math.min(4, Math.floor(v / 8));
-      const rpm = bike ? 48 + Math.min(v, 9) * 5 + Math.max(0, v - 9) * 2.6 + c.gas * 24 : 34 + (v - gear * 8) * 5 + gear * 7 + c.gas * 12;
+      const k = spec(c);
+      const ev = !k.gears;
+      const r = c.rpm || 0;
+      const rpm = ev ? 90 + v * 14 : bike ? 48 + Math.min(v, 9) * 5 + Math.max(0, v - 9) * 2.6 + c.gas * 24 : 32 + r * (k.body === 'sport' ? 150 : 96) + c.gas * 8;
       set(this.oscA.frequency, rpm, 0.06);
       set(this.oscB.frequency, rpm * (bike ? 2.01 : 1.5), 0.06);
-      set(this.tone.frequency, (bike ? 300 : 190) + c.gas * 480 + v * 20);
+      set(this.tone.frequency, (ev ? 420 : bike ? 300 : 190) + c.gas * (k.body === 'sport' ? 900 : 480) + v * 20);
     }
-    set(this.engine.gain, c ? 0.045 + c.gas * 0.05 + v * 0.001 : 0);
+    const loud = c ? (spec(c).gears ? (spec(c).body === 'sport' ? 1.35 : 1) : 0.3) * (c.shift > 0 ? 0.35 : 1) : 0;
+    set(this.engine.gain, c ? (0.045 + c.gas * 0.05 + v * 0.001) * loud : 0, c?.shift > 0 ? 0.02 : 0.08);
+    set(this.tyres.gain, c ? Math.max(0, (c.skid || 0) - 0.12) * 0.5 : 0, 0.04);
+    set(this.squeal.frequency, 850 + Math.min(v, 30) * 16, 0.1);
     set(this.rain.gain, city.rain * (c && c.kind !== 'scooter' ? 0.04 : 0.085), 0.3);
     set(this.city.gain, 0.1, 0.5);
     set(this.wind.gain, (v / 20) ** 2 * (c?.kind === 'scooter' ? 0.07 : 0.03), 0.2);
 
     const cop = city.police.cars.filter((q) => q.siren).map((q) => Math.hypot(q.x - p.x, q.y - p.y)).sort((a, b) => a - b)[0];
     set(this.siren.gain, cop == null ? 0 : 0.05 / (1 + (cop / 35) ** 2), 0.15);
-    set(this.sirenOsc.frequency, city.time % 1.1 < 0.55 ? 720 : 960, 0.02);
+    set(this.sirenOsc.frequency, cop < 45 && city.police.state === 'chase' ? 700 + 420 * Math.abs(((city.time * 3.2) % 2) - 1) : city.time % 1.1 < 0.55 ? 720 : 960, 0.02);
 
     if (!c && p.v > 0.6 && p.z - (p.ground?.z || 0) < 0.05) {
       const n = Math.floor(p.bob / (p.v > 4 ? 1.35 : 0.78));

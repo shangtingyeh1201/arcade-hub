@@ -1,6 +1,11 @@
 import * as THREE from '../../../vendor/three.module.min.js';
 import { clamp, lerp, hash, nearestOn } from '../../taipei-commute/map/geom.js';
-import { CHUNK, RIDES, JOBS } from '../config.js';
+import { CHUNK, JOBS } from '../config.js';
+import { spec } from '../sim/makes.js';
+import { makeRide } from '../sim/cars.js';
+import { BODIES } from './rides.js';
+import { steerHands } from './cockpit.js';
+import { RoadDetail } from './road.js';
 import { cellOf } from '../city/blocks.js';
 import { facades, signAtlas, asphalt, pavement, halo, badge } from './textures.js';
 import { ChunkBuilder, areaGeometry, routeDots } from './chunks.js';
@@ -16,10 +21,16 @@ const M = new THREE.Matrix4();
 const Q = new THREE.Quaternion();
 const P = new THREE.Vector3();
 const S = new THREE.Vector3();
+const U = new THREE.Vector3();
 const E = new THREE.Euler();
 const C = new THREE.Color();
 const ONE = new THREE.Vector3(1, 1, 1);
-const KINDS = ['car', 'taxi', 'van', 'bus', 'scooter', 'police'];
+/** 這台車用哪一組模型 */
+const shapeOf = (v) => (v.kind === 'car' ? spec(v).body : v.kind);
+/** 依車款實際長度微調模型比例 */
+const sized = (v, k) => (LONG[k] ? S.set(v.len / LONG[k], 1, 1) : ONE);
+const KINDS = [...Object.keys(BODIES), 'taxi', 'van', 'bus', 'scooter', 'police'];
+const LONG = { ...Object.fromEntries(Object.entries(BODIES).map(([k, b]) => [k, b.L])), taxi: 4.45, police: 4.45, van: 4.9 };
 const STILL_R = 130;
 const HI_R = 70; // 這個距離內用精細車輛模型
 const STILL_HI_R = 42;
@@ -35,6 +46,7 @@ export class Scene {
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.shadowMap.enabled = !lite;
+    r.shadowMap.autoUpdate = false; // 隔一格重畫一次，見 render
     this.ratio = Math.min(window.devicePixelRatio || 1, lite ? 1.25 : 1.5);
     this.view = lite ? 1 : 2; // 可視區塊半徑
     this.scene = new THREE.Scene();
@@ -43,8 +55,10 @@ export class Scene {
     this.cam.rotation.order = 'YXZ';
     this.scene.add(this.cam);
     this.chunks = new Map();
+    this.trash = [];
     this.builder = new ChunkBuilder(roads, blocks, graph, lite);
     this.shake = 0;
+    this.odd = true; // 第一格先畫影子
     this.frameMs = 16;
     this.makeMaterials();
     this.makeWorld();
@@ -68,6 +82,8 @@ export class Scene {
       paint: wreckable(new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 70, specular: '#555555' })),
       trim: wreckable(new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 90, specular: '#777777' })),
       needle: new THREE.MeshBasicMaterial({ color: '#ff4a2e' }),
+      cabin: new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 38, specular: '#3a3d42' }),
+      mirror: new THREE.MeshBasicMaterial({ color: '#53636f', fog: false }),
       glow: new THREE.MeshBasicMaterial({ color: '#ffffff' }),
       pool: new THREE.MeshBasicMaterial({ map: tex.halo, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
     };
@@ -150,7 +166,7 @@ export class Scene {
 
     // 玩家車頭燈
     this.beam = new THREE.SpotLight('#fff2d6', 0, 70, 0.62, 0.7, 1);
-    this.beam.position.set(0, -0.4, 0);
+    this.beam.position.set(0, -0.4, -2.2); // 在車頭，才不會照亮自己的方向盤
     this.beam.target.position.set(0, -4, -22);
     this.cam.add(this.beam, this.beam.target);
     this.makeRain();
@@ -240,13 +256,24 @@ export class Scene {
   makeMovers() {
     const geo = vehicleGeometries();
     const set = (k, n) => ({ paint: this.inst(geo[k].paint, this.mats.paint, n, true), trim: this.inst(geo[k].trim, this.mats.trim, n, true) });
-    this.cars = Object.fromEntries(KINDS.map((k) => [k, set(k, k === 'police' ? 10 : 60)]));
+    this.cars = Object.fromEntries(KINDS.map((k) => [k, set(k, k === 'police' ? 12 : 60)]));
     this.still = Object.fromEntries(KINDS.filter((k) => k !== 'bus').map((k) => [k, set(k, k === 'scooter' ? 900 : k === 'police' ? 4 : 160)]));
     const hi = (k, n) => ({ paint: this.inst(geo.hi[k].paint, this.mats.paint, n, true), trim: this.inst(geo.hi[k].trim, this.mats.trim, n, true) });
-    this.carsHi = Object.fromEntries(Object.keys(geo.hi).map((k) => [k, hi(k, k === 'police' ? 10 : this.lite ? 24 : 40)]));
+    this.carsHi = Object.fromEntries(Object.keys(geo.hi).map((k) => [k, hi(k, k === 'police' ? 12 : this.lite ? 24 : 40)]));
     this.stillHi = Object.fromEntries(Object.keys(geo.hi).map((k) => [k, hi(k, k === 'scooter' ? (this.lite ? 50 : 110) : k === 'police' ? 4 : this.lite ? 20 : 44)]));
     for (const group of [this.cars, this.still, this.carsHi, this.stillHi]) for (const s of Object.values(group)) dentable(s);
+    this.mats.cabin.onBeforeCompile = (s) => { // 背光依各部位本色與朝向反射，看得出立體感
+      s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= vColor.rgb * (.55 + .45 * normal.y + .25 * normal.x);');
+    };
     this.wreckage = new Wreckage(this.scene);
+    this.road = new RoadDetail(this.scene, this.mats);
+    if (!this.lite) { // 真的會照出後方的後照鏡
+      this.rear = new THREE.WebGLRenderTarget(420, 110, { type: THREE.HalfFloatType });
+      this.rearCam = new THREE.PerspectiveCamera(21, 420 / 110, 0.5, 400);
+      this.rearCam.rotation.order = 'YXZ';
+      this.mats.mirror.map = this.rear.texture;
+      this.mats.mirror.color.set('#ffffff');
+    }
     this.riders = set('rider', 60);
     this.lights = this.inst(new THREE.BoxGeometry(1, 1, 1), this.mats.glow, 420);
     this.crowd = new Crowd(this.scene, this.lite, this.lite ? 44 : 84);
@@ -317,7 +344,9 @@ export class Scene {
     yield;
     let board = null;
     if (!parts.board.empty) { // 這個街廓的真實店名招牌
-      const map = parts.sheet.texture();
+      const map = yield* parts.sheet.texture();
+      yield;
+      this.gl.initTexture(map); // 先上傳貼圖，和網格錯開在不同影格
       board = new THREE.MeshLambertMaterial({ vertexColors: true, map, emissiveMap: map, emissive: '#ffffff', emissiveIntensity: this.mats.sign.emissiveIntensity });
       put(parts.board, board, { cast: true });
       yield;
@@ -332,12 +361,12 @@ export class Scene {
     const [cx, cy] = cellOf(p.x, p.y);
     for (const [k, c] of this.chunks) {
       if (Math.abs(c.cx - cx) <= this.view + 1 && Math.abs(c.cy - cy) <= this.view + 1) continue;
-      c.group.traverse((o) => o.geometry?.dispose());
-      c.board?.map.dispose();
-      c.board?.dispose();
       this.scene.remove(c.group);
+      for (const m of c.group.children) this.trash.push(m.geometry);
+      if (c.board) this.trash.push(c.board.map, c.board);
       this.chunks.delete(k);
     }
+    this.trash.pop()?.dispose(); // 一次釋放整排街廓會卡住，改成每格一件
     const t = performance.now();
     while (performance.now() - t < 3) {
       if (!this.task) {
@@ -411,9 +440,39 @@ export class Scene {
     return false;
   }
 
+  /** 第一次進場前先在背景編譯著色器與駕駛艙，畫面才不會卡在第一格 */
+  async warm(city) {
+    if (this.warmed) return;
+    this.warmed = true;
+    this.pose(city, 0.016, { orbit: 0 });
+    const cabs = ['car', 'scooter'].map((kind) => cockpit(makeRide(kind, 0, 0, 0, 0, '#ffffff'), this.mats));
+    this.glass ||= crackedGlass();
+    cabs[0].group.add(this.glass);
+    for (const c of cabs) this.scene.add(c.group);
+    try {
+      await this.gl.compileAsync(this.scene, this.cam);
+    } catch (err) {
+      console.warn('著色器預先編譯失敗，改在第一格編譯', err);
+    }
+    cabs[0].group.remove(this.glass);
+    for (const c of cabs) {
+      this.scene.remove(c.group);
+      c.cluster?.dispose();
+      c.group.traverse((o) => o.geometry?.dispose());
+    }
+  }
+
   render(city, dt, look) {
+    this.pose(city, dt, look);
+    this.odd = !this.odd;
+    if (this.odd) this.reflect(city.player.car);
+    else this.gl.shadowMap.needsUpdate = true; // 影子與後照鏡輪流更新，每格的負擔較平均
+    this.gl.render(this.scene, this.cam);
+  }
+
+  /** 依模擬狀態擺好場景裡的所有東西 */
+  pose(city, dt, look) {
     const p = city.player;
-    const t0 = performance.now();
     this.stream(p);
     this.props(p);
     this.daylight(city);
@@ -422,21 +481,54 @@ export class Scene {
     this.crowd.update(city, this.cam, this.bikers);
     this.fists.update(city, this.cam, dt);
     this.wreckage.update(city, (this.h * this.ratio) / (2 * Math.tan((this.cam.fov * Math.PI) / 360)), lerp(0.25, 1, city.daylight));
+    this.details(city, dt);
     this.signals(city, dt);
     this.guides(city);
-    this.gl.render(this.scene, this.cam);
-    this.cost = performance.now() - t0;
   }
 
-  /** 畫面跟不上時先降解析度，再關陰影 */
+  /** 胎痕、煙、釘刺帶與車尾字樣 */
+  details(city, dt) {
+    const p = city.player;
+    const r = () => Math.random() - 0.5;
+    this.road.skid([p.car, ...city.police.cars], dt, (at, k) => this.wreckage.puff({ p: [at.x, at.z + 0.15, -at.y], v: [r() * 0.9, 0.6 + r() * 0.5, r() * 0.9], life: 1 + r() * 0.8, size: 0.35 + k * 0.5, kind: 'dust' }));
+    this.road.strips(city.police.strips);
+    this.road.label([...city.traffic.list, ...city.still, ...city.police.cars], p, lerp(0.35, 1, city.daylight));
+  }
+
+  /** 後照鏡：隔一格重畫一次車後的景象 */
+  reflect(c) {
+    if (!this.mats.mirror.map || !c || c.kind === 'scooter' || !this.cab) return;
+    const cam = this.rearCam;
+    cam.position.set(c.x - c.hx * 1.9, this.cam.position.y + 0.12, -(c.y - c.hy * 1.9));
+    cam.rotation.set(-0.03, c.h + Math.PI / 2, 0);
+    const rain = this.rain.visible;
+    this.cab.group.visible = this.rain.visible = false;
+    this.gl.setRenderTarget(this.rear);
+    this.gl.render(this.scene, cam);
+    this.gl.setRenderTarget(null);
+    this.cab.group.visible = true;
+    this.rain.visible = rain;
+  }
+
+  /** 畫面跟不上時：先降到原生解析度，再關後照鏡、縮小影子，最後才讓畫面變糊 */
   adapt(dt) {
-    this.frameMs += (dt * 1000 - this.frameMs) * 0.03;
+    this.frameMs += (Math.min(dt * 1000, this.frameMs * 2.5) - this.frameMs) * 0.03; // 偶發的卡頓不算數
     this.hold = (this.hold || 0) + dt;
     if (this.hold < 3 || this.frameMs < 24) return;
     this.hold = 0;
     this.frameMs = 18;
-    if (this.ratio > 0.75) this.ratio = Math.max(0.7, this.ratio * 0.82);
-    else if (this.gl.shadowMap.enabled) {
+    const { shadow } = this.sun;
+    if (this.ratio > 1) this.ratio = Math.max(1, this.ratio * 0.82);
+    else if (this.mats.mirror.map) {
+      this.mats.mirror.map = null;
+      this.mats.mirror.color.set('#53636f');
+      this.mats.mirror.needsUpdate = true;
+    } else if (this.sun.castShadow && shadow.mapSize.x > 1024) {
+      shadow.mapSize.set(1024, 1024);
+      shadow.map?.dispose();
+      shadow.map = null;
+    } else if (this.ratio > 0.75) this.ratio = Math.max(0.7, this.ratio * 0.82);
+    else if (this.sun.castShadow) {
       this.gl.shadowMap.enabled = false;
       this.sun.castShadow = false;
     } else return;
@@ -453,8 +545,16 @@ export class Scene {
     const az = lerp(0.25, Math.PI - 0.25, k);
     const sun = P.set(Math.cos(az) * Math.cos(el), Math.max(0.16, Math.sin(el)), 0.42 * Math.cos(el)).normalize();
     const p = city.player;
-    this.sun.position.set(p.x + sun.x * 220, p.z + sun.y * 220, -p.y + sun.z * 220);
-    this.sun.target.position.set(p.x, p.z, -p.y);
+    // 影子貼圖對齊像素格，走動時邊緣才不會閃爍
+    const at = this.sun.target.position.set(p.x, p.z, -p.y);
+    if (this.sun.castShadow) {
+      const texel = 150 / this.sun.shadow.mapSize.x;
+      const right = S.set(sun.z, 0, -sun.x).normalize();
+      const up = U.crossVectors(sun, right);
+      const [a, b] = [at.dot(right), at.dot(up)];
+      at.addScaledVector(right, Math.round(a / texel) * texel - a).addScaledVector(up, Math.round(b / texel) * texel - b);
+    }
+    this.sun.position.copy(at).addScaledVector(sun, 220);
     this.sun.color.set('#fff1d8').lerp(C.set('#ff9a52'), dusk).lerp(C.set('#7f9cd8'), 1 - day);
     this.sun.intensity = lerp(0.25, 3.1, day) * (1 - rain * 0.72);
     this.hemi.intensity = lerp(0.75, 1.75, day) * (1 - rain * 0.12);
@@ -495,6 +595,7 @@ export class Scene {
       this.rain.material.uniforms.tone.value.set('#d5e2ea').multiplyScalar(lerp(0.45, 1, day));
     }
     this.beam.intensity = p.car ? glow * 60 : 0;
+    this.mats.cabin.emissive.setRGB(0.26, 0.28, 0.32).multiplyScalar(glow); // 夜間儀表背光
   }
 
   camera(city, dt, look) {
@@ -505,9 +606,12 @@ export class Scene {
     const j = (k) => (Math.sin(city.time * (37 + k * 11)) * this.shake ** 2) * 0.1;
     this.lag = this.lag == null || Math.abs(this.lag - p.z) > 2 ? p.z : lerp(this.lag, p.z, Math.min(1, dt * 14));
     if (c) {
-      const [f, l, h] = RIDES[c.kind].seat;
+      const [f, l, h] = spec(c).seat;
       const lean = c.kind === 'scooter' ? c.lean : c.lean * 0.12;
-      const buzz = Math.sin(city.time * 41) * Math.min(1, Math.abs(c.v) / 20) * 0.004;
+      // 高速、打滑或爆胎時車身震動
+      const sp = Math.abs(c.v);
+      const rough = Math.min(1, sp / 20) * 0.004 + (c.kind === 'scooter' ? 0 : Math.max(0, sp - 25) * 0.00022 + c.skid * 0.004 + (c.flat ? Math.min(1, sp / 8) * 0.012 : 0));
+      const buzz = (Math.sin(city.time * 41) + Math.sin(city.time * 67) * 0.6) * rough;
       cam.position.set(c.x + c.hx * f - c.hy * (l + lean * 0.5), this.lag + h + buzz + j(0) - Math.abs(lean) * 0.12, -(c.y + c.hy * f + c.hx * (l + lean * 0.5)));
       cam.rotation.set(p.pitch + c.pitch * 0.8 - (c.dive || 0) + j(1), p.h - Math.PI / 2 + j(2), lean * 0.75);
     } else {
@@ -519,7 +623,7 @@ export class Scene {
       cam.rotation.set(p.pitch + this.fell * 0.25 + j(1), p.h - Math.PI / 2 + Math.cos(a) * 0.003 * bob + j(2), Math.sin(a) * 0.004 * bob + this.fell * 0.75);
     }
     // 速度越快視野越寬，增加速度感
-    const fov = (this.w < this.h ? 82 : 70) + (c && !look?.orbit ? clamp(Math.abs(c.v) - 6, 0, 28) * 0.3 : 0);
+    const fov = (this.w < this.h ? 82 : 70) + (c && !look?.orbit ? clamp(Math.abs(c.v) - 6, 0, 45) * 0.36 : 0);
     if (Math.abs(cam.fov - fov) > 0.02) {
       cam.fov += (fov - cam.fov) * Math.min(1, dt * 3);
       cam.updateProjectionMatrix();
@@ -540,12 +644,14 @@ export class Scene {
       if (this.cab) {
         this.scene.remove(this.cab.group);
         if (this.glass) this.cab.group.remove(this.glass);
+        this.cab.cluster?.dispose();
         this.cab.group.traverse((o) => o.geometry?.dispose());
         this.cab = null;
       }
       this.cabinFor = c;
       if (c) {
-        this.cab = cockpit(c.kind, c.color, this.mats);
+        this.cab = cockpit(c, this.mats);
+        this.odd = false; // 後照鏡馬上畫第一張
         this.scene.add(this.cab.group);
         if (c.kind !== 'scooter') this.cab.group.add(this.glass ||= crackedGlass());
         this.crush = null;
@@ -553,15 +659,17 @@ export class Scene {
     }
     if (!this.cab) return;
     this.wear(c);
-    const { group, spin, needle, kind } = this.cab;
+    const { group, spin, needle, kind, cluster, accent } = this.cab;
     group.position.copy(this.cam.position);
     const lean = kind === 'scooter' ? c.lean : c.lean * 0.12;
     group.rotation.set(c.pitch * 0.8 - (c.dive || 0), c.h - Math.PI / 2, lean * 0.75, 'YXZ');
-    if (kind === 'scooter') spin.rotation.y = c.steer * 0.8;
-    else spin.rotation.z = c.steer * 5.2;
-    const dial = 2 - Math.min(1.05, Math.abs(c.v) / RIDES[kind].vmax) * 4;
-    if (kind === 'scooter') needle.rotation.set(-Math.PI / 2 + 0.3, 0, dial);
-    else needle.rotation.set(-0.2, 0, dial);
+    if (kind === 'scooter') {
+      spin.rotation.y = c.steer * 0.8;
+      needle.rotation.set(-Math.PI / 2 + 0.3, 0, 2 - Math.min(1.05, Math.abs(c.v) / spec(c).vmax) * 4);
+      return;
+    }
+    steerHands(this.cab, c.steer * 4.6);
+    cluster.draw(c, accent);
   }
 
   /** 從駕駛座看得到的損傷：引擎蓋拱起、擋風玻璃龜裂 */
@@ -599,17 +707,18 @@ export class Scene {
     const nh = Object.fromEntries(Object.keys(this.carsHi).map((k) => [k, 0]));
     const me = city.player;
     for (const v of [...city.traffic.list, ...city.police.cars, ...city.sliding]) {
-      const fine = this.carsHi[v.kind];
-      const near = fine && nh[v.kind] < fine.paint.instanceMatrix.count && Math.abs(v.x - me.x) + Math.abs(v.y - me.y) < HI_R;
-      const set = near ? fine : this.cars[v.kind];
-      const i = near ? nh[v.kind]++ : n[v.kind]++;
+      const kind = shapeOf(v);
+      const fine = this.carsHi[kind];
+      const near = fine && nh[kind] < fine.paint.instanceMatrix.count && Math.abs(v.x - me.x) + Math.abs(v.y - me.y) < HI_R;
+      const set = near ? fine : this.cars[kind];
+      const i = near ? nh[kind]++ : n[kind]++;
       if (i >= set.paint.instanceMatrix.count) continue;
       const bike = v.kind === 'scooter';
       const roll = bike ? clamp((v.lastH == null ? 0 : Math.sin(v.h - v.lastH)) * -9, -0.35, 0.35) : 0;
       v.lastH = v.h;
-      v.roll = lerp(v.roll || 0, roll, 0.12);
-      Q.setFromEuler(E.set(v.tip || v.roll, v.h, v.pitch || 0, 'YZX'));
-      M.compose(P.set(v.x, (v.z || 0) + (v.tip ? lift(v) : 0), -v.y), Q, ONE);
+      v.roll = lerp(v.roll || 0, bike ? roll : clamp((v.lean || 0) * 0.07, -0.06, 0.06), 0.12); // 汽車過彎車身側傾
+      Q.setFromEuler(E.set(v.tip || v.roll, v.h, (v.pitch || 0) - (v.dive || 0), 'YZX'));
+      M.compose(P.set(v.x, (v.z || 0) + (v.tip ? lift(v) : 0), -v.y), Q, sized(v, kind));
       set.paint.setMatrixAt(i, M);
       set.trim.setMatrixAt(i, M);
       set.paint.setColorAt(i, C.setRGB(...rgb(v.color)));
@@ -624,11 +733,12 @@ export class Scene {
       const back = -v.len / 2 - 0.02;
       const nose = bike ? 0.6 : v.len / 2 + 0.01; // 機車的燈在車頭上，不是前輪前緣
       const wide = bike ? 0 : v.wid / 2 - 0.3;
-      const tz = bike ? 0.72 : v.kind === 'bus' ? 1.2 : 0.78;
+      const shape = BODIES[kind];
+      const tz = bike ? 0.72 : v.kind === 'bus' ? 1.2 : shape ? shape.tl + 0.08 : 0.78;
       const sides = bike ? [0] : [1, -1];
       if (v.brake || night) for (const s of sides) lamp(v, back, s * wide, tz, 0.08, 0.14, bike ? 0.18 : 0.3, v.brake ? [3, 0.12, 0.08] : [0.8, 0.03, 0.02]);
       if (night) {
-        for (const s of sides) lamp(v, nose, s * wide, bike ? 1.06 : 0.66, 0.06, 0.12, bike ? 0.16 : 0.32, [3, 2.8, 2.2]);
+        for (const s of sides) lamp(v, nose, s * wide, bike ? 1.06 : shape ? shape.lamp + 0.07 : 0.66, 0.06, 0.12, bike ? 0.16 : 0.32, [3, 2.8, 2.2]);
         pool(v.x + v.hx * (v.len / 2 + 5), v.y + v.hy * (v.len / 2 + 5), (v.z || 0) + 0.06, bike ? 3 : 4.6, [0.75 * this.night, 0.68 * this.night, 0.5 * this.night]);
         Q.setFromEuler(E.set(0, v.h, 0));
       }
@@ -667,14 +777,15 @@ export class Scene {
     for (const k of Object.keys(this.stillHi)) nh[k] = 0;
     for (const v of city.still) {
       const d = Math.hypot(v.x - p.x, v.y - p.y);
-      const fine = this.stillHi[v.kind];
-      const near = fine && d < STILL_HI_R && nh[v.kind] < fine.paint.instanceMatrix.count;
-      const set = near ? fine : this.still[v.kind];
-      if (d > STILL_R || (!near && n[v.kind] >= set.paint.instanceMatrix.count)) continue;
-      const i = near ? nh[v.kind]++ : n[v.kind]++;
+      const kind = shapeOf(v);
+      const fine = this.stillHi[kind];
+      const near = fine && d < STILL_HI_R && nh[kind] < fine.paint.instanceMatrix.count;
+      const set = near ? fine : this.still[kind];
+      if (d > STILL_R || (!near && n[kind] >= set.paint.instanceMatrix.count)) continue;
+      const i = near ? nh[kind]++ : n[kind]++;
       const bike = v.kind === 'scooter';
       Q.setFromEuler(E.set(v.tip || (bike ? 0.16 : 0), v.h, 0, 'YZX')); // 側柱停車；被撞翻的倒在地上
-      M.compose(P.set(v.x, (v.z || 0) + (v.tip ? lift(v) : 0), -v.y), Q, ONE);
+      M.compose(P.set(v.x, (v.z || 0) + (v.tip ? lift(v) : 0), -v.y), Q, sized(v, kind));
       set.paint.setMatrixAt(i, M);
       set.trim.setMatrixAt(i, M);
       set.paint.setColorAt(i, C.setRGB(...rgb(v.color)));
@@ -735,6 +846,7 @@ export class Scene {
 
   destroy() {
     this.dead = true;
+    for (const o of this.trash) o.dispose();
     this.scene.traverse((o) => {
       o.geometry?.dispose();
       for (const m of [o.material].flat()) {
@@ -743,6 +855,7 @@ export class Scene {
         m.dispose();
       }
     });
+    this.rear?.dispose();
     this.gl.dispose();
     this.gl.forceContextLoss();
   }

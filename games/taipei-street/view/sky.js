@@ -6,10 +6,9 @@ export function makeSky() {
     top: { value: new THREE.Color() }, low: { value: new THREE.Color() }, sun: { value: new THREE.Vector3(0, 1, 0) }, glow: { value: new THREE.Color() },
     day: { value: 1 }, rain: { value: 0 }, time: { value: 0 }
   };
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(5000, 32, 20), new THREE.ShaderMaterial({
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(5000, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2 + 0.0002), new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
-    depthTest: false,
     uniforms: u,
     vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: `
@@ -41,14 +40,22 @@ export function makeSky() {
         #include <colorspace_fragment>
       }`
   }));
-  mesh.renderOrder = -100;
+  // 天空的著色最花時間，等建物畫完再補空隙。地面不寫入深度，所以天空只畫地平線以上，
+  // 以下用最先畫的單色半球墊底
+  mesh.renderOrder = 1;
   mesh.frustumCulled = false;
+  const under = new THREE.Mesh(new THREE.SphereGeometry(5000, 24, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), new THREE.MeshBasicMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false }));
+  under.renderOrder = -100;
+  under.frustumCulled = false;
+  mesh.add(under);
   const c = new THREE.Color();
   return {
     mesh,
     update({ day, rain, dusk, sun, fog, time }) {
       u.top.value.set('#3f86cf').lerp(c.set('#7f8c96'), rain).lerp(c.set('#5a6aa5'), dusk * 0.7).lerp(c.set('#070b18'), 1 - day);
       u.low.value.copy(fog);
+      const k = 0.62 - rain * 0.35; // 與著色器裡的山腳同色
+      under.material.color.setRGB(fog.r * (1 - 0.38 * k), fog.g * (1 - 0.26 * k), fog.b * (1 - 0.26 * k));
       u.sun.value.copy(sun);
       u.glow.value.set('#ffe2ae').lerp(c.set('#ff8a3c'), dusk).multiplyScalar(day);
       u.day.value = day;
