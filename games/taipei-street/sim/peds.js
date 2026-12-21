@@ -1,4 +1,4 @@
-import { clamp, wrap, hash } from '../../taipei-commute/map/geom.js';
+import { clamp, wrap, hash, nearestOn } from '../../taipei-commute/map/geom.js';
 import { beside } from '../city/roads.js';
 import { pickTrait, feel, calm, say as lineFor, emotion, pickLine } from './talk.js';
 
@@ -13,6 +13,16 @@ const HAIR = ['#17130f', '#241a14', '#3a2619', '#4b2d1c', '#6b4a2e'];
 const GREY = ['#8d8d8d', '#b5b2ad', '#d8d6d2'];
 const SHOUT = ['看路啦！', '欸欸欸！', '夭壽喔～', '小心啊！', '有監視器喔！', '開慢一點啦'];
 const OUCH = ['唉唷！', '我要報警！', '痛痛痛…'];
+const TRIP = ['喂！你撞到我了！', '唉唷喂呀！', '會不會開車啊！'];
+const GRAVE = ['我的腿…', '救…救命…', '我動不了…'];
+
+/** 依撞擊速度 (m/s) 決定傷勢：踉蹌、撞倒、重傷、死亡 */
+export function severity(speed, frail, r) {
+  const v = speed + (frail ? 1.5 : 0);
+  if (r < clamp((v - 10.5) / 7.5, 0, 1)) return 'dead';
+  if (v > 9.5) return 'grave';
+  return v < 4.5 ? 'trip' : 'down';
+}
 /** 依權重挑選 */
 const weigh = (r, table) => {
   let x = r * table.reduce((a, t) => a + t[1], 0);
@@ -62,6 +72,12 @@ export class Peds {
     const ahead = dx * Math.cos(p.h) + dy * Math.sin(p.h) > d * 0.55;
     if (d > 125 || d < (initial ? 5 : ahead ? 75 : 25)) return;
     if (w.roads.onRoad(q.x, q.y, seg) || w.blocks.areaAt(q.x, q.y, 'water')) return;
+    this.list.push(this.person(q.x, q.y, { seg, side, lat, s }));
+  }
+
+  /** 產生一個人；at 是所在的人行道位置 */
+  person(x, y, { seg, side, lat, s }) {
+    const w = this.w;
     const id = this.id++;
     const r = (n) => hash(id * 31 + n);
     const of = (a, n) => a[Math.floor(r(n) * a.length)];
@@ -73,8 +89,8 @@ export class Peds {
       ? [['tee', 0.42], ['shirt', 0.2], ['long', warm ? 0.12 : 0.4], ['tank', warm ? 0.12 : 0.02], ['bare', warm && age !== 'young' ? 0.07 : 0]]
       : [['tee', 0.4], ['shirt', 0.22], ['long', warm ? 0.2 : 0.45], ['tank', warm ? 0.12 : 0.02]]);
     const skinny = top === 'tank' || top === 'bare';
-    this.list.push({
-      id, isPed: true, x: q.x, y: q.y, z: seg.walk > 1 ? 0.13 : 0, h: r(13) * 6, hx: 1, hy: 0, len: 0.5, wid: 0.5, v: 0,
+    return {
+      id, isPed: true, x, y, z: seg.walk > 1 ? 0.13 : 0, h: r(13) * 6, hx: 1, hy: 0, len: 0.5, wid: 0.5, v: 0,
       seg, side, lat, s, dir: w.rng() < 0.5 ? 1 : -1, speed: (age === 'old' ? 0.8 : 1) + r(1) * 0.55, idle: r(12) < 0.14,
       goal: null, down: 0, jump: 0, px: 0, py: 0, face: null, phase: r(2) * 6, say: '', sayT: 0, onRoad: false,
       shirt: of(SHIRTS, 3), pants: of(PANTS, 4), skin: of(SKIN, 5), hair: age === 'old' && r(19) < 0.7 ? of(GREY, 6) : of(HAIR, 6), brolly: of(SHIRTS, 11),
@@ -88,7 +104,23 @@ export class Peds {
       // 個性與情緒
       trait: pickTrait(r(25)), mood: { anger: 0, fear: 0, joy: r(26) * 0.3 }, grudge: 0,
       act: null, actT: 0, target: null, limp: 0, shout: 0, watch: 0, greeted: -99
-    });
+    };
+  }
+
+  /** 從機車上摔下來的騎士，之後會走回最近的人行道 */
+  thrown(v) {
+    let best = null;
+    for (const seg of new Set(this.near())) {
+      const n = nearestOn(seg.pts, seg.cum, v.x, v.y);
+      if (!best || n.d < best.d) best = { d: n.d, seg, s: clamp(n.s, 3, seg.length - 3) };
+    }
+    if (!best) return null;
+    const side = this.w.rng() < 0.5 ? 1 : -1;
+    const q = this.person(v.x, v.y, { seg: best.seg, side, lat: laneOf(best.seg, 0.5), s: best.s });
+    Object.assign(q, { z: v.z || 0, h: v.h, age: 'adult', top: 'long', bottom: 'pants', hairdo: 'bald', helmet: true, cap: false, bag: false, glasses: false, umbrella: false, brolly: v.helmet || '#f2f2ee', idle: false });
+    if (v.driver) for (const k of ['sex', 'skin', 'shirt', 'pants']) q[k] = v.driver[k];
+    this.list.push(q);
+    return q;
   }
 
   update(dt) {
@@ -100,7 +132,14 @@ export class Peds {
       for (let i = 0; i < 5 && this.list.length < w.pedMax; i++) this.spawn(false);
     }
     for (const q of this.list) this.step(q, dt);
-    this.list = this.list.filter((q) => Math.hypot(q.x - p.x, q.y - p.y) < 150);
+    this.list = this.list.filter((q) => {
+      const dx = q.x - p.x;
+      const dy = q.y - p.y;
+      const d = Math.hypot(dx, dy);
+      if (d >= 150) return false;
+      // 罹難者過一段時間、離開視線後才移走
+      return !(q.dead && q.down < 1e6 - 45 && (d > 45 || dx * Math.cos(p.h) + dy * Math.sin(p.h) < -2));
+    });
   }
 
   step(q, dt) {
@@ -110,13 +149,25 @@ export class Peds {
     calm(q, dt);
     if (q.down > 0) {
       q.down -= dt;
-      q.v *= Math.max(0, 1 - dt * 4);
+      const floor = w.roads.onRoad(q.x, q.y) ? 0 : 0.13;
+      q.onRoad = floor === 0; // 倒在車道上時，後方來車會停下
+      const air = q.vz > 0 || q.z > floor + 0.01;
+      if (air) {
+        q.vz -= 9.8 * dt;
+        q.z = Math.max(floor, q.z + q.vz * dt);
+        q.fly = Math.min(1, q.fly + dt / q.airT);
+      } else {
+        q.z = floor;
+        q.vz = 0;
+        q.fly = 1;
+      }
+      q.v *= Math.max(0, 1 - dt * (air ? 0.4 : 4));
       const x = q.x + q.px * q.v * dt;
       const y = q.y + q.py * q.v * dt;
       const o = w.blocks.resolve(x, y, 0.3);
       q.x = o ? o.x : x;
       q.y = o ? o.y : y;
-      if (q.down <= 0) {
+      if (q.down <= 0 && !q.dead) {
         q.v = 0;
         this.recover(q);
       }
@@ -276,7 +327,7 @@ export class Peds {
         if (d > 1.1) out = [(dx / d) * 1.9, (dy / d) * 1.9];
         else if (!q.helped) {
           q.helped = true;
-          this.say(q, ['你還好嗎？', '不要亂動，我叫救護車', '有沒有怎樣？']);
+          this.line(q, lineFor(ref?.dead ? 'helpDead' : 'help', q, w.rng()), 3);
         }
         break;
       case 'flee':
@@ -346,7 +397,7 @@ export class Peds {
       if (q === victim || q.down > 0 || q.act === 'talk') continue;
       const d = Math.hypot(q.x - victim.x, q.y - victim.y);
       if (d > 22) continue;
-      feel(q, { fear: 0.55 * (1 - d / 22), anger: 0.2 });
+      feel(q, { fear: (victim.dead ? 0.9 : 0.55) * (1 - d / 22), anger: 0.2 });
       const r = w.rng();
       const e = emotion(q);
       if (e.id === 'scared' && r < 0.5) this.act(q, 'flee', 5, w.player);
@@ -355,7 +406,21 @@ export class Peds {
       else this.act(q, 'stare', 4, victim);
       if (talkers < 3 && w.rng() < 0.7) {
         talkers++;
-        this.line(q, q.act === 'film' ? lineFor('film', q, w.rng()) : lineFor('witness', q, w.rng()), 2.6);
+        this.line(q, q.act === 'film' ? lineFor('film', q, w.rng()) : lineFor(victim.dead ? 'witnessDead' : 'witness', q, w.rng()), 2.6);
+      }
+    }
+  }
+
+  /** 車輛相撞：附近的人轉頭看、拿手機錄 */
+  gawk(x, y) {
+    const w = this.w;
+    let talkers = 0;
+    for (const q of this.list) {
+      if (q.down > 0 || q.act || Math.hypot(q.x - x, q.y - y) > 20) continue;
+      this.act(q, w.rng() < 0.35 ? 'film' : 'stare', 3 + w.rng() * 2, { x, y });
+      if (talkers < 2 && w.rng() < 0.6) {
+        talkers++;
+        this.line(q, lineFor('crash', q, w.rng()));
       }
     }
   }
@@ -432,20 +497,28 @@ export class Peds {
     return true;
   }
 
-  /** 被車撞到：往外彈開並跌倒 */
+  /** 被車撞到：慢速踉蹌坐倒，速度越快飛得越遠、傷得越重 */
   knock(q, nx, ny, speed) {
-    q.down = 4.5 + this.w.rng() * 2;
+    const r = this.w.rng;
+    const hurt = severity(speed, q.age === 'old', r());
+    q.hurt = hurt;
+    q.dead = hurt === 'dead';
+    q.down = { trip: 1.8 + r(), down: 4.5 + r() * 2, grave: 10 + r() * 4, dead: 1e6 }[hurt];
+    q.vz = speed < 6 ? 0 : Math.min(4.4, 1 + speed * 0.19);
+    q.airT = Math.max(0.05, (2 * q.vz) / 9.8);
+    q.fly = q.vz ? 0 : 1;
     q.px = nx;
     q.py = ny;
-    q.v = Math.min(9, 2 + speed * 0.5);
+    q.v = Math.min(13, 1.2 + speed * 0.6);
     q.goal = null;
     q.jump = 0;
     q.onRoad = false;
     q.act = null;
     q.grudge++;
-    q.limp = 25;
+    q.limp = { trip: 6, down: 25, grave: 70, dead: 0 }[hurt];
     feel(q, { fear: 0.8, anger: 0.6 });
-    this.say(q, OUCH);
+    if (q.dead) q.say = '', q.sayT = 0;
+    else this.say(q, { trip: TRIP, down: OUCH, grave: GRAVE }[hurt]);
     this.witness(q);
   }
 }

@@ -1,4 +1,5 @@
 import * as THREE from '../../../vendor/three.module.min.js';
+import { hood } from './wreck.js';
 import { Mesher } from './mesher.js';
 import { sedanHi, vanHi, scooterHi, slabX } from './rides.js';
 
@@ -206,7 +207,6 @@ export function cockpit(kind, color, mats) {
     fixed.box(0.46, -0.41, -0.66, 0.24, 0.14, 0.015, '#14324a', -0.0);
     fixed.box(0.46, -0.41, -0.668, 0.26, 0.16, 0.012, '#0b0c0e');
     for (const x of [-0.42, 0.36, 0.56, 1.18]) fixed.box(x, -0.45, -0.6, 0.12, 0.04, 0.02, '#0f1012');
-    if (!truck) fixed.quad([-0.45, -0.44, -1.05], [1.2, -0.44, -1.05], [1.12, -0.5, -2.2], [-0.37, -0.5, -2.2], color);
     // A 柱與車頂
     const post = (x0, x1) => fixed.add(new THREE.CylinderGeometry(0.035, 0.045, 1.05, 8), '#1c1f24', new THREE.Matrix4().lookAt(new THREE.Vector3(x0, -0.42, -0.98), new THREE.Vector3(x1, 0.4, -0.42), new THREE.Vector3(0, 0, 1)).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2)).setPosition((x0 + x1) / 2, 0, -0.7));
     post(-0.5, -0.42);
@@ -241,6 +241,8 @@ export function cockpit(kind, color, mats) {
     group.add(needle);
   }
   group.add(new THREE.Mesh(fixed.build(), mats.plain), wheel);
+  let bonnet = null;
+  if (kind !== 'scooter' && kind !== 'van') group.add((bonnet = new THREE.Mesh(hood(color, 0), mats.plain)));
   group.traverse((o) => { o.frustumCulled = false; });
-  return { group, spin, needle, kind };
+  return { group, spin, needle, kind, hood: bonnet };
 }

@@ -48,6 +48,7 @@ export class StreetAudio extends CommuteAudio {
       case 'crash':
         this.hiss(0.18 + force * 0.02, Math.min(0.6, 0.15 + force * 0.04), 900 + force * 90);
         this.beep(150, 0.2, { type: 'sawtooth', vol: Math.min(0.2, 0.05 + force * 0.015), to: 48 });
+        if (force > 5) for (let i = 0; i < 6; i++) this.beep(2400 + Math.random() * 3200, 0.07, { type: 'triangle', vol: 0.035, at: 0.04 + Math.random() * 0.3 }); // 玻璃碎裂
         break;
       default:
         super.play(name);

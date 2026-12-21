@@ -24,6 +24,8 @@ const readPrefs = () => {
     return {};
   }
 };
+/** 真實店家快照；載入失敗時改用通用店面，不影響遊戲 */
+const loadShops = () => fetch(new URL('./data/shops.json', import.meta.url)).then((r) => (r.ok ? r.json() : null)).catch(() => null);
 const known = (list, id) => (list.some((x) => x.id === id) ? id : list[0].id);
 
 export function createTaipeiStreetGame(context) {
@@ -78,10 +80,10 @@ export function createTaipeiStreetGame(context) {
   // ==================== 載入 ====================
   async function boot() {
     try {
-      const [{ graph }, scenery, { Scene }] = await Promise.all([loadSnapshot(), loadScenery(), import('./view/scene.js')]);
+      const [{ graph }, scenery, { Scene }, shops] = await Promise.all([loadSnapshot(), loadScenery(), import('./view/scene.js'), loadShops()]);
       if (dead) return;
       const roads = new Roads(graph);
-      net = { graph, roads, blocks: new Blocks(roads, scenery) };
+      net = { graph, roads, blocks: new Blocks(roads, scenery, shops) };
       map = new CityMap(roads, net.blocks);
       try {
         scene = new Scene(canvas, { ...net, lite: touch });
@@ -179,7 +181,7 @@ export function createTaipeiStreetGame(context) {
       el('div', 'ts-menu'),
       add(el('header'), el('h1', '', '台北街頭'), el('p', '', '路邊停的車都能開走，街上的光柱都是工作。守規矩慢慢賺，或是試試警察追不追得上你。')),
       group('從哪裡開始', STARTS, 'start'), group('玩法', MODES, 'mode'), group('天氣', WEATHERS, 'weather'),
-      go, help, el('footer', '', '道路與部分建物 © OpenStreetMap contributors，其餘街景為程式生成，店名皆為虛構。')
+      go, help, el('footer', '', '道路、店家與部分建物 © OpenStreetMap contributors，其餘街景為程式生成。店家位置為近似值，可能已搬遷或歇業，與各品牌無合作關係。')
     ));
     show('menu');
     go.focus?.({ preventScroll: true });
@@ -323,10 +325,12 @@ export function createTaipeiStreetGame(context) {
         break;
       case 'crash':
         audio.play('crash', d.force);
+        scene.wreckage.crash(d);
         scene.shake = Math.min(1.4, 0.35 + d.force * 0.07);
         break;
       case 'bump':
         audio.play('bump');
+        if (d.at) scene.wreckage.thud(d.at);
         scene.shake = Math.min(1, 0.3 + d.force * 0.06);
         break;
       case 'broken':

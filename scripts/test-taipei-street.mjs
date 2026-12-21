@@ -11,12 +11,16 @@ import { Roads } from '../games/taipei-street/city/roads.js';
 import { Blocks, cellOf, insidePoly } from '../games/taipei-street/city/blocks.js';
 import { City } from '../games/taipei-street/sim/city.js';
 import { makeRide } from '../games/taipei-street/sim/cars.js';
+import { CATEGORIES, assign } from '../games/taipei-street/city/shops.js';
+import { severity } from '../games/taipei-street/sim/peds.js';
+import { wound } from '../games/taipei-street/sim/damage.js';
 import { STARTS, DAY } from '../games/taipei-street/config.js';
 
 const read = (n) => JSON.parse(fs.readFileSync(new URL(`../games/taipei-commute/data/${n}`, import.meta.url)));
 const graph = buildGraph(read('taipei-roads.json'));
 const roads = new Roads(graph);
-const blocks = new Blocks(roads, read('taipei-scenery.json'));
+const shops = JSON.parse(fs.readFileSync(new URL('../games/taipei-street/data/shops.json', import.meta.url)));
+const blocks = new Blocks(roads, read('taipei-scenery.json'), shops);
 const DT = 1 / 30;
 let events = [];
 const make = (o = {}) => {
@@ -191,11 +195,51 @@ ok('闖紅燈會被舉發，綠燈通過不會');
   ok('橫衝直撞一分鐘沒有穿牆或數值異常');
 }
 
+// 真實店家：掛在正確路段與側邊、離實際座標不遠、不重複，沒有資料時也能玩
+{
+  assert(shops.meta.license.startsWith('ODbL') && shops.shops.length > 5000);
+  assert(shops.shops.every(([n, c, x, y]) => n && CATEGORIES[c] && Number.isFinite(x + y)));
+  for (const st of STARTS) {
+    const [cx, cy] = cellOf(...toXY(st.lon, st.lat));
+    const want = new Set();
+    const got = [];
+    for (let i = -1; i <= 1; i++) {
+      for (let j = -1; j <= 1; j++) {
+        const cell = blocks.force(cx + i, cy + j);
+        for (const seg of cell.segs) for (const side of [1, -1]) for (const q of blocks.shopsBy.get(`${seg.id},${side}`) || []) want.add(q);
+        for (const lot of cell.lots) {
+          for (const q of (lot.signs || []).flat()) {
+            if (!q) continue;
+            got.push([q, Math.hypot(q.x - lot.x, q.y - lot.y)]);
+            assert(lot.shop, '有招牌的房子應該是店面');
+          }
+        }
+        for (const o of cell.osm) {
+          for (const q of o.shops || []) want.add(q);
+          for (const g of o.signs || []) {
+            assert(g.t0 >= 0 && g.t1 <= 1 && o.poly[g.i]);
+            for (const q of g.stack) if (q) got.push([q, 0]);
+          }
+        }
+      }
+    }
+    assert.equal(new Set(got.map((g) => g[0])).size, got.length, '同一家店出現兩次');
+    const d = got.map((g) => g[1]).sort((a, b) => a - b);
+    assert(got.length / want.size > 0.75 && d[Math.floor(d.length / 2)] < 20, `${st.title} ${got.length}/${want.size} 中位 ${d[Math.floor(d.length / 2)]}`);
+  }
+  const slots = [0, 7, 14].map((s) => ({ s, stack: [], room: 1 }));
+  const left = assign(slots, [{ s: 1 }, { s: 0 }, { s: 7 }, { s: 13 }, { s: 200 }, { s: 6, up: true }]);
+  assert(slots.every((q) => q.stack[0]) && left === 1 && slots[0].stack[0].s === 0 && slots[1].stack[1], JSON.stringify(slots));
+  const plain = new Blocks(roads, read('taipei-scenery.json')).force(...cellOf(...toXY(STARTS[1].lon, STARTS[1].lat)));
+  assert(plain.lots.length && plain.lots.every((l) => !l.signs));
+  ok(`${shops.shops.length} 家真實店家，四個起點附近都掛在對應路段的店面`);
+}
+
 // 撞到行人：跌倒後會站起來，並引來關注
 {
   const c = make({ start: STARTS[1] });
   const q = c.people.list[0];
-  const car = drive(c, graph.edges.find(straight), 20, 'car', 12);
+  const car = drive(c, graph.edges.find(straight), 20, 'car', 7);
   c.people.list = c.peds = [q];
   Object.assign(q, { x: car.x + car.hx * 2.3, y: car.y + car.hy * 2.3, idle: true, z: 0 });
   c.contact();
@@ -209,7 +253,7 @@ ok('闖紅燈會被舉發，綠燈通過不會');
 {
   const c = make({ start: STARTS[1] });
   const [q, ...others] = c.people.list.slice(0, 8);
-  const car = drive(c, graph.edges.find(straight), 20, 'car', 12);
+  const car = drive(c, graph.edges.find(straight), 20, 'car', 7);
   c.people.list = c.peds = [q, ...others];
   Object.assign(q, { x: car.x + car.hx * 2.3, y: car.y + car.hy * 2.3, idle: true, z: 0, trait: 'grumpy' });
   others.forEach((o, i) => Object.assign(o, { x: q.x + 4 + i, y: q.y + 3, z: 0, down: 0, act: null }));
@@ -225,6 +269,89 @@ ok('闖紅燈會被舉發，綠燈通過不會');
   c.people.step(shy, DT);
   assert.equal(shy.act, 'flee', `害羞的人應該逃跑，實際 ${shy.act}`);
   ok(`被撞的人會追罵或逃跑，旁觀者反應：${[...acts].filter(Boolean).join('、')}`);
+}
+
+// 傷勢依撞擊速度分級，死亡者不會爬起來，也不能交談
+{
+  assert.equal(severity(3, false, 0), 'trip');
+  assert.equal(severity(7, false, 0), 'down');
+  assert.equal(severity(10, false, 0), 'grave');
+  assert.equal(severity(20, false, 0.99), 'dead');
+  assert(![0, 0.5, 0.99].some((r) => severity(8, true, r) === 'dead'), '市區低速不該致命');
+  const c = make({ start: STARTS[1] });
+  const [q, w] = c.people.list;
+  const car = drive(c, graph.edges.find(straight), 20, 'car', 20);
+  c.people.list = c.peds = [q, w];
+  Object.assign(q, { x: car.x + car.hx * 2.3, y: car.y + car.hy * 2.3, idle: true, z: 0 });
+  Object.assign(w, { x: q.x + 4, y: q.y + 6, z: 0, down: 0, act: null });
+  const from = [q.x, q.y];
+  c.contact();
+  assert(q.dead && offended('killPed') && !offended('hitPed') && c.stats.kills === 1 && c.police.stars >= 3, `stars ${c.police.stars}`);
+  assert(w.act && w.mood.fear > 0.3, '目擊者沒有反應');
+  let top = 0;
+  for (let i = 0; i < 20 * 30; i++) {
+    c.people.step(q, DT);
+    top = Math.max(top, q.z);
+  }
+  const far = Math.hypot(q.x - from[0], q.y - from[1]);
+  assert(q.down > 0 && !q.act && !q.say && q.z <= 0.13 && top > 0.5 && far > 3, `top ${top} far ${far} z ${q.z}`);
+  car.v = 0;
+  c.leave();
+  Object.assign(c.player, { x: q.x - 1, y: q.y, z: q.z, h: 0 });
+  c.peds = [q];
+  assert.equal(c.talkable(), null);
+  // 還在視線內不會消失，走遠且過了一段時間才移走
+  c.people.list = [q];
+  c.people.update(DT);
+  assert(c.people.list.includes(q));
+  for (let i = 0; i < 40 * 30; i++) c.people.step(q, DT);
+  c.player.x += 60;
+  c.people.update(DT);
+  assert(!c.people.list.includes(q));
+  ok(`傷勢依速度分級；時速 72 公里撞人致命，飛出 ${far.toFixed(1)} 公尺，${c.police.stars} 星通緝`);
+}
+
+// 擦撞：雙方車身都有凹痕，位置正確、數量有上限，下車再上車仍保留
+{
+  const c = make({ start: STARTS[1] });
+  const car = drive(c, graph.edges.find(straight), 30, 'car', 12);
+  const v = { ...makeRide('car', car.x + car.hx * 4.2, car.y + car.hy * 4.2, car.z, car.h, '#c00'), hitT: 0 };
+  c.traffic.list = [v];
+  c.contact();
+  assert(car.dents?.length === 1 && v.dents?.length === 1, '沒有凹痕');
+  const [a] = car.dents;
+  const [b] = v.dents;
+  assert(a.f > 1.9 && Math.abs(a.l) < 0.3 && Math.cos(a.a) < -0.9, `前車 ${JSON.stringify(a)}`);
+  assert(b.f < -1.9 && Math.cos(b.a) > 0.9, `後車 ${JSON.stringify(b)}`);
+  assert(v.sayT > 0 && v.say, '對方駕駛沒有反應');
+  const hit = events.find(([k]) => k === 'crash')[1];
+  assert(Number.isFinite(hit.at.x + hit.at.y + hit.at.z + hit.at.nx) && Math.hypot(hit.at.x - car.x, hit.at.y - car.y) < 3);
+  for (let i = 0; i < 40; i++) wound(car, car.x + Math.cos(i) * 2, car.y + Math.sin(i * 2) * 2, 1, 0, 30);
+  assert(car.dents.length <= 3 && car.dents.every((d) => d.d <= 0.5));
+  c.traffic.list = [];
+  const { dents, hp } = car;
+  car.v = 0;
+  c.leave();
+  c.player.h = Math.atan2(car.y - c.player.y, car.x - c.player.x);
+  c.interact();
+  assert(c.player.car && c.player.car.dents === dents && c.player.car.hp === hp, '重新上車後損傷消失');
+  ok('擦撞在雙方車身留下凹痕，下車再上車仍保留');
+}
+
+// 撞翻車流中的機車：騎士摔落、機車倒地並可扶起再騎
+{
+  const c = make({ start: STARTS[1] });
+  const car = drive(c, graph.edges.find(straight), 30, 'car', 11);
+  const v = { ...makeRide('scooter', car.x + car.hx * 2.9, car.y + car.hy * 2.9, car.z, car.h, '#0a0'), helmet: '#fff' };
+  c.traffic.list = [v];
+  c.contact();
+  const q = c.people.list.find((o) => o.helmet);
+  assert(q && q.down > 0 && !c.traffic.list.includes(v), '騎士沒有摔落');
+  const s = c.loose.find((o) => o.fallen);
+  assert(s && c.still.includes(s) && s.dents.length);
+  for (let i = 0; i < 25 * 30; i++) c.people.step(q, DT);
+  assert(q.dead || (q.down <= 0 && Number.isFinite(q.x + q.y)));
+  ok('撞翻機車：騎士摔落，機車倒在路上');
 }
 
 // 跟路人對話：開場、聊天、問路設定導航、嗆人後對方追罵、撞過的人要求賠錢

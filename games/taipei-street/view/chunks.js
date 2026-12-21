@@ -2,7 +2,9 @@ import * as THREE from '../../../vendor/three.module.min.js';
 import { hash, along, offsetLine, slice } from '../../taipei-commute/map/geom.js';
 import { LANE_W } from '../../taipei-commute/config.js';
 import { ARCADE } from '../config.js';
-import { cellOf, corners } from '../city/blocks.js';
+import { cellOf, corners, osmHeight } from '../city/blocks.js';
+import { CATEGORIES } from '../city/shops.js';
+import { SignSheet, upright } from './signs.js';
 import { beside } from '../city/roads.js';
 import { Mesher, tint } from './mesher.js';
 import { BAY, BAYS, SHOP_COUNT, TALL_COUNT, shopUV, signUV, tallUV } from './textures.js';
@@ -17,7 +19,8 @@ const RED = '#c8372e';
 
 /** 把一個街廓區塊轉成網格。分段執行，避免單一影格卡頓 */
 export class ChunkBuilder {
-  constructor(roads, blocks, graph) {
+  constructor(roads, blocks, graph, lite = false) {
+    this.signScale = lite ? 0.6 : 1;
     this.roads = roads;
     this.blocks = blocks;
     this.walks = new Map(); // 斑馬線依區塊分組
@@ -38,7 +41,11 @@ export class ChunkBuilder {
   * build(cell) {
     this.ox = cell.x;
     this.oy = cell.y;
-    const m = { road: new Mesher(), mark: new Mesher(), pave: new Mesher(), plain: new Mesher(), sign: new Mesher(), deck: new Mesher() };
+    const m = { road: new Mesher(), mark: new Mesher(), pave: new Mesher(), plain: new Mesher(), sign: new Mesher(), deck: new Mesher(), board: new Mesher() };
+    const stacks = [...cell.lots.flatMap((l) => l.signs || []), ...cell.osm.flatMap((o) => (o.signs || []).map((s) => s.stack))];
+    const names = stacks.flat().filter(Boolean);
+    this.sheet = new SignSheet(names, names.map((q) => q.name).filter(upright), this.signScale);
+    m.sheet = this.sheet;
     const walls = [0, 1, 2, 3, 4].map(() => new Mesher());
     let i = 0;
     for (const s of cell.segs) {
@@ -287,10 +294,13 @@ export class ChunkBuilder {
         // 一樓店面；寬店面重複數間
         const n = Math.max(1, Math.round(lot.len / 7));
         for (let k = 0; k < n; k++) {
-          const s = Math.floor(hash(lot.id + k * 11) * SHOP_COUNT);
+          const stack = lot.signs?.[k] || [];
+          const s = stack[0] ? CATEGORIES[stack[0].cat].front : Math.floor(hash(lot.id + k * 11) * SHOP_COUNT);
           const at = (t, z) => this.v(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, z);
           m.sign.quad(at(k / n, 0.1), at((k + 1) / n, 0.1), at((k + 1) / n, GROUND_H), at(k / n, GROUND_H), '#ffffff', shopUV(s));
-          this.signboard(m, lot, k / n, (k + 1) / n, s);
+          const face = this.faceOf(lot);
+          this.signboard(m, face, k / n, (k + 1) / n, stack[0]?.name, s);
+          this.upper(m, face, k / n, (k + 1) / n, stack);
         }
       } else if (i === 3 && !lot.arcade) {
         this.wall(walls, a, b, z0, GROUND_H, c, u + i, v + 1);
@@ -323,18 +333,26 @@ export class ChunkBuilder {
   }
 
   /** 騎樓上緣的橫式招牌 */
-  signboard(m, lot, t0, t1, s) {
-    const at = (t, out, z) => {
+  faceOf(lot) {
+    return (t, out, z) => {
       const f = lot.len / 2 - lot.len * t; // 從外面看由左到右
       const l = -lot.wid / 2 - out;
       return this.v(lot.x + lot.hx * f + lot.hy * l, lot.y + lot.hy * f - lot.hx * l, z);
     };
+  }
+
+  /** 二樓以上的店：招牌掛在該層窗下 */
+  upper(m, face, t0, t1, stack) {
+    for (let k = 1; k < stack.length; k++) if (stack[k]) this.signboard(m, face, t0, t1, stack[k].name, 0, GROUND_H + (k - 1) * FLOOR + 1.35);
+  }
+
+  /** at(t, 離牆距離, 高度) 給出牆面座標；有 name 用真實店名，否則用通用招牌 s */
+  signboard(m, at, t0, t1, name, s, z0 = GROUND_H - 0.15) {
     const a = t0 + 0.02;
     const b = t1 - 0.02;
-    const z0 = GROUND_H - 0.15;
-    const z1 = z0 + 1.05;
+    const z1 = z0 + (z0 > GROUND_H ? 0.85 : 1.05);
     const q = 0.28;
-    m.sign.quad(at(a, q, z0), at(b, q, z0), at(b, q, z1), at(a, q, z1), '#ffffff', signUV(s));
+    (name ? m.board : m.sign).quad(at(a, q, z0), at(b, q, z0), at(b, q, z1), at(a, q, z1), '#ffffff', name ? this.sheet.board(name) : signUV(s));
     const g = '#70747a';
     m.plain.quad(at(a, 0, z0), at(a, q, z0), at(a, q, z1), at(a, 0, z1), g);
     m.plain.quad(at(b, q, z0), at(b, 0, z0), at(b, 0, z1), at(b, q, z1), g);
@@ -352,11 +370,15 @@ export class ChunkBuilder {
       const l = -lot.wid / 2 - out;
       return this.v(lot.x + lot.hx * (f + d) + lot.hy * l, lot.y + lot.hy * (f + d) - lot.hx * l, z);
     };
-    const uv = tallUV(Math.floor(r(9) * TALL_COUNT));
+    const real = (lot.signs || []).flat().filter(Boolean);
+    const own = real.find((q) => upright(q.name));
+    if (real.length && !own) return;
+    const uv = own ? this.sheet.tall(own.name) : tallUV(Math.floor(r(9) * TALL_COUNT));
+    const mesh = own ? m.board : m.sign;
     const o = 0.3;
     const t = 0.12;
-    m.sign.quad(at(t, o, z0), at(t, o + wide, z0), at(t, o + wide, z0 + h), at(t, o, z0 + h), '#ffffff', uv);
-    m.sign.quad(at(-t, o + wide, z0), at(-t, o, z0), at(-t, o, z0 + h), at(-t, o + wide, z0 + h), '#ffffff', uv);
+    mesh.quad(at(t, o, z0), at(t, o + wide, z0), at(t, o + wide, z0 + h), at(t, o, z0 + h), '#ffffff', uv);
+    mesh.quad(at(-t, o + wide, z0), at(-t, o, z0), at(-t, o, z0 + h), at(-t, o + wide, z0 + h), '#ffffff', uv);
     m.plain.quad(at(t, o + wide, z0), at(-t, o + wide, z0), at(-t, o + wide, z0 + h), at(t, o + wide, z0 + h), '#5d6167');
     for (const z of [z0 + 0.4, z0 + h - 0.4]) m.plain.quad(at(0, 0, z), at(0, o, z), at(0, o, z + 0.08), at(0, 0, z + 0.08), '#3a3d42');
   }
@@ -379,11 +401,22 @@ export class ChunkBuilder {
   }
 
   tower(m, walls, o) {
-    const h = o.h || 3.6 + Math.floor(3 + hash(o.id) * 6) * FLOOR;
+    const h = osmHeight(o);
     const kind = h > 45 ? 2 + (o.id & 1) : [0, 1, 4, 3][Math.floor(hash(o.id + 2) * 4)];
     const c = WALLS[Math.floor(hash(o.id + 1) * WALLS.length)];
     const { poly } = o;
     poly.forEach((p, i) => this.wall(walls[kind], p, poly[(i + 1) % poly.length], 0, h, c, i, o.id % 4));
+    for (const { i, t0, t1, stack } of o.signs || []) {
+      const p = poly[i];
+      const q = poly[(i + 1) % poly.length];
+      const L = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      const face = (t, out, z) => this.v(p[0] + (q[0] - p[0]) * t + ((q[1] - p[1]) / L) * out, p[1] + (q[1] - p[1]) * t - ((q[0] - p[0]) / L) * out, z);
+      if (stack[0]) {
+        m.sign.quad(face(t0, 0.06, 0.1), face(t1, 0.06, 0.1), face(t1, 0.06, GROUND_H), face(t0, 0.06, GROUND_H), '#ffffff', shopUV(CATEGORIES[stack[0].cat].front));
+        this.signboard(m, face, t0, t1, stack[0].name);
+      }
+      this.upper(m, face, t0, t1, stack);
+    }
     const flat = poly.map((p) => new THREE.Vector2(p[0], p[1]));
     for (const t of THREE.ShapeUtils.triangulateShape(flat, [])) m.plain.tri(...t.map((i) => this.v(...poly[i], h)), '#95948d', [0, 1, 0]);
   }

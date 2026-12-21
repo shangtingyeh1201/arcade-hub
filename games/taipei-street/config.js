@@ -45,6 +45,7 @@ export const OFFENSES = {
   viaduct: { label: '機車騎上高架', heat: 14, fine: 300 },
   hitCar: { label: '擦撞車輛', heat: 12, fine: 250 },
   hitPed: { label: '撞到路人', heat: 34, fine: 900 },
+  killPed: { label: '撞死路人', heat: 80, fine: 3000 },
   sidewalk: { label: '行駛人行道', heat: 6, fine: 150 }
 };
 export const STARS = [18, 42, 70, 105, 150];

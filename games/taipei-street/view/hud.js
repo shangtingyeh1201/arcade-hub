@@ -191,10 +191,10 @@ export class Hud {
   }
 
   speech(city, scene) {
-    const talk = city.peds.filter((q) => q.sayT > 0 && Math.hypot(q.x - city.player.x, q.y - city.player.y) < 28).slice(0, SAYS);
+    const talk = [...city.peds, ...city.traffic.list].filter((q) => q.sayT > 0 && Math.hypot(q.x - city.player.x, q.y - city.player.y) < 28).slice(0, SAYS);
     this.says.forEach((n, i) => {
       const q = talk[i];
-      const at = q && scene.project(q.x, q.y, q.z + (q.down > 0 ? 0.9 : 2));
+      const at = q && scene.project(q.x, q.y, (q.z || 0) + (q.down > 0 ? 0.9 : 2));
       this.show(n, Boolean(at));
       if (!at) return;
       if (n.textContent !== q.say) n.textContent = q.say;

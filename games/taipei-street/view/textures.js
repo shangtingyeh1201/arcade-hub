@@ -1,7 +1,7 @@
 import * as THREE from '../../../vendor/three.module.min.js';
 import { makeRng } from '../../taipei-commute/map/geom.js';
 
-/** 全部貼圖都以 Canvas 2D 現場繪製，不使用外部圖片。店名為虛構 */
+/** 全部貼圖都以 Canvas 2D 現場繪製，不使用外部圖片。真實店家的招牌在 signs.js */
 const FONT = '"Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif';
 
 function canvas(w, h, draw) {
@@ -160,11 +160,12 @@ function bay(g, gg, x, y, kind, rng) {
 }
 
 // ==================== 招牌與店面 ====================
+// 沒有真實店家資料時的通用店面；第五欄是店內樣式
 const SHOPS = [
-  ['巧巧早餐', '#e8352b', '#fff5c9', '蛋餅・鐵板麵・奶茶'], ['好鄰超商', '#0c8a4d', '#ffffff', '24H'], ['阿水牛肉麵', '#b3201b', '#ffe27a', '紅燒・清燉・乾拌'], ['大安藥局', '#1a66c9', '#ffffff', '健保處方箋'],
-  ['珍好喝', '#f3a712', '#3a2208', '手搖飲 買五送一'], ['永順五金行', '#f5f1e4', '#b3201b', '水電・油漆・鎖印'], ['小林眼鏡坊', '#12355b', '#9fe3ff', '配鏡・驗光'], ['福記便當', '#ff8a1f', '#ffffff', '雞腿・排骨・控肉'],
-  ['信義髮廊', '#7a2d8a', '#ffd6f2', '剪・燙・染'], ['全民房屋', '#f6d21c', '#1b1b1b', '買賣・租賃'], ['老張機車行', '#22262e', '#ffcc33', '換油・補胎・驗車'], ['幸福麵包', '#8a4b22', '#fff1d6', '每日現烤'],
-  ['通訊大王', '#e2185d', '#ffffff', '維修・門號'], ['明德牙醫', '#2aa6a6', '#ffffff', '植牙・矯正'], ['夾夾樂', '#4327b0', '#8ffff2', '選物販賣機'], ['台北洗衣', '#2f7bff', '#ffffff', '自助洗衣 24H']
+  ['早餐・咖啡', '#8a4b22', '#fff1d6', '輕食・飲品', 'eat'], ['便利商店', '#0c8a4d', '#ffffff', '24H', 'shelf'], ['小吃店', '#b3201b', '#ffe27a', '麵・飯・湯', 'eat'], ['藥局', '#1a66c9', '#ffffff', '健保處方箋', 'shelf'],
+  ['手搖飲', '#f3a712', '#3a2208', '紅茶・奶茶', 'eat'], ['五金行', '#f5f1e4', '#b3201b', '水電・油漆', 'shut'], ['眼鏡行', '#12355b', '#9fe3ff', '配鏡・驗光', 'shelf'], ['雜貨行', '#ff8a1f', '#ffffff', '日用品', 'shelf'],
+  ['髮廊', '#7a2d8a', '#ffd6f2', '剪・燙・染', 'office'], ['辦事處', '#e9ecef', '#22405f', '', 'office'], ['服飾店', '#22262e', '#ffffff', '男女裝', 'wear'], ['麵包店', '#8a4b22', '#fff1d6', '每日現烤', 'shelf'],
+  ['文具・通訊', '#e2185d', '#ffffff', '維修・影印', 'shelf'], ['診所', '#2aa6a6', '#ffffff', '', 'office'], ['娃娃機', '#4327b0', '#8ffff2', '選物販賣機', 'shelf'], ['自助洗衣', '#2f7bff', '#ffffff', '24H', 'wash']
 ];
 const TALL = ['當舖', '牙醫診所', '補習班', 'KTV', '卡拉OK', '按摩養生', '火鍋吃到飽', '網咖', '攝影沖印', '律師事務所', '英文家教', '旅社', '滷肉飯', '鎖印', '撞球', '中醫診所'];
 const TALL_COLORS = [['#d8201f', '#fff3a6'], ['#ffffff', '#1a5fc4'], ['#f7d417', '#c4161c'], ['#16233f', '#ff5fb0'], ['#0c7a43', '#ffffff'], ['#f36f21', '#ffffff'], ['#1a5fc4', '#ffffff'], ['#f4f0e0', '#1b1b1b']];
@@ -188,8 +189,8 @@ export function signAtlas() {
   const map = canvas(ATLAS, ATLAS, (g) => {
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    SHOPS.forEach(([name, bg, fg, sub], i) => {
-      storefront(g, (i % 4) * 512, Math.floor(i / 4) * 256, i, bg, fg, rng);
+    SHOPS.forEach(([name, bg, fg, sub, look], i) => {
+      storefront(g, (i % 4) * 512, Math.floor(i / 4) * 256, look, bg, fg, rng);
       const x = (i % 4) * 512;
       const y = 1024 + Math.floor(i / 4) * 96;
       g.fillStyle = bg;
@@ -227,13 +228,12 @@ export function signAtlas() {
   return { map: texture(map, { repeat: false }), glow: texture(glow, { repeat: false }) };
 }
 
-function storefront(g, x, y, i, bg, fg, rng) {
+function storefront(g, x, y, look, bg, fg, rng) {
   g.save();
   g.beginPath();
   g.rect(x, y, 512, 256);
   g.clip();
-  const shut = i === 5 || i === 10;
-  if (shut) { // 鐵捲門半開
+  if (look === 'shut') { // 鐵捲門半開
     g.fillStyle = '#a7acb0';
     g.fillRect(x, y, 512, 256);
     g.fillStyle = 'rgba(0,0,0,.16)';
@@ -250,8 +250,9 @@ function storefront(g, x, y, i, bg, fg, rng) {
     grad.addColorStop(1, '#a98f68');
     g.fillStyle = grad;
     g.fillRect(x, y, 512, 256);
+    if (look !== 'shelf') interior(g, x, y, look, bg, rng);
     // 貨架與商品
-    for (let r = 0; r < 4; r++) {
+    for (let r = 0; look === 'shelf' && r < 4; r++) {
       g.fillStyle = 'rgba(60,44,30,.6)';
       g.fillRect(x + 14, y + 92 + r * 40, 484, 5);
       for (let k = 0; k < 26; k++) {
@@ -278,6 +279,59 @@ function storefront(g, x, y, i, bg, fg, rng) {
   g.fillStyle = 'rgba(0,0,0,.4)';
   g.fillRect(x, y + 246, 512, 10);
   g.restore();
+}
+
+/** 店內樣式：eat 桌椅與菜單、office 櫃台與沙發、wear 吊衣架、wash 洗衣機 */
+function interior(g, x, y, look, bg, rng) {
+  const box = (c, a, b, w, h) => {
+    g.fillStyle = c;
+    g.fillRect(x + a, y + b, w, h);
+  };
+  if (look === 'eat') {
+    for (let k = 0; k < 6; k++) { // 牆上菜單
+      box('#fffdf2', 22 + k * 80, 44, 66, 46);
+      for (let j = 0; j < 4; j++) box(j ? '#5a4636' : '#b3201b', 28 + k * 80, 50 + j * 10, 30 + rng() * 22, 4);
+    }
+    box('#7a5230', 0, 116, 150, 130); // 料理台
+    box('#c9cdd0', 0, 108, 158, 10);
+    box('#3a3d42', 20, 86, 50, 24);
+    box('#d9dcde', 84, 94, 40, 16);
+    for (const a of [190, 300, 410]) {
+      box('#8a5a34', a, 178, 84, 9);
+      box('#5a3a22', a + 38, 187, 8, 56);
+      box('#c4392e', a - 16, 204, 24, 8);
+      box('#c4392e', a + 76, 204, 24, 8);
+      box('#f4f4ee', a + 26, 168, 14, 10);
+      box('#b3201b', a + 50, 160, 8, 18);
+    }
+  } else if (look === 'office') {
+    box('#e6eaec', 0, 34, 512, 212);
+    box('#cfd6da', 0, 200, 512, 46);
+    box(bg, 40, 58, 180, 40);
+    box('#7d6a55', 30, 150, 220, 70);
+    box('#efe9dd', 24, 142, 232, 10);
+    for (const a of [60, 130, 196]) box('#22262e', a, 118, 34, 24);
+    box('#5a6f86', 320, 176, 150, 34);
+    box('#4a5d72', 320, 150, 150, 28);
+    box('#4a7233', 482, 130, 18, 60);
+  } else if (look === 'wear') {
+    box('#f1ece4', 0, 34, 512, 212);
+    for (const a of [14, 180, 350]) {
+      box('#8d9297', a, 78, 144, 4);
+      for (let k = 0; k < 9; k++) box(`hsl(${Math.floor(rng() * 360)},${15 + rng() * 40}%,${25 + rng() * 50}%)`, a + 4 + k * 15.5, 82, 13, 62 + rng() * 26);
+    }
+  } else if (look === 'wash') {
+    box('#eef3f6', 0, 34, 512, 212);
+    for (let r = 0; r < 2; r++) {
+      for (let k = 0; k < 6; k++) {
+        box('#d3dadf', 14 + k * 82, 62 + r * 92, 74, 86);
+        g.fillStyle = '#2c3a48';
+        g.beginPath();
+        g.arc(x + 51 + k * 82, y + 110 + r * 92, 26, 0, 7);
+        g.fill();
+      }
+    }
+  }
 }
 
 // ==================== 地面 ====================

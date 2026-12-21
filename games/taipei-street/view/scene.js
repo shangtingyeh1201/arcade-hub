@@ -8,6 +8,7 @@ import { vehicleGeometries, cockpit } from './models.js';
 import { Crowd } from './crowd.js';
 import { Mesher, rgb } from './mesher.js';
 import { makeSky } from './sky.js';
+import { wreckable, dentable, setDents, Wreckage, crackedGlass, hood } from './wreck.js';
 
 const M = new THREE.Matrix4();
 const Q = new THREE.Quaternion();
@@ -40,7 +41,7 @@ export class Scene {
     this.cam.rotation.order = 'YXZ';
     this.scene.add(this.cam);
     this.chunks = new Map();
-    this.builder = new ChunkBuilder(roads, blocks, graph);
+    this.builder = new ChunkBuilder(roads, blocks, graph, lite);
     this.shake = 0;
     this.frameMs = 16;
     this.makeMaterials();
@@ -62,8 +63,8 @@ export class Scene {
       plain: lam({}),
       sign: lam({ map: tex.sign.map, emissiveMap: tex.sign.glow, emissive: '#ffffff' }),
       walls: facades().map((f) => lam({ map: f.map, emissiveMap: f.glow, emissive: '#ffffff' })),
-      paint: new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 70, specular: '#555555' }),
-      trim: new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 90, specular: '#777777' }),
+      paint: wreckable(new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 70, specular: '#555555' })),
+      trim: wreckable(new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 90, specular: '#777777' })),
       needle: new THREE.MeshBasicMaterial({ color: '#ff4a2e' }),
       glow: new THREE.MeshBasicMaterial({ color: '#ffffff' }),
       pool: new THREE.MeshBasicMaterial({ map: tex.halo, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
@@ -242,6 +243,8 @@ export class Scene {
     const hi = (k, n) => ({ paint: this.inst(geo.hi[k].paint, this.mats.paint, n, true), trim: this.inst(geo.hi[k].trim, this.mats.trim, n, true) });
     this.carsHi = Object.fromEntries(Object.keys(geo.hi).map((k) => [k, hi(k, k === 'police' ? 10 : this.lite ? 24 : 40)]));
     this.stillHi = Object.fromEntries(Object.keys(geo.hi).map((k) => [k, hi(k, k === 'scooter' ? (this.lite ? 50 : 110) : k === 'police' ? 4 : this.lite ? 20 : 44)]));
+    for (const group of [this.cars, this.still, this.carsHi, this.stillHi]) for (const s of Object.values(group)) dentable(s);
+    this.wreckage = new Wreckage(this.scene);
     this.riders = set('rider', 60);
     this.lights = this.inst(new THREE.BoxGeometry(1, 1, 1), this.mats.glow, 420);
     this.crowd = new Crowd(this.scene, this.lite, this.lite ? 44 : 84);
@@ -309,9 +312,16 @@ export class Scene {
     put(parts.plain, this.mats.plain, { cast: true });
     put(parts.sign, this.mats.sign, { cast: true });
     yield;
+    let board = null;
+    if (!parts.board.empty) { // 這個街廓的真實店名招牌
+      const map = parts.sheet.texture();
+      board = new THREE.MeshLambertMaterial({ vertexColors: true, map, emissiveMap: map, emissive: '#ffffff', emissiveIntensity: this.mats.sign.emissiveIntensity });
+      put(parts.board, board, { cast: true });
+      yield;
+    }
     for (let i = 0; i < parts.walls.length; i++) put(parts.walls[i], this.mats.walls[i], { cast: true });
     this.scene.add(group);
-    this.chunks.set(k, { group, cx, cy });
+    this.chunks.set(k, { group, cx, cy, board });
     this.propsAt = null;
   }
 
@@ -320,6 +330,8 @@ export class Scene {
     for (const [k, c] of this.chunks) {
       if (Math.abs(c.cx - cx) <= this.view + 1 && Math.abs(c.cy - cy) <= this.view + 1) continue;
       c.group.traverse((o) => o.geometry?.dispose());
+      c.board?.map.dispose();
+      c.board?.dispose();
       this.scene.remove(c.group);
       this.chunks.delete(k);
     }
@@ -405,6 +417,7 @@ export class Scene {
     this.camera(city, dt, look);
     this.vehicles(city);
     this.crowd.update(city, this.cam, this.bikers);
+    this.wreckage.update(city, (this.h * this.ratio) / (2 * Math.tan((this.cam.fov * Math.PI) / 360)), lerp(0.25, 1, city.daylight));
     this.signals(city, dt);
     this.guides(city);
     this.gl.render(this.scene, this.cam);
@@ -453,6 +466,7 @@ export class Scene {
     this.ground.position.set(p.x, 0, -p.y);
     const glow = this.night;
     this.mats.sign.emissiveIntensity = lerp(0.06, 0.95, Math.max(glow, rain * 0.35));
+    for (const c of this.chunks.values()) if (c.board) c.board.emissiveIntensity = this.mats.sign.emissiveIntensity;
     for (const w of this.mats.walls) w.emissiveIntensity = glow * 1.05;
     const wet = 1 - rain * 0.38;
     this.mats.road.color.setScalar(wet);
@@ -519,6 +533,7 @@ export class Scene {
     if (c !== this.cabinFor) {
       if (this.cab) {
         this.scene.remove(this.cab.group);
+        if (this.glass) this.cab.group.remove(this.glass);
         this.cab.group.traverse((o) => o.geometry?.dispose());
         this.cab = null;
       }
@@ -526,9 +541,12 @@ export class Scene {
       if (c) {
         this.cab = cockpit(c.kind, c.color, this.mats);
         this.scene.add(this.cab.group);
+        if (c.kind !== 'scooter') this.cab.group.add(this.glass ||= crackedGlass());
+        this.crush = null;
       }
     }
     if (!this.cab) return;
+    this.wear(c);
     const { group, spin, needle, kind } = this.cab;
     group.position.copy(this.cam.position);
     const lean = kind === 'scooter' ? c.lean : c.lean * 0.12;
@@ -538,6 +556,19 @@ export class Scene {
     const dial = 2 - Math.min(1.05, Math.abs(c.v) / RIDES[kind].vmax) * 4;
     if (kind === 'scooter') needle.rotation.set(-Math.PI / 2 + 0.3, 0, dial);
     else needle.rotation.set(-0.2, 0, dial);
+  }
+
+  /** 從駕駛座看得到的損傷：引擎蓋拱起、擋風玻璃龜裂 */
+  wear(c) {
+    if (c.kind === 'scooter') return;
+    this.glass.material.opacity = clamp((66 - c.hp) / 40, 0, 1) * 0.9;
+    this.glass.visible = c.hp < 66;
+    if (!this.cab.hood) return;
+    const crush = clamp((c.dents || []).reduce((s, d) => s + (d.f > c.len * 0.3 ? d.d : 0), 0) * 2.2, 0, 1);
+    if (crush === this.crush) return;
+    this.crush = crush;
+    this.cab.hood.geometry.dispose();
+    this.cab.hood.geometry = hood(c.color, crush);
   }
 
   vehicles(city) {
@@ -576,6 +607,7 @@ export class Scene {
       set.paint.setMatrixAt(i, M);
       set.trim.setMatrixAt(i, M);
       set.paint.setColorAt(i, C.setRGB(...rgb(v.color)));
+      setDents(set, i, v);
       if (bike && this.crowd.parts && this.bikers.length < (this.lite ? 8 : 20) && Math.abs(v.x - me.x) + Math.abs(v.y - me.y) < HI_R) this.bikers.push(v);
       else if (bike) {
         this.riders.paint.setMatrixAt(riders, M);
@@ -634,11 +666,12 @@ export class Scene {
       if (d > STILL_R || (!near && n[v.kind] >= set.paint.instanceMatrix.count)) continue;
       const i = near ? nh[v.kind]++ : n[v.kind]++;
       const bike = v.kind === 'scooter';
-      Q.setFromEuler(E.set(bike ? 0.16 : 0, v.h, 0, 'YZX')); // 側柱停車
-      M.compose(P.set(v.x, v.z || 0, -v.y), Q, ONE);
+      Q.setFromEuler(E.set(v.fallen ? 1.36 : bike ? 0.16 : 0, v.h, 0, 'YZX')); // 側柱停車；被撞翻的倒在地上
+      M.compose(P.set(v.x, (v.z || 0) + (v.fallen ? 0.24 : 0), -v.y), Q, ONE);
       set.paint.setMatrixAt(i, M);
       set.trim.setMatrixAt(i, M);
       set.paint.setColorAt(i, C.setRGB(...rgb(v.color)));
+      setDents(set, i, v);
     }
     for (const k of Object.keys(this.still)) for (const part of ['paint', 'trim']) flush(this.still[k][part], n[k]);
     for (const k of Object.keys(this.stillHi)) for (const part of ['paint', 'trim']) flush(this.stillHi[k][part], nh[k]);

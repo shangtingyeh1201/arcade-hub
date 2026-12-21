@@ -100,6 +100,10 @@ export class Crowd {
     });
   }
 
+  shift(y) {
+    return (this.t ||= new THREE.Matrix4()).makeTranslation(0, y, 0);
+  }
+
   put(name, row) {
     const p = this.parts[name];
     p.ids[p.n++] = row;
@@ -147,6 +151,11 @@ export class Crowd {
       const angle = q.limp > 0 && q.v > 0.2 ? max(0, sin(q.gait * PI * 2)) * 0.07 : 0;
       this.e.set(angle, q.h, 0, 'YZX');
       this.root.compose(this.p.set(q.x, q.z, -q.y), qa.setFromEuler(this.e), this.s.setScalar(q.tall));
+      if (q.down > 0 && q.fly < 1) { // 被撞飛：在空中翻轉，落地時剛好轉完
+        const h = 0.55;
+        this.m.makeRotationFromEuler(this.e.set(0, (rnd(30) - 0.5) * 2.4 * q.fly, (rnd(31) < 0.5 ? -1 : 1) * PI * 2 * ease(q.fly), 'YZX'));
+        this.root.multiply(this.shift(h)).multiply(this.m).multiply(this.shift(-h));
+      }
     }
 
     // 看向玩家：交談或盯著看時轉頭，近距離時眼神也會跟上
@@ -207,7 +216,7 @@ export class Crowd {
     this.lift = 0;
     this.reading = false;
     const id = q.id;
-    const fall = q.down > 0 ? min(1, q.down / 1.6) : 0;
+    const fall = q.down > 0 ? min(q.hurt === 'trip' ? 0.42 : 1, q.down / 1.6) : 0; // 輕撞只會坐倒
     q.tip = lerp(q.tip || 0, fall, min(1, dt * (fall > (q.tip || 0) ? 9 : 5)));
     const speed = q.v / q.tall;
     const run = clamp((speed - 2.1) / 0.8, 0, 1);
@@ -419,7 +428,7 @@ export class Crowd {
     // 眨眼、眼神、嘴型
     const beat = (t * 0.27 + rnd(16)) % 1;
     const hurt = q.down > 1.2 ? 0.75 : 0;
-    d[o + 24] = max(hurt, beat < 0.028 ? 1 - abs(beat / 0.014 - 1) : 0.06 + (q.mood?.anger > 0.5 ? 0.22 : 0));
+    d[o + 24] = max(q.dead ? 1 : hurt, beat < 0.028 ? 1 - abs(beat / 0.014 - 1) : 0.06 + (q.mood?.anger > 0.5 ? 0.22 : 0));
     d[o + 25] = clamp(sin(t * 0.43 + q.id * 3) * 0.35 - (q.look || 0) * 0.2, -0.8, 0.8);
     d[o + 26] = this.reading ? -0.6 : 0;
     d[o + 27] = q.sayT > 0 ? clamp(0.45 + 0.4 * sin(t * 17 + q.id) + 0.3 * sin(t * 11.3), 0, 1) : hurt * 0.4;

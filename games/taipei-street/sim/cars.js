@@ -54,6 +54,7 @@ export class CityTraffic extends Traffic {
   }
 
   drive(v, dt, things) {
+    if (v.sayT > 0) v.sayT -= dt;
     if (v.hitT > 0) { // 剛被撞，停在原地打雙黃燈
       v.hitT -= dt;
       v.v = 0;
@@ -122,15 +123,17 @@ export function stepRide(c, input, dt, world) {
 /** 建物碰撞、護欄、水域與地形高度 */
 function settle(c, dt, world) {
   let force = 0;
+  const r = c.wid / 2;
+  c.hitAt = null;
   const hx = (c.hx = Math.cos(c.h));
   const hy = (c.hy = Math.sin(c.h));
-  const bump = (nx, ny) => {
+  const bump = (nx, ny, x, y) => {
     const into = -c.v * (hx * nx + hy * ny);
     if (into <= 0) return;
+    if (into > force) c.hitAt = { x: x - nx * r, y: y - ny * r, nx, ny };
     force = Math.max(force, into);
     c.v *= Math.max(-0.2, 1 - (into / Math.max(0.1, Math.abs(c.v))) * 1.25);
   };
-  const r = c.wid / 2;
   if (c.z < 3) {
     const end = c.len / 2 - r;
     for (const f of c.len > 3 ? [end, 0, -end] : [end, -end]) {
@@ -140,7 +143,7 @@ function settle(c, dt, world) {
       if (!o) continue;
       c.x += o.x - px;
       c.y += o.y - py;
-      bump(o.nx, o.ny);
+      bump(o.nx, o.ny, o.x, o.y);
     }
   }
   let g = world.roads.surface(c.x, c.y, c.z);
@@ -153,7 +156,7 @@ function settle(c, dt, world) {
     if (!q.road || Math.abs(q.z - c.z) > 1) {
       c.x += nx * (g.p.d - edge);
       c.y += ny * (g.p.d - edge);
-      bump(nx, ny);
+      bump(nx, ny, c.x, c.y);
       g = world.roads.surface(c.x, c.y, c.z);
     }
   }

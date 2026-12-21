@@ -3,6 +3,7 @@ import { toXY } from '../../taipei-commute/map/projection.js';
 import { overlap } from '../../taipei-commute/sim/collision.js';
 import { CHUNK, ARCADE, LANDMARK_101 } from '../config.js';
 import { beside, dist2 } from './roads.js';
+import { locate, assign, dress, fronted } from './shops.js';
 
 /**
  * 街廓生成。OSM 只有部分建物，其餘沿街補上台北常見的連棟店面與公寓：
@@ -33,7 +34,8 @@ const area = (p) => p.reduce((a, q, i) => {
 export const cellOf = (x, y) => [Math.floor(x / CHUNK), Math.floor(y / CHUNK)];
 
 export class Blocks {
-  constructor(roads, scenery) {
+  /** shops 是真實店家快照（可省略，省略時全部使用通用店面） */
+  constructor(roads, scenery, shops = null) {
     this.roads = roads;
     this.cells = new Map();
     this.lots = new Grid(30);
@@ -76,6 +78,41 @@ export class Blocks {
     this.tower = { x: tx, y: ty, poly: [[tx - 32, ty - 32], [tx + 32, ty - 32], [tx + 32, ty + 32], [tx - 32, ty + 32]] };
     this.tower.bb = bounds(this.tower.poly);
     this.solids.insert({ poly: this.tower.poly }, ...this.tower.bb);
+    this.shopsBy = new Map();
+    for (const q of shops ? locate(roads, shops) : []) {
+      const o = this.building(q);
+      if (o) (o.shops ||= []).push(q);
+      else {
+        const k = `${q.seg.id},${q.side}`;
+        if (!this.shopsBy.has(k)) this.shopsBy.set(k, []);
+        this.shopsBy.get(k).push(q);
+      }
+    }
+  }
+
+  /** 從街道往店家方向看過去的第一棟真實建物；座標常標在建物外緣，所以往後多找幾公尺 */
+  building(q) {
+    const L = Math.hypot(q.x - q.px, q.y - q.py);
+    if (L < 0.5) return null;
+    for (let d = Math.max(1, q.seg.hw); d < Math.max(L, q.seg.hw) + 10; d += 1.5) {
+      const x = q.px + ((q.x - q.px) * d) / L;
+      const y = q.py + ((q.y - q.py) * d) / L;
+      for (const b of this.osm.query(x, y, 0)) if (insidePoly(b.poly, x, y) && this.osmOk(b)) return b;
+    }
+    return null;
+  }
+
+  /** 把這一側的真實店家分配到剛蓋好的店面 */
+  tenants(seg, side, lots) {
+    const list = this.shopsBy.get(`${seg.id},${side}`);
+    if (!list) return;
+    const slots = lots.flatMap((lot) => {
+      const n = Math.max(1, Math.round(lot.len / 7));
+      lot.signs = Array.from({ length: n }, () => []);
+      return lot.signs.map((stack, k) => ({ stack, s: lot.s + side * lot.len * (0.5 - (k + 0.5) / n), room: lot.floors - 1 }));
+    });
+    assign(slots, list);
+    for (const lot of lots) if (lot.signs.some((s) => s.some(Boolean))) lot.shop = true;
   }
 
   areaAt(x, y, kind) {
@@ -139,13 +176,14 @@ export class Blocks {
     const cell = { k, cx, cy, x: (cx + 0.5) * CHUNK, y: (cy + 0.5) * CHUNK, segs: this.segsBy.get(k) || [], lots: [], osm: [], trees: [], lamps: [], parked: [], poles: [], ready: false };
     for (const o of this.osmBy.get(k) || []) {
       if (!this.osmOk(o)) continue;
+      if (o.shops && !o.signs) dress(o, storeys(o));
       cell.osm.push(o);
       this.solids.insert({ poly: o.poly }, ...o.bb);
     }
     yield;
     for (const s of cell.segs) {
       if (s.elev) this.piers(cell, s);
-      if (s.elev || s.tunnel || s.link || s.banned || s.length < 8) continue;
+      if (!fronted(s)) continue;
       for (const side of [1, -1]) {
         this.frontage(cell, s, side, 0);
         yield;
@@ -186,6 +224,7 @@ export class Blocks {
   /** row 0 是臨街店面，row 1 是後面的公寓 */
   frontage(cell, seg, side, row) {
     const main = seg.rank >= 2;
+    const made = [];
     let s = 1;
     let n = 0;
     while (s < seg.length - 5) {
@@ -213,6 +252,8 @@ export class Blocks {
       const q = hash(id + 3);
       lot.id = id;
       lot.row = row;
+      lot.s = s + w / 2;
+      made.push(lot);
       lot.arcade = main && !row ? ARCADE : 0;
       lot.shop = !row && (main || q < 0.3);
       lot.floors = big ? 8 + Math.floor(q * 8) : row ? 4 + Math.floor(q * 4) : seg.rank >= 3 ? 4 + Math.floor(q * q * 9) : seg.rank === 2 ? 3 + Math.floor(q * 4) : 3 + Math.floor(q * 3);
@@ -233,6 +274,7 @@ export class Blocks {
       s += w + (hash(id + 5) < (main ? 0.04 : 0.12) ? 1.6 : 0);
       if (++n > 400) break;
     }
+    if (!row) this.tenants(seg, side, made);
   }
 
   /** 行道樹、路燈、路邊停放的機車與汽車 */
@@ -303,6 +345,10 @@ export class Blocks {
     return false;
   }
 }
+
+/** OSM 建物的樓高與樓層數；沒有高度資料時推估 */
+export const osmHeight = (o) => o.h || 3.6 + Math.floor(3 + hash(o.id) * 6) * 3.2;
+export const storeys = (o) => Math.max(1, Math.round((osmHeight(o) - 0.4) / 3.2));
 
 function parked(kind, p, h, r, z) {
   const dim = { scooter: [1.85, 0.7], car: [4.4, 1.8], taxi: [4.5, 1.8], van: [4.9, 1.9] }[kind];

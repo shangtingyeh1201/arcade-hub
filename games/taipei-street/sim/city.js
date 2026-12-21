@@ -9,6 +9,8 @@ import { CityTraffic, makeRide, stepRide } from './cars.js';
 import { Peds } from './peds.js';
 import { Police } from './police.js';
 import { Jobs } from './jobs.js';
+import { wound, touchPoint } from './damage.js';
+import { say as lineFor } from './talk.js';
 import { open as openTalk, choose as chooseTalk, options as talkOptions, emotion, title, TRAITS } from './talk.js';
 
 /**
@@ -24,7 +26,7 @@ export class City {
     this.over = false;
     this.rain = weather === 'rain' ? 1 : 0;
     this.money = 0;
-    this.stats = { jobs: 0, tickets: 0, walked: 0, driven: 0, busted: 0, hurt: 0 };
+    this.stats = { jobs: 0, tickets: 0, walked: 0, driven: 0, busted: 0, hurt: 0, kills: 0 };
     this.trafficMax = lite ? 26 : 44;
     this.pedMax = lite ? 22 : 46;
 
@@ -209,7 +211,11 @@ export class City {
     const before = { x: c.x, y: c.y, h: c.h };
     const force = stepRide(c, input, dt, this);
     this.stats.driven += Math.hypot(c.x - before.x, c.y - before.y);
-    if (force > 2.5) this.impact(force, '撞到障礙物');
+    if (force > 2.5) {
+      const at = c.hitAt;
+      if (at) wound(c, at.x, at.y, at.nx, at.ny, force);
+      this.impact(force, '撞到障礙物', at);
+    }
     if (p.car !== c) return; // 已經摔車
     Object.assign(p, { x: c.x, y: c.y, z: c.z, h: wrap(p.h + c.h - before.h), v: Math.abs(c.v), ground: c.ground });
     this.laws(dt, before);
@@ -290,6 +296,7 @@ export class City {
       if (Math.abs(v.x - c.x) + Math.abs(v.y - c.y) > 16 || Math.abs((v.z || 0) - c.z) > 1.5) continue;
       const o = overlap(c, v);
       if (!o) continue;
+      const at = touchPoint(c, v);
       const light = v.len < 3 && c.len > 3;
       const rel = -((c.v * c.hx - v.v * v.hx) * o.nx + (c.v * c.hy - v.v * v.hy) * o.ny);
       const into = -c.v * (c.hx * o.nx + c.hy * o.ny);
@@ -306,7 +313,13 @@ export class City {
       if (rel < 2) continue;
       if (!v.static && v.kind !== 'police') v.hitT = 3.5;
       if (!v.static || rel > 5) this.police.offend('hitCar', v.kind === 'police' ? 1.6 : 1);
-      this.impact(rel * (light ? 0.5 : 1), '擦撞');
+      wound(c, at.x, at.y, o.nx, o.ny, rel * (light ? 0.6 : 1));
+      wound(v, at.x, at.y, -o.nx, -o.ny, rel * (light ? 1.3 : 1));
+      if (v.static) this.stillRev++;
+      else if (v.kind === 'scooter' && rel > 5) this.unseat(v, o, rel);
+      else if (v.kind !== 'police') Object.assign(v, { say: lineFor('driver', v, this.rng()), sayT: 2.8 });
+      if (rel > 3.5) this.people.gawk(at.x, at.y);
+      this.impact(rel * (light ? 0.5 : 1), '擦撞', { ...at, nx: o.nx, ny: o.ny, color: v.color });
       if (p.car !== c) return;
     }
     for (const q of this.peds) {
@@ -322,18 +335,41 @@ export class City {
       const k = 0.5 * Math.sign(c.v);
       this.people.knock(q, c.hx * k - o.nx * 0.7, c.hy * k - o.ny * 0.7, speed);
       c.v *= 0.72;
-      this.police.offend('hitPed', clamp(speed / 8, 0.55, 1.4));
-      this.emit('bump', { force: speed * 0.5 });
+      if (speed > 6) wound(c, q.x - o.nx * -0.25, q.y - o.ny * -0.25, o.nx, o.ny, 2 + speed * 0.12);
+      this.blame(q, speed);
+      this.emit('bump', { force: speed * 0.5, at: { x: q.x, y: q.y, z: q.z } });
     }
     Object.assign(p, { x: c.x, y: c.y });
   }
 
-  impact(force, what) {
+  /** 撞到人的責任：依輕重引來警方關注 */
+  blame(q, speed) {
+    if (q.dead) {
+      this.stats.kills++;
+      this.police.offend('killPed');
+    } else this.police.offend('hitPed', clamp(speed / 8, 0.55, 1.4));
+  }
+
+  /** 車流中的機車被撞翻：騎士摔出去，車倒在路上 */
+  unseat(v, o, rel) {
+    const k = 0.4 * Math.sign(this.player.car.v || 1);
+    const q = this.people.thrown(v);
+    this.traffic.list = this.traffic.list.filter((t) => t !== v);
+    this.loose.push({ ...makeRide('scooter', v.x, v.y, v.z || 0, v.h, v.color), dents: v.dents, wear: v.wear, hp: 45, static: true, fallen: true });
+    this.listParked();
+    if (!q) return;
+    const { car } = this.player;
+    this.people.knock(q, car.hx * k - o.nx * 0.7, car.hy * k - o.ny * 0.7, rel * 0.85); // 有戴安全帽，傷勢輕一些
+    this.peds = this.people.list;
+    this.blame(q, rel);
+  }
+
+  impact(force, what, at = null) {
     const p = this.player;
     const c = p.car;
     if (this.jobs.job) this.jobs.job.hits++;
     c.hp -= Math.max(0, force - 2) * 2.2;
-    this.emit('crash', { force, what });
+    this.emit('crash', { force, what, at: at && { ...at, z: c.z }, own: c.color, len: c.len });
     if (c.hp <= 0 && !c.dead) {
       c.dead = true;
       this.emit('broken');
@@ -419,7 +455,7 @@ export class City {
     for (const cell of this.near) cell.parked = cell.parked.filter((o) => o !== c);
     this.loose = this.loose.filter((o) => o !== c);
     const r = makeRide(c.kind, c.x, c.y, c.z, c.h, c.color);
-    r.hp = c.hp ?? 100;
+    Object.assign(r, { hp: c.hp ?? 100, dents: c.dents, wear: c.wear });
     Object.assign(p, { car: r, x: r.x, y: r.y, z: r.z, h: r.h, pitch: 0, vz: 0 });
     this.listParked();
     this.emit('enter', { name: RIDES[c.kind].name, kind: c.kind });
