@@ -35,6 +35,7 @@
  *   - orientation  : 'portrait' | 'landscape' | 'any' — 建議螢幕方向
  *   - controls     : 'dpad' | 'dpad-action' | 'lr' | 'none' — 手機虛擬控制器版型
  *   - hint         : string  — 操作說明（顯示在開局提示與暫停畫面）
+ *   - touchHint    : string? — 觸控裝置的操作說明，省略時沿用 hint
  *   - create       : (context) => GameInstance
  */
 

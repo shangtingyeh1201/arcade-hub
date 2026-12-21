@@ -205,6 +205,80 @@ ok('闖紅燈會被舉發，綠燈通過不會');
   ok('撞到行人會跌倒再爬起來，並引來警方關注');
 }
 
+// 被撞的人爬起來會依個性反應，旁觀者會驚叫、逃跑、錄影或幫忙
+{
+  const c = make({ start: STARTS[1] });
+  const [q, ...others] = c.people.list.slice(0, 8);
+  const car = drive(c, graph.edges.find(straight), 20, 'car', 12);
+  c.people.list = c.peds = [q, ...others];
+  Object.assign(q, { x: car.x + car.hx * 2.3, y: car.y + car.hy * 2.3, idle: true, z: 0, trait: 'grumpy' });
+  others.forEach((o, i) => Object.assign(o, { x: q.x + 4 + i, y: q.y + 3, z: 0, down: 0, act: null }));
+  c.contact();
+  car.v = 0;
+  assert(q.grudge === 1 && q.limp > 0, '被撞的人沒有記仇或跛腳');
+  assert(others.some((o) => o.act), '旁觀者沒有反應');
+  const acts = new Set(others.map((o) => o.act));
+  for (let i = 0; i < 8 * 30; i++) c.people.step(q, DT);
+  assert.equal(q.act, 'angry', `暴躁的人應該追罵，實際 ${q.act}`);
+  const shy = c.people.list[1];
+  Object.assign(shy, { trait: 'shy', down: 0.01, act: null, mood: { anger: 0.3, fear: 0.9, joy: 0 } });
+  c.people.step(shy, DT);
+  assert.equal(shy.act, 'flee', `害羞的人應該逃跑，實際 ${shy.act}`);
+  ok(`被撞的人會追罵或逃跑，旁觀者反應：${[...acts].filter(Boolean).join('、')}`);
+}
+
+// 跟路人對話：開場、聊天、問路設定導航、嗆人後對方追罵、撞過的人要求賠錢
+{
+  const c = make({ start: STARTS[1] });
+  const p = c.player;
+  const lines = [];
+  c.emit = (k, d) => { if (k === 'talk') lines.push(d); };
+  const q = c.people.list[0];
+  c.people.list = c.peds = [q];
+  const face = () => Object.assign(q, { x: p.x + Math.cos(p.h) * 1.5, y: p.y + Math.sin(p.h) * 1.5, z: p.z, idle: true, act: null, down: 0 });
+  face();
+  Object.assign(q, { trait: 'chatty', mood: { anger: 0, fear: 0, joy: 0 }, grudge: 0 });
+  assert.equal(c.talkable(), q);
+  c.talk();
+  assert(c.chat && q.act === 'talk' && lines.at(-1).options.length >= 4, '對話沒有開始');
+  c.answer('chat');
+  assert(c.chat && q.mood.joy > 0, '聊天沒有讓對方開心');
+  c.jobs.job = null;
+  c.jobs.route(null);
+  c.answer('ask');
+  assert(c.jobs.gps, '問路沒有設定導航');
+  c.answer('taunt');
+  assert(!c.chat && ['angry', 'leave', 'flee'].includes(q.act), `嗆人後對話應結束，實際 ${q.act}`);
+  // 走遠會自動結束
+  face();
+  Object.assign(q, { mood: { anger: 0, fear: 0, joy: 0 }, trait: 'friendly' });
+  c.talk();
+  p.x += 6;
+  c.watchTalk();
+  assert(!c.chat, '走遠沒有結束對話');
+  p.x -= 6;
+  // 撞過他的人：要道歉或賠錢
+  face();
+  Object.assign(q, { grudge: 1, trait: 'grumpy', mood: { anger: 0.9, fear: 0, joy: 0 } });
+  c.money = 1000;
+  c.talk();
+  assert(lines.at(-1).options.some((o) => o.id === 'pay'), '沒有賠錢選項');
+  c.answer('pay');
+  assert(c.money === 500 && q.grudge === 0 && !c.chat, `賠錢後 money ${c.money} grudge ${q.grudge}`);
+  ok('可以跟路人聊天、問路、嗆聲，撞過的人會要求賠醫藥費');
+}
+
+// 按喇叭會嚇到前方的路人
+{
+  const c = make({ start: STARTS[2] });
+  const p = c.player;
+  const q = c.people.list[0];
+  Object.assign(q, { x: p.x + Math.cos(p.h) * 6, y: p.y + Math.sin(p.h) * 6, act: null, down: 0, mood: { anger: 0, fear: 0, joy: 0 } });
+  c.horn();
+  assert(q.act === 'stare' && q.mood.anger + q.mood.fear > 0, '喇叭沒有反應');
+  ok('按喇叭會嚇到前方的路人');
+}
+
 // 警車會追上並開單；躲開一段時間會解除
 for (const st of STARTS) {
   const c = make({ start: st });

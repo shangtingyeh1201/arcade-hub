@@ -9,6 +9,7 @@ import { CityTraffic, makeRide, stepRide } from './cars.js';
 import { Peds } from './peds.js';
 import { Police } from './police.js';
 import { Jobs } from './jobs.js';
+import { open as openTalk, choose as chooseTalk, options as talkOptions, emotion, title, TRAITS } from './talk.js';
 
 /**
  * 整座城市的模擬，不碰 DOM 與 three.js，測試腳本可在 Node 直接執行。
@@ -146,6 +147,7 @@ export class City {
     this.traffic.update(dt);
     this.people.update(dt);
     this.peds = this.people.list;
+    this.watchTalk();
     this.contact();
     this.police.update(dt);
     this.jobs.update(dt);
@@ -413,6 +415,7 @@ export class City {
     }
     const c = this.reachable();
     if (!c) return;
+    this.endTalk('leave');
     for (const cell of this.near) cell.parked = cell.parked.filter((o) => o !== c);
     this.loose = this.loose.filter((o) => o !== c);
     const r = makeRide(c.kind, c.x, c.y, c.z, c.h, c.color);
@@ -448,6 +451,85 @@ export class City {
     const p = this.player;
     this.emit('horn');
     this.traffic.horn({ x: p.x, y: p.y, h: p.car ? p.car.h : p.h });
+    this.people.horn(p.x, p.y, p.car ? p.car.h : p.h);
+  }
+
+  // ==================== 跟路人說話 ====================
+  /** 面前可以搭話的路人 */
+  talkable() {
+    const p = this.player;
+    if (p.car || this.chat) return null;
+    let best = null;
+    let bd = 2.4;
+    for (const q of this.peds) {
+      const dx = q.x - p.x;
+      const dy = q.y - p.y;
+      const d = Math.hypot(dx, dy);
+      if (d > 2.4 || q.down > 0 || q.act === 'flee' || Math.abs(q.z - p.z) > 1) continue;
+      const facing = (Math.cos(p.h) * dx + Math.sin(p.h) * dy) / (d || 1);
+      if (facing < 0.3) continue;
+      const score = d + (1 - facing) * 1.5;
+      if (score < bd) {
+        bd = score;
+        best = q;
+      }
+    }
+    return best;
+  }
+
+  /** 開始對話；回傳畫面要顯示的內容 */
+  talk() {
+    const q = this.talkable();
+    if (!q) return null;
+    this.chat = { q };
+    this.people.act(q, 'talk', 0, this.player);
+    const v = openTalk(this, q, this.rng());
+    this.emit('talk', this.talkView(q, v.line, v.options));
+    return this.chat;
+  }
+
+  talkView(q, line, options, end = false) {
+    const e = emotion(q);
+    return { who: title(q), trait: TRAITS[q.trait].name, mood: e.label, color: e.color, line, options, end };
+  }
+
+  /** 選一個對話選項 */
+  answer(id) {
+    const c = this.chat;
+    if (!c) return;
+    const q = c.q;
+    const opt = talkOptions(q, this).find((o) => o.id === id);
+    if (!opt || opt.off) return;
+    const res = chooseTalk(this, q, id, this.rng());
+    if (res.money) this.money += res.money;
+    if (res.route) this.jobs.route(res.route);
+    const line = res.tail ? `${res.line}${res.tail}` : res.line;
+    this.people.line(q, line, 3);
+    this.emit('talk', this.talkView(q, line, res.end ? [] : talkOptions(q, this), res.end));
+    if (res.end) this.endTalk(res.act, false);
+    else if (res.route) this.emit('route');
+  }
+
+  /** 結束對話；act 讓路人接著做事（走開、逃跑、追罵） */
+  endTalk(act = 'leave', notify = true) {
+    const c = this.chat;
+    if (!c) return;
+    this.chat = null;
+    const q = c.q;
+    if (q.act === 'talk') {
+      if (act) this.people.act(q, act, act === 'angry' ? 7 : act === 'flee' ? 5 : 3, this.player);
+      else this.people.settle(q);
+    }
+    if (notify) this.emit('talk-end');
+  }
+
+  /** 走遠、上車或對方倒地時自動結束 */
+  watchTalk() {
+    const c = this.chat;
+    if (!c) return;
+    const p = this.player;
+    const q = c.q;
+    if (p.car || q.down > 0 || q.act !== 'talk' || !this.peds.includes(q) || Math.hypot(q.x - p.x, q.y - p.y) > 3.6) this.endTalk(q.act === 'talk' ? 'leave' : null);
   }
 
   /** 駕駛時前方號誌，供畫面提示 */

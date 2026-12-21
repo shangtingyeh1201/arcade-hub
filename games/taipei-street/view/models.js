@@ -1,8 +1,9 @@
 import * as THREE from '../../../vendor/three.module.min.js';
 import { Mesher } from './mesher.js';
+import { sedanHi, vanHi, scooterHi, slabX } from './rides.js';
 
 /**
- * 車輛與人物的低多邊形模型，車頭與臉都朝 +X。
+ * 車輛的低多邊形模型，車頭朝 +X。
  * paint 會乘上每台車的顏色，trim 是固定顏色的玻璃、輪胎與燈具。
  */
 const GLASS = '#1b2730';
@@ -153,44 +154,12 @@ export function vehicleGeometries() {
   for (const [k, m] of Object.entries({ car: sedan(), taxi: sedan({ taxi: true }), police: sedan({ police: true }), van: van(), bus: bus(), scooter: scooter(), rider: rider() })) {
     out[k] = { paint: m.paint.build(), trim: m.trim.build() };
   }
+  // 近距離的精細版本
+  out.hi = {};
+  for (const [k, m] of Object.entries({ car: sedanHi(), taxi: sedanHi({ taxi: true }), police: sedanHi({ police: true }), van: vanHi(), scooter: scooterHi() })) {
+    out.hi[k] = { paint: m.paint.build(), trim: m.trim.build() };
+  }
   return out;
-}
-
-/** 人物零件：以關節為原點往下長，方便擺動 */
-export function peopleGeometries() {
-  const one = (f) => {
-    const m = new Mesher();
-    f(m);
-    return m.build();
-  };
-  return {
-    torso: one((m) => {
-      m.add(pill(0.15, 0.3), WHITE, at(0, 0.28, 0, 0, 0.78, 1, 1.22));
-      m.add(pill(0.14, 0.04), '#8a8a8a', at(0, 0.05, 0, 0, 0.82, 0.8, 1.1));
-    }),
-    head: one((m) => {
-      m.add(new THREE.CylinderGeometry(0.045, 0.05, 0.12, 8), WHITE, at(0, 0, 0));
-      m.add(new THREE.SphereGeometry(0.112, 14, 12), WHITE, at(0.01, 0.15, 0, 0, 0.95, 1.14, 0.88));
-      for (const s of [1, -1]) m.add(new THREE.SphereGeometry(0.013, 6, 5), '#15100c', at(0.113, 0.165, s * 0.037));
-      m.add(new THREE.SphereGeometry(0.015, 6, 5), '#e8b8a0', at(0.122, 0.137, 0));
-      m.box(0.108, 0.1, 0, 0.01, 0.008, 0.04, '#9a4a42');
-    }),
-    hair: one((m) => m.add(new THREE.SphereGeometry(0.122, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.56), WHITE, at(-0.016, 0.178, 0, 0.3, 1, 1.08, 0.94))),
-    longHair: one((m) => m.box(-0.075, 0.07, 0, 0.07, 0.3, 0.2, WHITE)),
-    arm: one((m) => m.add(pill(0.044, 0.2), WHITE, at(0, -0.13, 0))),
-    forearm: one((m) => {
-      m.add(pill(0.034, 0.18), WHITE, at(0, -0.11, 0));
-      m.add(new THREE.SphereGeometry(0.042, 8, 6), WHITE, at(0, -0.25, 0));
-    }),
-    thigh: one((m) => m.add(pill(0.07, 0.3), WHITE, at(0, -0.2, 0))),
-    shin: one((m) => m.add(pill(0.052, 0.3), WHITE, at(0, -0.2, 0))),
-    shoe: one((m) => m.box(0.045, -0.425, 0, 0.25, 0.075, 0.1, WHITE)),
-    bag: one((m) => m.box(-0.17, 0.3, 0, 0.13, 0.36, 0.27, WHITE)),
-    umbrella: one((m) => {
-      m.add(new THREE.ConeGeometry(0.58, 0.22, 10, 1, true), WHITE, at(0, 0.95, 0));
-      m.add(new THREE.CylinderGeometry(0.01, 0.01, 0.95, 5), '#555555', at(0, 0.5, 0));
-    })
-  };
 }
 
 // ==================== 駕駛座（固定在攝影機前方） ====================
@@ -204,10 +173,16 @@ export function cockpit(kind, color, mats) {
   const sleeve = '#31415e';
   if (kind === 'scooter') {
     // 車頭、把手與手套
-    fixed.box(0, -0.86, -0.78, 0.5, 0.3, 0.3, color);
+    // 往下看得到的腳踏板、前擋板內側與側裙
+    fixed.box(0, -1.09, -0.22, 0.3, 0.04, 0.6, '#26282b');
+    fixed.box(0, -1.17, -0.22, 0.38, 0.12, 0.66, color);
+    slabX(fixed, [[0.5, -1.08], [0.58, -1.08], [0.66, -0.56], [0.58, -0.54]], 0.36, 0.02, '#2b2d30');
+    slabX(fixed, [[0.58, -1.08], [0.76, -1.06], ['q', 0.92, -0.86, 0.86, -0.52], [0.68, -0.5], ['q', 0.6, -0.8, 0.59, -1.0]], 0.4, 0.05, color);
     const m = moving;
-    m.box(0, 0.02, -0.02, 0.4, 0.14, 0.22, color);
-    m.box(0, 0.1, 0.02, 0.24, 0.02, 0.14, '#0f1216');
+    slabX(m, [[-0.06, -0.06], [0.14, -0.06], ['q', 0.24, -0.02, 0.17, 0.06], [-0.02, 0.08], ['q', -0.09, 0.05, -0.07, -0.03]], 0.36, 0.04, color);
+    const face = new THREE.Matrix4().makeRotationX(-Math.PI / 2 + 0.3);
+    m.add(new THREE.CircleGeometry(0.062, 24), '#0d0f12', face.clone().setPosition(0, 0.128, 0.02));
+    m.add(new THREE.RingGeometry(0.062, 0.07, 24), '#c8ced4', face.clone().setPosition(0, 0.129, 0.02));
     m.box(0, 0, 0, 0.78, 0.045, 0.045, '#25282d');
     for (const s of [1, -1]) {
       m.add(new THREE.CylinderGeometry(0.028, 0.028, 0.16, 10), '#101214', new THREE.Matrix4().makeRotationZ(Math.PI / 2).setPosition(s * 0.36, 0, 0.01));
@@ -221,23 +196,30 @@ export function cockpit(kind, color, mats) {
     wheel.position.set(0, -0.5, -0.62);
   } else {
     const truck = kind === 'van';
-    fixed.box(0.38, -0.5, -0.78, 1.7, 0.2, 0.42, '#24272c');
-    fixed.box(0.38, -0.44, -0.95, 1.7, 0.1, 0.3, '#1a1d21');
-    fixed.box(0, -0.375, -0.82, 0.42, 0.09, 0.2, '#15171a');
-    fixed.box(0.42, -0.47, -0.565, 0.3, 0.16, 0.02, '#0d1c26');
+    // 儀表板、儀表罩、雙錶與中控螢幕
+    slabX(fixed, [[0.5, -0.66], [0.56, -0.47], ['q', 0.62, -0.38, 0.8, -0.36], [1.08, -0.41], [1.12, -0.66]], 1.9, 0.04, '#26282c', 0.38);
+    slabX(fixed, [[0.6, -0.4], [0.64, -0.31], [0.8, -0.3], [0.84, -0.37]], 0.46, 0.03, '#1b1d20');
+    for (const [x, r] of [[0, 0.058], [-0.13, 0.05]]) {
+      fixed.add(new THREE.CircleGeometry(r, 24), '#0c0e11', new THREE.Matrix4().makeTranslation(x, -0.39, -0.705));
+      fixed.add(new THREE.RingGeometry(r, r + 0.007, 24), '#c8ced4', new THREE.Matrix4().makeTranslation(x, -0.39, -0.704));
+    }
+    fixed.box(0.46, -0.41, -0.66, 0.24, 0.14, 0.015, '#14324a', -0.0);
+    fixed.box(0.46, -0.41, -0.668, 0.26, 0.16, 0.012, '#0b0c0e');
+    for (const x of [-0.42, 0.36, 0.56, 1.18]) fixed.box(x, -0.45, -0.6, 0.12, 0.04, 0.02, '#0f1012');
     if (!truck) fixed.quad([-0.45, -0.44, -1.05], [1.2, -0.44, -1.05], [1.12, -0.5, -2.2], [-0.37, -0.5, -2.2], color);
     // A 柱與車頂
     const post = (x0, x1) => fixed.add(new THREE.CylinderGeometry(0.035, 0.045, 1.05, 8), '#1c1f24', new THREE.Matrix4().lookAt(new THREE.Vector3(x0, -0.42, -0.98), new THREE.Vector3(x1, 0.4, -0.42), new THREE.Vector3(0, 0, 1)).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2)).setPosition((x0 + x1) / 2, 0, -0.7));
     post(-0.5, -0.42);
     post(1.26, 1.18);
     fixed.box(0.38, 0.4, -0.2, 1.75, 0.05, 0.5, '#2a2d33');
-    fixed.box(0.38, 0.27, -0.6, 0.3, 0.085, 0.03, '#15171a');
-    fixed.box(0.38, 0.27, -0.582, 0.27, 0.062, 0.01, '#8fb0c4');
+    fixed.box(0.38, 0.29, -0.6, 0.24, 0.07, 0.03, '#15171a');
+    fixed.box(0.38, 0.29, -0.584, 0.21, 0.05, 0.01, '#4d6170');
     fixed.box(-0.56, -0.48, -0.3, 0.1, 0.3, 1.3, '#202328');
-    moving.add(new THREE.TorusGeometry(0.19, 0.02, 10, 28), '#17191c');
-    moving.box(0, 0, 0, 0.34, 0.045, 0.02, '#202328');
-    moving.box(0, -0.08, 0, 0.045, 0.16, 0.02, '#202328');
-    moving.add(new THREE.CylinderGeometry(0.06, 0.06, 0.03, 14), '#202328', new THREE.Matrix4().makeRotationX(Math.PI / 2));
+    moving.add(new THREE.TorusGeometry(0.19, 0.023, 10, 32), '#17191c', null, 0.8);
+    moving.box(0, -0.01, 0, 0.32, 0.04, 0.02, '#26292e');
+    moving.box(0, -0.1, 0, 0.05, 0.17, 0.02, '#26292e');
+    moving.add(new THREE.CylinderGeometry(0.075, 0.07, 0.05, 18), '#202328', new THREE.Matrix4().makeRotationX(Math.PI / 2), 0.8);
+    moving.add(new THREE.CircleGeometry(0.018, 12), '#9aa0a6', new THREE.Matrix4().makeTranslation(0, 0, 0.026));
     for (const s of [1, -1]) {
       moving.add(new THREE.SphereGeometry(0.045, 10, 8), skin, at(s * 0.185, 0.05, 0.015, s * 0.3, 0.8, 1.35, 1));
       moving.add(new THREE.CylinderGeometry(0.04, 0.06, 0.36, 10), sleeve, new THREE.Matrix4().makeRotationX(1.15).multiply(new THREE.Matrix4().makeRotationZ(s * 0.1)).setPosition(s * 0.2, -0.06, 0.18));
@@ -251,7 +233,7 @@ export function cockpit(kind, color, mats) {
   const needle = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.05, 0.004), mats.needle);
   needle.geometry.translate(0, 0.022, 0);
   if (kind === 'scooter') {
-    needle.position.set(0, 0.112, 0.03);
+    needle.position.set(0, 0.131, 0.022);
     needle.rotation.x = -Math.PI / 2 + 0.3;
     spin.add(needle);
   } else {

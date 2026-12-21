@@ -402,9 +402,12 @@ async function launchGame(gameMeta) {
   hudGameTitle.textContent = gameMeta.title;
   hudScore.textContent = '0';
   hudBest.textContent = String(stats.highScore);
-  pauseGameHint.textContent = gameMeta.hint || '';
-  gameHintBar.textContent = gameMeta.hint || '';
-  gameHintBar.classList.toggle('hidden', !gameMeta.hint);
+  // 觸控裝置優先顯示 touchHint（選用），其餘沿用 hint
+  const touch = window.matchMedia?.('(pointer: coarse)')?.matches;
+  const hint = (touch && gameMeta.touchHint) || gameMeta.hint || '';
+  pauseGameHint.textContent = hint;
+  gameHintBar.textContent = hint;
+  gameHintBar.classList.toggle('hidden', !hint);
 
   pauseOverlay.classList.add('hidden');
   gameoverOverlay.classList.add('hidden');

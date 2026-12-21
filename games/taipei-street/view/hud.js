@@ -2,6 +2,7 @@ import { el, add, hhmm } from '../../taipei-commute/view/hud.js';
 import { nearestOn } from '../../taipei-commute/map/geom.js';
 import { nearestSeg } from '../../taipei-commute/map/graph.js';
 import { RIDES, STARS } from '../config.js';
+import { title } from '../sim/talk.js';
 
 export const cash = (n) => `$${Math.round(n).toLocaleString('en-US')}`;
 const LIGHT = { r: '#ff4133', y: '#ffc21a', g: '#25d98a' };
@@ -36,7 +37,15 @@ export class Hud {
     this.arrestBar = el('i');
     this.arrest = add(el('div', 'ts-arrest', '警察靠近，快離開！'), this.arrestBar);
     this.says = Array.from({ length: SAYS }, () => el('div', 'ts-say'));
-    add(h, this.hurt, this.dot, ...this.says, top, box, this.speedBox, this.jobBox, this.prompt, this.arrest, this.toasts);
+    // 對話框：稱呼、個性、情緒、台詞與選項
+    this.talkWho = el('strong');
+    this.talkTrait = el('span', 'chip');
+    this.talkMood = el('span', 'chip');
+    this.talkLine = el('p');
+    this.talkOpts = el('div', 'opts');
+    this.talkBox = add(el('div', 'ts-talk', null, { role: 'dialog', 'aria-live': 'polite' }), add(el('header'), this.talkWho, this.talkTrait, this.talkMood), this.talkLine, this.talkOpts);
+    this.talkBox.hidden = true;
+    add(h, this.hurt, this.dot, ...this.says, top, box, this.speedBox, this.jobBox, this.prompt, this.arrest, this.toasts, this.talkBox);
     add(root, h);
     this.last = {};
     this.mapT = 0;
@@ -64,6 +73,41 @@ export class Hud {
   clear() {
     this.toasts.textContent = '';
     this.red = 0;
+    this.hideTalk();
+  }
+
+  /** 顯示對話；onPick(id) 在選擇選項時呼叫 */
+  showTalk(v, onPick) {
+    clearTimeout(this.talkTimer);
+    this.talkBox.hidden = false;
+    this.talkWho.textContent = v.who;
+    this.talkTrait.textContent = v.trait;
+    this.talkMood.textContent = v.mood;
+    this.talkMood.style.background = v.color;
+    this.talkLine.textContent = `「${v.line}」`;
+    this.talkOpts.textContent = '';
+    this.talkPick = v.options.filter((o) => !o.off).length ? v.options : [];
+    v.options.forEach((o, i) => {
+      const b = el('button', '', null, { type: 'button' });
+      if (!this.touch) add(b, el('kbd', '', String(i + 1)));
+      add(b, document.createTextNode(o.label));
+      b.disabled = Boolean(o.off);
+      b.addEventListener('click', () => onPick(o.id));
+      add(this.talkOpts, b);
+    });
+    if (v.end) this.talkTimer = setTimeout(() => this.hideTalk(), 2600);
+  }
+
+  hideTalk() {
+    clearTimeout(this.talkTimer);
+    this.talkBox.hidden = true;
+    this.talkPick = [];
+  }
+
+  /** 數字鍵選第 n 個選項 */
+  pickNth(n) {
+    const o = this.talkPick?.[n];
+    return o && !o.off ? o.id : null;
   }
 
   update(city, scene, dt) {
@@ -109,8 +153,11 @@ export class Hud {
     this.arrestBar.style.transform = `scaleX(${Math.min(1, a)})`;
 
     const near = city.reachable();
-    this.show(this.prompt, Boolean(near) || Boolean(c?.dead));
+    const who = !near && !c && !city.chat ? city.talkable() : null;
+    this.talkable = who;
+    this.show(this.prompt, Boolean(near) || Boolean(c?.dead) || Boolean(who));
     if (near || c?.dead) this.ask(near ? (near.kind === 'scooter' ? '騎上機車' : `開${RIDES[near.kind].name}`) : '下車');
+    else if (who) this.ask(`跟${title(who)}說話`, 'E');
 
     this.mapT -= dt;
     if (this.mapT <= 0) {
@@ -122,11 +169,11 @@ export class Hud {
     this.speech(city, scene);
   }
 
-  ask(text) {
-    if (this.last.ask === text) return;
-    this.last.ask = text;
+  ask(text, key = 'F') {
+    if (this.last.ask === text + key) return;
+    this.last.ask = text + key;
     this.prompt.textContent = '';
-    if (!this.touch) add(this.prompt, el('kbd', '', 'F'));
+    if (!this.touch) add(this.prompt, el('kbd', '', key));
     add(this.prompt, document.createTextNode(text));
   }
 
