@@ -249,6 +249,37 @@ ok('闖紅燈會被舉發，綠燈通過不會');
   assert(c.jobs.gps, '問路沒有設定導航');
   c.answer('taunt');
   assert(!c.chat && ['angry', 'leave', 'flee'].includes(q.act), `嗆人後對話應結束，實際 ${q.act}`);
+  // 開口時視線會轉向站在側邊的人，之後玩家可以自由轉頭
+  face();
+  Object.assign(q, { mood: { anger: 0, fear: 0, joy: 0 }, trait: 'friendly' });
+  const h0 = p.h;
+  Object.assign(q, { x: p.x + Math.cos(h0 + 1) * 1.5, y: p.y + Math.sin(h0 + 1) * 1.5 });
+  p.pitch = 0.8;
+  c.talk();
+  for (let i = 0; i < 60; i++) c.watchTalk(1 / 60);
+  assert(Math.cos(p.h - h0 - 1) > 0.999 && Math.abs(p.pitch) < 0.1, `對話時沒有轉向對方，差 ${p.h - h0 - 1}`);
+  p.h = h0;
+  c.watchTalk(1 / 60);
+  assert.equal(p.h, h0, '轉向結束後應交還玩家控制');
+  c.endTalk();
+  p.pitch = 0;
+  // 只是被嗆的人不會說被車撞的台詞；真的撞過才會
+  const rant = (grudge, car) => {
+    const said = new Set();
+    p.car = car;
+    for (let i = 0; i < 60; i++) {
+      Object.assign(q, { grudge, x: p.x + 1.5, y: p.y, down: 0 });
+      c.people.act(q, 'angry', 9, p);
+      q.shout = 0;
+      c.people.acting(q, 1 / 60);
+      said.add(q.say);
+    }
+    p.car = null;
+    return [...said].join();
+  };
+  assert(!/車|撞|報警/.test(rant(0, null)), `沒被撞卻說 ${rant(0, null)}`);
+  assert(/車牌/.test(rant(1, null)) && !/下車/.test(rant(1, null)), '被撞過的台詞不對');
+  assert(/下車/.test(rant(1, {})), '玩家在車上時應叫他下車');
   // 走遠會自動結束
   face();
   Object.assign(q, { mood: { anger: 0, fear: 0, joy: 0 }, trait: 'friendly' });
@@ -265,7 +296,7 @@ ok('闖紅燈會被舉發，綠燈通過不會');
   assert(lines.at(-1).options.some((o) => o.id === 'pay'), '沒有賠錢選項');
   c.answer('pay');
   assert(c.money === 500 && q.grudge === 0 && !c.chat, `賠錢後 money ${c.money} grudge ${q.grudge}`);
-  ok('可以跟路人聊天、問路、嗆聲，撞過的人會要求賠醫藥費');
+  ok('可以跟路人聊天、問路、嗆聲，對話時會轉向對方，撞過的人會要求賠醫藥費');
 }
 
 // 按喇叭會嚇到前方的路人

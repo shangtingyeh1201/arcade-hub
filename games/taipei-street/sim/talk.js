@@ -49,7 +49,8 @@ const LINES = {
     chatty: ['哇，好沒禮貌喔', '你這樣講話會沒朋友喔'],
     tough: ['少年仔，講話客氣一點', '你很勇喔？']
   },
-  angryGreet: ['還敢來跟我講話？', '就是你！剛剛撞我的那個！', '走開啦！', '你給我說清楚！'],
+  angryGreet: ['還敢來跟我講話？', '走開啦！', '你給我說清楚！'],
+  hitGreet: ['還敢來跟我講話？', '就是你！剛剛撞我的那個！', '你給我說清楚！'],
   scaredGreet: ['不要過來！', '你、你想幹嘛？', '救命啊——'],
   bump: {
     friendly: ['唉唷，小心喔', '沒關係沒關係'],
@@ -67,7 +68,9 @@ const LINES = {
     chatty: ['哇嚇死我', '你很趕喔？'],
     tough: ['叭我？你下來啊', '再按一次試試看']
   },
-  hitAngry: ['你給我站住！', '我要報警！', '撞了人還想跑？', '車牌我記下來了！', '下車！給我下車！'],
+  hitAngry: ['你給我站住！', '我要報警！', '撞了人還想跑？', '車牌我記下來了！'],
+  hitAngryCar: ['下車！給我下車！', '撞了人還想跑？', '車牌我記下來了！', '我要報警！'],
+  chaseAngry: ['你給我站住！', '你剛剛說什麼？', '有種再說一次！', '嘴巴放乾淨一點！', '不要走啊你！'],
   hitScared: ['不要再撞我了！', '救命啊！', '好可怕…'],
   hitShaken: ['還好…還好沒事', '我的腳…', '差一點就完了'],
   witness: ['天啊！', '有人被撞了！', '快叫救護車！', '那台車撞人了！', '夭壽喔！'],
@@ -174,7 +177,8 @@ export function open(city, q, r) {
   const e = emotion(q);
   q.talks = 0;
   const line = e.id === 'scared' ? pickLine(LINES.scaredGreet, r)
-    : q.grudge || e.id === 'angry' ? pickLine(LINES.angryGreet, r)
+    : q.grudge ? pickLine(LINES.hitGreet, r)
+    : e.id === 'angry' ? pickLine(LINES.angryGreet, r)
       : lineOf('greet', q, r);
   return { line, options: options(q, city) };
 }

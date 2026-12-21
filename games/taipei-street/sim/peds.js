@@ -265,7 +265,8 @@ export class Peds {
         q.shout -= dt;
         if (q.shout <= 0 && d < 25) {
           q.shout = 2.4;
-          this.line(q, lineFor('hitAngry', q, w.rng()), 2);
+          // 被車撞過才提車牌與報警；只是被嗆的人罵別的
+          this.line(q, lineFor(!q.grudge ? 'chaseAngry' : p.car ? 'hitAngryCar' : 'hitAngry', q, w.rng()), 2);
           if (q.grudge) feel(q, { anger: 0.02 });
         }
         break;
