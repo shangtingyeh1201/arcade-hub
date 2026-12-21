@@ -509,7 +509,7 @@ export function createTaipeiStreetGame(context) {
   function talkKey() {
     if (!city || mode !== 'play') return;
     if (city.chat) city.endTalk('leave');
-    else city.talk();
+    else city.talk(container.clientHeight > container.clientWidth ? 0.42 : 0.05); // 直向時對話框較高，鏡頭要壓得更低
   }
   window.addEventListener('keydown', onKey);
   window.addEventListener('keyup', onKey);

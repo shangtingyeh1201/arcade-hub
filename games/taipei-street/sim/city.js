@@ -147,7 +147,7 @@ export class City {
     this.traffic.update(dt);
     this.people.update(dt);
     this.peds = this.people.list;
-    this.watchTalk();
+    this.watchTalk(dt);
     this.contact();
     this.police.update(dt);
     this.jobs.update(dt);
@@ -477,11 +477,11 @@ export class City {
     return best;
   }
 
-  /** 開始對話；回傳畫面要顯示的內容 */
-  talk() {
+  /** 開始對話；tilt 是看著對方的臉時再壓低多少，讓臉落在對話框上方 */
+  talk(tilt = 0.05) {
     const q = this.talkable();
     if (!q) return null;
-    this.chat = { q };
+    this.chat = { q, tilt, turn: 0.8 }; // turn：還有幾秒自動轉向對方，之後交還玩家自由轉頭
     this.people.act(q, 'talk', 0, this.player);
     const v = openTalk(this, q, this.rng());
     this.emit('talk', this.talkView(q, v.line, v.options));
@@ -523,13 +523,23 @@ export class City {
     if (notify) this.emit('talk-end');
   }
 
-  /** 走遠、上車或對方倒地時自動結束 */
-  watchTalk() {
+  /** 剛開口時把視線轉向對方；走遠、上車或對方倒地時自動結束 */
+  watchTalk(dt = 0) {
     const c = this.chat;
     if (!c) return;
     const p = this.player;
     const q = c.q;
-    if (p.car || q.down > 0 || q.act !== 'talk' || !this.peds.includes(q) || Math.hypot(q.x - p.x, q.y - p.y) > 3.6) this.endTalk(q.act === 'talk' ? 'leave' : null);
+    if (p.car || q.down > 0 || q.act !== 'talk' || !this.peds.includes(q) || Math.hypot(q.x - p.x, q.y - p.y) > 3.6) {
+      this.endTalk(q.act === 'talk' ? 'leave' : null);
+      return;
+    }
+    if (c.turn > 0) {
+      c.turn -= dt;
+      const k = 1 - Math.exp(-dt * 9);
+      p.h = wrap(p.h + wrap(Math.atan2(q.y - p.y, q.x - p.x) - p.h) * k);
+      const face = Math.atan2(q.z - p.z + 1.6 * ((q.tall || 1) - 1), Math.max(0.8, Math.hypot(q.x - p.x, q.y - p.y)));
+      p.pitch += (face - c.tilt - p.pitch) * k;
+    }
   }
 
   /** 駕駛時前方號誌，供畫面提示 */
