@@ -1,4 +1,4 @@
-const CACHE_NAME = 'arcade-hub-v133';
+const CACHE_NAME = 'arcade-hub-v134';
 
 const CORE_ASSETS = [
   './',
