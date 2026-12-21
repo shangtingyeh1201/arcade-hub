@@ -76,7 +76,7 @@ export function makeRide(kind, x, y, z, h, color) {
   const k = RIDES[kind];
   return {
     kind, x, y, z, h, hx: Math.cos(h), hy: Math.sin(h), len: k.len, wid: k.wid, color,
-    v: 0, vz: 0, steer: 0, yaw: 0, slip: 0, lean: 0, pitch: 0, hp: 100, gas: 0, brake: false, blink: 0,
+    v: 0, vz: 0, steer: 0, yaw: 0, slip: 0, lean: 0, pitch: 0, dive: 0, hp: 100, gas: 0, brake: false, blink: 0,
     safe: [x, y], ground: null
   };
 }
@@ -88,6 +88,7 @@ export function stepRide(c, input, dt, world) {
   const wet = 1 - 0.25 * world.rain;
   const { gas = 0, brake = 0, steer = 0, hand = false } = input;
   const dir = c.v >= 0 ? 1 : -1;
+  const v0 = c.v;
   if (gas > 0) c.v += (c.v < -0.2 ? k.brake * wet : k.acc * (1 - Math.max(0, c.v / top) ** 1.6)) * gas * dt;
   if (brake > 0) {
     if (c.v > 0.3) c.v = Math.max(0, c.v - k.brake * wet * brake * dt);
@@ -96,6 +97,10 @@ export function stepRide(c, input, dt, world) {
   if (hand) c.v -= dir * Math.min(Math.abs(c.v), 6 * wet * dt);
   if (!gas && !brake) c.v -= dir * Math.min(Math.abs(c.v), (0.5 + 0.018 * c.v * c.v) * dt);
 
+  // 煞車時車頭下沉、加速時上仰（機車幅度較小）
+  const acc = dt > 0 ? (c.v - v0) / dt : 0;
+  const k0 = c.kind === 'scooter' ? 0.0028 : 0.0045;
+  c.dive = (c.dive || 0) + (clamp(-acc * k0, -0.03, 0.045) - (c.dive || 0)) * Math.min(1, dt * 5);
   // 速度越快可轉的角度越小；超過抓地力就轉不過去
   const lim = k.steer / (1 + (Math.abs(c.v) / 11) ** 1.5);
   c.steer += clamp(steer * lim - c.steer, -dt * 2.2, dt * 2.2);

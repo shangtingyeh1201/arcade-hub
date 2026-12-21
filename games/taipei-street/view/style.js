@@ -41,6 +41,16 @@ export const CSS = `
 .ts-toast.big{font-size:27px;font-weight:900;padding:12px 24px}
 @keyframes ts-in{from{opacity:0;transform:translateY(8px)}}
 .ts-say{position:absolute;left:0;top:0;padding:4px 10px;border-radius:10px;background:#fff;color:var(--ink);font-size:14px;font-weight:700;white-space:nowrap;text-shadow:none;will-change:transform}
+.ts-talk{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);width:min(600px,calc(100% - 440px));min-width:340px;padding:14px 16px;border-radius:14px;background:rgba(21,24,31,.92);text-shadow:none;pointer-events:auto;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.ts-talk header{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ts-talk header strong{font-size:18px}
+.ts-talk .chip{padding:2px 9px;border-radius:999px;background:rgba(255,255,255,.14);font-size:13px;font-weight:700;color:#fff}
+.ts-talk p{margin:9px 0 12px;font-size:18px;line-height:1.5}
+.ts-talk .opts{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.ts-talk .opts button{min-height:42px;padding:7px 11px;border-radius:9px;background:rgba(255,255,255,.1);font-size:15px;font-weight:700;text-align:left}
+.ts-talk .opts button:hover{background:rgba(255,255,255,.2)}
+.ts-talk .opts button:disabled{opacity:.4;cursor:default}
+.ts-talk .opts kbd{display:inline-block;min-width:20px;margin-right:8px;padding:0 5px;border-radius:5px;background:#fff;color:var(--ink);font:900 12px/20px system-ui,sans-serif;text-align:center}
 .ts-hurt{position:absolute;inset:0;opacity:0;background:radial-gradient(circle,transparent 45%,rgba(190,20,10,.75))}
 .ts-arrest{position:absolute;left:50%;top:60%;width:200px;margin-left:-100px;text-align:center;font-weight:900;font-size:17px}
 .ts-arrest i{display:block;height:8px;margin-top:6px;border-radius:4px;background:var(--bad);transform-origin:left}
@@ -56,6 +66,7 @@ export const CSS = `
 .ts-pad .p-b{right:20px;bottom:24px}
 .ts-pad .p-c{right:112px;bottom:38px}
 .ts-pad .p-d{right:112px;bottom:118px}
+.ts-pad .p-e{right:112px;bottom:118px}
 .ts-tools{position:absolute;top:104px;right:16px;display:flex;gap:8px;pointer-events:auto}
 .ts-tools button{height:44px;padding:0 14px;border-radius:10px;background:rgba(21,24,31,.75);font-size:15px;font-weight:700}
 .ts.touch .ts-map{left:12px;top:12px;bottom:auto;width:118px}
@@ -102,6 +113,9 @@ export const CSS = `
 .ts-result dd{margin:0;font-weight:800;text-align:right;font-variant-numeric:tabular-nums}
 
 @media (max-width:640px){
+  .ts-talk{left:10px;right:10px;bottom:196px;transform:none;width:auto;min-width:0;padding:11px 12px}
+  .ts-talk p{font-size:16px;margin:7px 0 9px}
+  .ts-talk .opts button{min-height:40px;font-size:14px}
   .ts-panel{background:rgba(15,18,26,.72)}
   .ts-menu{padding:18px 18px 24px;gap:14px}
   .ts-menu h1{font-size:36px}

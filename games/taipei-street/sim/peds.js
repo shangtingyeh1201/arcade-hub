@@ -1,5 +1,6 @@
 import { clamp, wrap, hash } from '../../taipei-commute/map/geom.js';
 import { beside } from '../city/roads.js';
+import { pickTrait, feel, calm, say as lineFor, emotion, pickLine } from './talk.js';
 
 /**
  * 路人：沿人行道散步，走到街角再挑下一段，過馬路會等綠燈。
@@ -7,11 +8,17 @@ import { beside } from '../city/roads.js';
  */
 const SHIRTS = ['#f2f2ee', '#22262e', '#3f6ea8', '#b23a3a', '#e0b23c', '#4f8f6a', '#8b6fa8', '#d98b9b', '#7b8794', '#c96f34', '#2c3f63', '#e9dcc3'];
 const PANTS = ['#23262d', '#3a4a66', '#6b6f78', '#8a7a62', '#1d2b45', '#4a3c34'];
-const SKIN = ['#f0c8a4', '#e6b88f', '#d9a57c', '#f5d3b5'];
-const HAIR = ['#17130f', '#241a14', '#3a2619', '#8d8d8d', '#4b2d1c'];
+const SKIN = ['#f3d2b3', '#eec5a0', '#e6b88f', '#d9a57c', '#c99067', '#ad7650', '#8d5a3a'];
+const HAIR = ['#17130f', '#241a14', '#3a2619', '#4b2d1c', '#6b4a2e'];
+const GREY = ['#8d8d8d', '#b5b2ad', '#d8d6d2'];
 const SHOUT = ['看路啦！', '欸欸欸！', '夭壽喔～', '小心啊！', '有監視器喔！', '開慢一點啦'];
-const CHAT = ['借過一下', '不好意思', '要去哪？', '歹勢歹勢', '今天人好多', '公車怎麼還沒來'];
 const OUCH = ['唉唷！', '我要報警！', '痛痛痛…'];
+/** 依權重挑選 */
+const weigh = (r, table) => {
+  let x = r * table.reduce((a, t) => a + t[1], 0);
+  for (const [k, w] of table) if ((x -= w) <= 0) return k;
+  return table[0][0];
+};
 
 const laneOf = (seg, r) => (seg.walk > 1 ? seg.hw + 2.1 + r * (seg.walk - 2.5) : seg.hw - 0.3);
 
@@ -58,12 +65,29 @@ export class Peds {
     const id = this.id++;
     const r = (n) => hash(id * 31 + n);
     const of = (a, n) => a[Math.floor(r(n) * a.length)];
+    const sex = r(14) < 0.5 ? 'm' : 'f';
+    const age = weigh(r(15), [['young', 0.22], ['adult', 0.56], ['old', 0.22]]);
+    const warm = !w.rain;
+    const build = weigh(r(16), sex === 'm' ? [['slim', 0.22], ['avg', 0.42], ['heavy', age === 'young' ? 0.1 : 0.26], ['muscle', 0.12]] : [['slim', 0.36], ['avg', 0.46], ['heavy', 0.16]]);
+    const top = weigh(r(17), sex === 'm'
+      ? [['tee', 0.42], ['shirt', 0.2], ['long', warm ? 0.12 : 0.4], ['tank', warm ? 0.12 : 0.02], ['bare', warm && age !== 'young' ? 0.07 : 0]]
+      : [['tee', 0.4], ['shirt', 0.22], ['long', warm ? 0.2 : 0.45], ['tank', warm ? 0.12 : 0.02]]);
+    const skinny = top === 'tank' || top === 'bare';
     this.list.push({
       id, isPed: true, x: q.x, y: q.y, z: seg.walk > 1 ? 0.13 : 0, h: r(13) * 6, hx: 1, hy: 0, len: 0.5, wid: 0.5, v: 0,
-      seg, side, lat, s, dir: w.rng() < 0.5 ? 1 : -1, speed: 1 + r(1) * 0.55, idle: r(12) < 0.14,
+      seg, side, lat, s, dir: w.rng() < 0.5 ? 1 : -1, speed: (age === 'old' ? 0.8 : 1) + r(1) * 0.55, idle: r(12) < 0.14,
       goal: null, down: 0, jump: 0, px: 0, py: 0, face: null, phase: r(2) * 6, say: '', sayT: 0, onRoad: false,
-      shirt: of(SHIRTS, 3), pants: of(PANTS, 4), skin: of(SKIN, 5), hair: of(HAIR, 6), brolly: of(SHIRTS, 11),
-      tall: 0.9 + r(7) * 0.16, bag: r(8) < 0.35, long: r(9) < 0.4, umbrella: r(10) < 0.75
+      shirt: of(SHIRTS, 3), pants: of(PANTS, 4), skin: of(SKIN, 5), hair: age === 'old' && r(19) < 0.7 ? of(GREY, 6) : of(HAIR, 6), brolly: of(SHIRTS, 11),
+      tall: (sex === 'm' ? 0.98 : 0.92) + r(7) * 0.1 - (age === 'old' ? 0.03 : 0), bag: r(8) < 0.35, umbrella: r(10) < 0.75,
+      // 外型：體型、上衣、下身與配件
+      sex, age, build, top,
+      bottom: weigh(r(18), [['pants', 0.56], ['shorts', warm ? 0.3 : 0.08], ['skirt', sex === 'f' ? 0.18 : 0]]),
+      hairdo: sex === 'm' ? weigh(r(9), [['short', 0.78], ['bald', age === 'old' ? 0.3 : 0.05], ['long', 0.06]]) : weigh(r(9), [['long', 0.6], ['short', 0.22], ['bun', 0.18]]),
+      beard: sex === 'm' && age !== 'young' && r(20) < (skinny ? 0.5 : 0.25),
+      chain: r(21) < (skinny ? 0.55 : 0.08), tattoo: sex === 'm' && r(22) < (skinny ? 0.5 : 0.06), glasses: r(23) < 0.22, cap: r(24) < 0.14,
+      // 個性與情緒
+      trait: pickTrait(r(25)), mood: { anger: 0, fear: 0, joy: r(26) * 0.3 }, grudge: 0,
+      act: null, actT: 0, target: null, limp: 0, shout: 0, watch: 0, greeted: -99
     });
   }
 
@@ -82,6 +106,8 @@ export class Peds {
   step(q, dt) {
     const w = this.w;
     if (q.sayT > 0) q.sayT -= dt;
+    if (q.limp > 0) q.limp -= dt;
+    calm(q, dt);
     if (q.down > 0) {
       q.down -= dt;
       q.v *= Math.max(0, 1 - dt * 4);
@@ -92,7 +118,7 @@ export class Peds {
       q.y = o ? o.y : y;
       if (q.down <= 0) {
         q.v = 0;
-        q.goal = this.back(q);
+        this.recover(q);
       }
       return;
     }
@@ -109,10 +135,11 @@ export class Peds {
       q.jump -= dt;
       vx = q.px * 4.6;
       vy = q.py * 4.6;
-      if (q.jump <= 0) q.goal = this.back(q);
-    } else if (q.goal) [vx, vy] = this.toGoal(q, dt);
+      if (q.jump <= 0 && !q.act) q.goal = this.back(q);
+    } else if (q.act) [vx, vy] = this.acting(q, dt);
+    else if (q.goal) [vx, vy] = this.toGoal(q, dt);
     else if (!q.idle) {
-      const s = q.s + q.dir * q.speed * dt;
+      const s = q.s + q.dir * q.speed * (q.limp > 0 ? 0.55 : 1) * dt;
       const ahead = beside(q.seg, clamp(s + q.dir * 1.2, 0, q.seg.length), q.side * q.lat);
       if (s < 1 || s > q.seg.length - 1 || w.roads.onRoad(ahead.x, ahead.y, q.seg)) this.corner(q);
       else {
@@ -127,10 +154,27 @@ export class Peds {
       const k = (0.75 - d) / (d || 1);
       q.x += dx * k;
       q.y += dy * k;
-      if (p.v > 1 && q.sayT <= 0) this.say(q, CHAT);
+      if (p.v > 1 && q.sayT <= 0 && q.act !== 'talk') this.bump(q);
     }
+    // 玩家停下來盯著看，路人會開口
+    if (!p.car && level && d < 3.2 && p.v < 0.3 && !q.act && (Math.cos(p.h) * -dx + Math.sin(p.h) * -dy) / (d || 1) > 0.85) {
+      q.watch += dt;
+      if (q.watch > 1.8 && w.time - q.greeted > 25) {
+        q.greeted = w.time;
+        this.say(q, emotion(q).id === 'calm' && q.trait !== 'grumpy' && q.trait !== 'tough' ? ['嗨', '你好', '有事嗎？'] : ['看三小？', '你看什麼看？', '有事嗎？']);
+        this.act(q, 'stare', 1.6, p);
+      }
+    } else q.watch = 0;
     q.x += vx * dt;
     q.y += vy * dt;
+    if (q.act && q.act !== 'talk') {
+      const o = w.blocks.resolve(q.x, q.y, 0.3);
+      if (o) {
+        q.x = o.x;
+        q.y = o.y;
+        if (q.act === 'flee') q.fleeTurn = (q.fleeTurn || 0) + 0.9;
+      }
+    }
     const v = Math.hypot(vx, vy);
     q.v += (v - q.v) * Math.min(1, dt * 8);
     if (v > 0.2) q.face = Math.atan2(vy, vx);
@@ -151,6 +195,7 @@ export class Peds {
     q.jump = 0.75;
     q.px = c.hy * s;
     q.py = -c.hx * s;
+    feel(q, { fear: 0.3, anger: 0.25 });
     this.say(q, SHOUT);
   }
 
@@ -175,8 +220,143 @@ export class Peds {
   }
 
   say(q, list) {
-    q.say = list[Math.floor(this.w.rng() * list.length)];
-    q.sayT = 2;
+    this.line(q, pickLine(list, this.w.rng()));
+  }
+
+  line(q, text, sec = 2.4) {
+    q.say = text;
+    q.sayT = sec;
+  }
+
+  // ==================== 情緒反應 ====================
+  /** 切換行為：talk 對話、stare 盯著看、film 拿手機錄、angry 追罵、help 過去幫忙、flee 逃跑、leave 走開 */
+  act(q, act, sec, target = null) {
+    q.act = act;
+    q.actT = sec;
+    q.target = target ? { x: target.x, y: target.y, ref: target } : null;
+    q.goal = null;
+    q.jump = 0;
+    q.idle = false;
+  }
+
+  acting(q, dt) {
+    const w = this.w;
+    const p = w.player;
+    if (q.act !== 'talk') q.actT -= dt;
+    const ref = q.target?.ref;
+    if (ref) {
+      q.target.x = ref.x;
+      q.target.y = ref.y;
+    }
+    const t = q.target || p;
+    const dx = t.x - q.x;
+    const dy = t.y - q.y;
+    const d = Math.hypot(dx, dy) || 1;
+    let out = [0, 0];
+    switch (q.act) {
+      case 'talk':
+      case 'stare':
+      case 'film':
+        q.face = Math.atan2(dy, dx);
+        break;
+      case 'angry': {
+        q.face = Math.atan2(dy, dx);
+        if (d > 1.8 && d < 30) out = [(dx / d) * 2, (dy / d) * 2];
+        q.shout -= dt;
+        if (q.shout <= 0 && d < 25) {
+          q.shout = 2.4;
+          this.line(q, lineFor('hitAngry', q, w.rng()), 2);
+          if (q.grudge) feel(q, { anger: 0.02 });
+        }
+        break;
+      }
+      case 'help':
+        q.face = Math.atan2(dy, dx);
+        if (d > 1.1) out = [(dx / d) * 1.9, (dy / d) * 1.9];
+        else if (!q.helped) {
+          q.helped = true;
+          this.say(q, ['你還好嗎？', '不要亂動，我叫救護車', '有沒有怎樣？']);
+        }
+        break;
+      case 'flee':
+      case 'leave': {
+        const a = Math.atan2(-dy, -dx) + (q.fleeTurn || 0);
+        const sp = q.act === 'flee' ? 3.8 * (q.limp > 0 ? 0.6 : 1) : q.speed * 1.1;
+        out = [Math.cos(a) * sp, Math.sin(a) * sp];
+        break;
+      }
+      default:
+    }
+    if (q.actT <= 0 && q.act !== 'talk') this.settle(q);
+    return out;
+  }
+
+  /** 結束特殊行為，回到人行道 */
+  settle(q) {
+    q.act = null;
+    q.target = null;
+    q.fleeTurn = 0;
+    q.helped = false;
+    q.goal = this.back(q);
+  }
+
+  /** 被走路的玩家撞到 */
+  bump(q) {
+    feel(q, { anger: 0.22 });
+    this.line(q, lineFor('bump', q, this.w.rng()));
+    if (!q.act) this.act(q, 'stare', 1.4, this.w.player);
+  }
+
+  /** 玩家按喇叭：前方附近的人被嚇到或回嗆 */
+  horn(x, y, h) {
+    for (const q of this.list) {
+      const dx = q.x - x;
+      const dy = q.y - y;
+      const d = Math.hypot(dx, dy);
+      if (d > 14 || q.down > 0 || q.act === 'talk' || (dx * Math.cos(h) + dy * Math.sin(h)) / (d || 1) < 0.2) continue;
+      feel(q, { anger: 0.15, fear: 0.15 });
+      if (this.w.rng() < 0.7) this.line(q, lineFor('horn', q, this.w.rng()), 2);
+      if (!q.act) this.act(q, 'stare', 1.3, this.w.player);
+    }
+  }
+
+  /** 爬起來後依個性與情緒決定怎麼反應 */
+  recover(q) {
+    const r = this.w.rng();
+    const e = emotion(q);
+    const p = this.w.player;
+    if (q.trait === 'tough' || q.trait === 'grumpy' || (e.id === 'angry' && r < 0.6)) {
+      this.act(q, 'angry', 8, p);
+      q.shout = 0.3;
+    } else if (e.id === 'scared' || q.trait === 'shy') {
+      this.act(q, 'flee', 6, p);
+      this.line(q, lineFor('hitScared', q, r));
+    } else {
+      this.act(q, 'stare', 3, p);
+      this.line(q, lineFor('hitShaken', q, r), 3);
+    }
+  }
+
+  /** 撞人現場：附近的人驚叫、逃跑、錄影或過去幫忙 */
+  witness(victim) {
+    const w = this.w;
+    let talkers = 0;
+    for (const q of this.list) {
+      if (q === victim || q.down > 0 || q.act === 'talk') continue;
+      const d = Math.hypot(q.x - victim.x, q.y - victim.y);
+      if (d > 22) continue;
+      feel(q, { fear: 0.55 * (1 - d / 22), anger: 0.2 });
+      const r = w.rng();
+      const e = emotion(q);
+      if (e.id === 'scared' && r < 0.5) this.act(q, 'flee', 5, w.player);
+      else if (r < 0.35) this.act(q, 'film', 7, victim);
+      else if (r < 0.6 && (q.trait === 'friendly' || q.trait === 'chatty' || q.trait === 'tough')) this.act(q, 'help', 9, victim);
+      else this.act(q, 'stare', 4, victim);
+      if (talkers < 3 && w.rng() < 0.7) {
+        talkers++;
+        this.line(q, q.act === 'film' ? lineFor('film', q, w.rng()) : lineFor('witness', q, w.rng()), 2.6);
+      }
+    }
   }
 
   /** 回到原本的人行道，往反方向走 */
@@ -260,6 +440,11 @@ export class Peds {
     q.goal = null;
     q.jump = 0;
     q.onRoad = false;
+    q.act = null;
+    q.grudge++;
+    q.limp = 25;
+    feel(q, { fear: 0.8, anger: 0.6 });
     this.say(q, OUCH);
+    this.witness(q);
   }
 }

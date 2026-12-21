@@ -1,4 +1,4 @@
-const CACHE_NAME = 'arcade-hub-v120';
+const CACHE_NAME = 'arcade-hub-v121';
 
 const CORE_ASSETS = [
   './',
@@ -44,6 +44,7 @@ const CORE_ASSETS = [
   './games/taipei-street/city/blocks.js',
   './games/taipei-street/city/roads.js',
   './games/taipei-street/config.js',
+  './games/taipei-street/data/people.bin',
   './games/taipei-street/index.js',
   './games/taipei-street/sim/cars.js',
   './games/taipei-street/sim/city.js',
@@ -57,8 +58,10 @@ const CORE_ASSETS = [
   './games/taipei-street/view/map.js',
   './games/taipei-street/view/mesher.js',
   './games/taipei-street/view/models.js',
+  './games/taipei-street/view/people.js',
   './games/taipei-street/view/rides.js',
   './games/taipei-street/view/scene.js',
+  './games/taipei-street/view/skeleton.js',
   './games/taipei-street/view/sky.js',
   './games/taipei-street/view/style.js',
   './games/taipei-street/view/textures.js',

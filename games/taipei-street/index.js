@@ -171,8 +171,8 @@ export function createTaipeiStreetGame(context) {
       enter('play').catch((err) => { if (!dead) fail(err); });
     });
     const tips = touch
-      ? [['左搖桿', '走路、轉向'], ['滑動右側', '轉頭看'], ['上車', '靠近停好的車'], ['光柱', '走進去接任務']]
-      : [['WASD', '走路、駕駛'], ['滑鼠', '轉頭看'], ['F', '上下車'], ['Shift', '跑步'], ['空白鍵', '跳、手煞車'], ['H', '喇叭'], ['M', '大地圖'], ['光柱', '走進去接任務']];
+      ? [['左搖桿', '走路、轉向'], ['滑動右側', '轉頭看'], ['上車', '靠近停好的車'], ['交談', '走近路人按下'], ['光柱', '走進去接任務']]
+      : [['WASD', '走路、駕駛'], ['滑鼠', '轉頭看'], ['F', '上下車'], ['E', '跟路人說話'], ['Shift', '跑步'], ['空白鍵', '跳、手煞車'], ['H', '喇叭'], ['M', '大地圖'], ['光柱', '走進去接任務']];
     const help = el('div', 'ts-keys');
     for (const [k, v] of tips) add(help, el('b', '', k), el('span', '', v));
     add(panel, add(
@@ -361,6 +361,17 @@ export function createTaipeiStreetGame(context) {
       case 'horn':
         audio.play('horn');
         break;
+      case 'talk':
+        unlock();
+        hud.showTalk(d, (id) => city.answer(id));
+        if (d.end) audio.play('ok');
+        break;
+      case 'talk-end':
+        hud.hideTalk();
+        break;
+      case 'route':
+        hud.toast('已設定導航，照綠線走');
+        break;
       case 'over':
         audio.play('punch');
         break;
@@ -486,10 +497,20 @@ export function createTaipeiStreetGame(context) {
     if (mode === 'map' && e.code === 'KeyM') closeMap();
     else if (mode === 'play') {
       if (e.code === 'KeyF') city.interact();
+      else if (e.code === 'KeyE') talkKey();
       else if (e.code === 'KeyH') city.horn();
       else if (e.code === 'KeyM') openMap();
+      else if (city.chat && /^Digit[1-9]$/.test(e.code)) {
+        const id = hud.pickNth(Number(e.code.slice(5)) - 1);
+        if (id) city.answer(id);
+      }
     }
   };
+  function talkKey() {
+    if (!city || mode !== 'play') return;
+    if (city.chat) city.endTalk('leave');
+    else city.talk();
+  }
   window.addEventListener('keydown', onKey);
   window.addEventListener('keyup', onKey);
   window.addEventListener('blur', release);
@@ -546,10 +567,12 @@ export function createTaipeiStreetGame(context) {
   const jump = padKey('p-b', '跳', () => { keys.jump = true; });
   const enterKey = padKey('p-c', '上車', () => city?.interact());
   const horn = padKey('p-d', '喇叭', () => city?.horn());
+  const talkPad = padKey('p-e', '交談', talkKey);
   function syncPad() {
     const driving = Boolean(city?.player.car);
     for (const b of [gas, brake, horn]) b.hidden = !driving;
     jump.hidden = driving;
+    talkPad.hidden = driving;
     enterKey.textContent = driving ? '下車' : '上車';
     pad.gas = pad.brake = 0;
   }

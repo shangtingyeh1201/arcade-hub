@@ -81,10 +81,11 @@ export class Mesher {
     }
   }
 
-  /** 加入任何 three.js 幾何 */
-  add(geo, color, matrix = null) {
+  /** 加入任何 three.js 幾何；crease > 0 時把夾角小於它的相鄰面法線平均，讓曲面打光連續 */
+  add(geo, color, matrix = null, crease = 0) {
     const g = geo.index ? geo.toNonIndexed() : geo.clone();
     if (matrix) g.applyMatrix4(matrix);
+    if (crease) creased(g, crease);
     const p = g.attributes.position;
     const n = g.attributes.normal;
     const k = rgb(color);
@@ -122,4 +123,45 @@ function normalOf(...pts) {
   });
   const L = Math.hypot(...n) || 1;
   return n.map((v) => v / L);
+}
+
+/** 依位置合併頂點後，只平均夾角小於 angle 的面法線（硬邊保持銳利） */
+function creased(g, angle) {
+  const p = g.attributes.position.array;
+  const n = p.length / 3;
+  const face = new Float32Array(n * 3);
+  for (let i = 0; i < n; i += 3) {
+    const ax = p[i * 3 + 3] - p[i * 3]; const ay = p[i * 3 + 4] - p[i * 3 + 1]; const az = p[i * 3 + 5] - p[i * 3 + 2];
+    const bx = p[i * 3 + 6] - p[i * 3]; const by = p[i * 3 + 7] - p[i * 3 + 1]; const bz = p[i * 3 + 8] - p[i * 3 + 2];
+    let x = ay * bz - az * by;
+    let y = az * bx - ax * bz;
+    let z = ax * by - ay * bx;
+    const L = Math.hypot(x, y, z);
+    if (L < 1e-12) continue;
+    x /= L; y /= L; z /= L;
+    for (let k = 0; k < 3; k++) face.set([x, y, z], (i + k) * 3);
+  }
+  const groups = new Map();
+  for (let i = 0; i < n; i++) {
+    const key = `${Math.round(p[i * 3] * 1e4)},${Math.round(p[i * 3 + 1] * 1e4)},${Math.round(p[i * 3 + 2] * 1e4)}`;
+    let list = groups.get(key);
+    if (!list) groups.set(key, (list = []));
+    list.push(i);
+  }
+  const cos = Math.cos(angle);
+  const out = new Float32Array(n * 3);
+  for (const list of groups.values()) {
+    for (const i of list) {
+      const fx = face[i * 3]; const fy = face[i * 3 + 1]; const fz = face[i * 3 + 2];
+      let x = 0; let y = 0; let z = 0;
+      for (const j of list) {
+        const gx = face[j * 3]; const gy = face[j * 3 + 1]; const gz = face[j * 3 + 2];
+        if (fx * gx + fy * gy + fz * gz < cos) continue;
+        x += gx; y += gy; z += gz;
+      }
+      const L = Math.hypot(x, y, z) || 1;
+      out.set([x / L, y / L, z / L], i * 3);
+    }
+  }
+  g.setAttribute('normal', new THREE.BufferAttribute(out, 3));
 }

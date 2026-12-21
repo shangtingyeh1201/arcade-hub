@@ -18,6 +18,8 @@ const C = new THREE.Color();
 const ONE = new THREE.Vector3(1, 1, 1);
 const KINDS = ['car', 'taxi', 'van', 'bus', 'scooter', 'police'];
 const STILL_R = 130;
+const HI_R = 70; // 這個距離內用精細車輛模型
+const STILL_HI_R = 42;
 
 /** 依模擬狀態繪製整個 3D 場景 */
 export class Scene {
@@ -237,9 +239,12 @@ export class Scene {
     const set = (k, n) => ({ paint: this.inst(geo[k].paint, this.mats.paint, n, true), trim: this.inst(geo[k].trim, this.mats.trim, n, true) });
     this.cars = Object.fromEntries(KINDS.map((k) => [k, set(k, k === 'police' ? 10 : 60)]));
     this.still = Object.fromEntries(KINDS.filter((k) => k !== 'bus').map((k) => [k, set(k, k === 'scooter' ? 900 : k === 'police' ? 4 : 160)]));
+    const hi = (k, n) => ({ paint: this.inst(geo.hi[k].paint, this.mats.paint, n, true), trim: this.inst(geo.hi[k].trim, this.mats.trim, n, true) });
+    this.carsHi = Object.fromEntries(Object.keys(geo.hi).map((k) => [k, hi(k, k === 'police' ? 10 : this.lite ? 24 : 40)]));
+    this.stillHi = Object.fromEntries(Object.keys(geo.hi).map((k) => [k, hi(k, k === 'scooter' ? (this.lite ? 50 : 110) : k === 'police' ? 4 : this.lite ? 20 : 44)]));
     this.riders = set('rider', 60);
     this.lights = this.inst(new THREE.BoxGeometry(1, 1, 1), this.mats.glow, 420);
-    this.crowd = new Crowd(this.scene, this.mats, this.lite ? 30 : 60);
+    this.crowd = new Crowd(this.scene, this.lite, this.lite ? 44 : 84);
   }
 
   // ==================== 每格更新 ====================
@@ -264,6 +269,7 @@ export class Scene {
       if (this.dead) return;
     }
     this.props(city.player);
+    await this.crowd.ready;
   }
 
   wanted(p) {
@@ -398,7 +404,7 @@ export class Scene {
     this.daylight(city);
     this.camera(city, dt, look);
     this.vehicles(city);
-    this.crowd.update(city, this.cam);
+    this.crowd.update(city, this.cam, this.bikers);
     this.signals(city, dt);
     this.guides(city);
     this.gl.render(this.scene, this.cam);
@@ -485,12 +491,18 @@ export class Scene {
       const lean = c.kind === 'scooter' ? c.lean : c.lean * 0.12;
       const buzz = Math.sin(city.time * 41) * Math.min(1, Math.abs(c.v) / 20) * 0.004;
       cam.position.set(c.x + c.hx * f - c.hy * (l + lean * 0.5), this.lag + h + buzz + j(0) - Math.abs(lean) * 0.12, -(c.y + c.hy * f + c.hx * (l + lean * 0.5)));
-      cam.rotation.set(p.pitch + c.pitch * 0.8 - (c.brake && c.v > 2 ? 0.012 : 0) + j(1), p.h - Math.PI / 2 + j(2), lean * 0.75);
+      cam.rotation.set(p.pitch + c.pitch * 0.8 - (c.dive || 0) + j(1), p.h - Math.PI / 2 + j(2), lean * 0.75);
     } else {
       const bob = Math.min(1, p.v / 3);
       const a = p.bob * 2.05;
       cam.position.set(p.x, this.lag + 1.66 + Math.sin(a * 2) * 0.026 * bob + j(0), -p.y);
       cam.rotation.set(p.pitch + j(1), p.h - Math.PI / 2 + Math.cos(a) * 0.003 * bob + j(2), Math.sin(a) * 0.004 * bob);
+    }
+    // 速度越快視野越寬，增加速度感
+    const fov = (this.w < this.h ? 82 : 70) + (c && !look?.orbit ? clamp(Math.abs(c.v) - 6, 0, 28) * 0.3 : 0);
+    if (Math.abs(cam.fov - fov) > 0.02) {
+      cam.fov += (fov - cam.fov) * Math.min(1, dt * 3);
+      cam.updateProjectionMatrix();
     }
     cam.rotation.y += look?.glance || 0;
     if (look?.orbit != null) { // 選單背景：從二樓高度緩緩掃視街道
@@ -520,7 +532,7 @@ export class Scene {
     const { group, spin, needle, kind } = this.cab;
     group.position.copy(this.cam.position);
     const lean = kind === 'scooter' ? c.lean : c.lean * 0.12;
-    group.rotation.set(c.pitch * 0.8, c.h - Math.PI / 2, lean * 0.75, 'YXZ');
+    group.rotation.set(c.pitch * 0.8 - (c.dive || 0), c.h - Math.PI / 2, lean * 0.75, 'YXZ');
     if (kind === 'scooter') spin.rotation.y = c.steer * 0.8;
     else spin.rotation.z = c.steer * 5.2;
     const dial = 2 - Math.min(1.05, Math.abs(c.v) / RIDES[kind].vmax) * 4;
@@ -532,6 +544,7 @@ export class Scene {
     const night = this.night > 0.25 || city.rain > 0;
     const n = Object.fromEntries(KINDS.map((k) => [k, 0]));
     let riders = 0;
+    this.bikers = [];
     let lamps = 0;
     let pools = 0;
     const lamp = (v, f, l, z, sx, sy, sz, color) => {
@@ -546,9 +559,13 @@ export class Scene {
       this.pools.setColorAt(pools++, C.setRGB(...color));
     };
     const flash = city.time % 0.8 < 0.4;
+    const nh = Object.fromEntries(Object.keys(this.carsHi).map((k) => [k, 0]));
+    const me = city.player;
     for (const v of [...city.traffic.list, ...city.police.cars]) {
-      const set = this.cars[v.kind];
-      const i = n[v.kind]++;
+      const fine = this.carsHi[v.kind];
+      const near = fine && nh[v.kind] < fine.paint.instanceMatrix.count && Math.abs(v.x - me.x) + Math.abs(v.y - me.y) < HI_R;
+      const set = near ? fine : this.cars[v.kind];
+      const i = near ? nh[v.kind]++ : n[v.kind]++;
       if (i >= set.paint.instanceMatrix.count) continue;
       const bike = v.kind === 'scooter';
       const roll = bike ? clamp((v.lastH == null ? 0 : Math.sin(v.h - v.lastH)) * -9, -0.35, 0.35) : 0;
@@ -559,18 +576,20 @@ export class Scene {
       set.paint.setMatrixAt(i, M);
       set.trim.setMatrixAt(i, M);
       set.paint.setColorAt(i, C.setRGB(...rgb(v.color)));
-      if (bike) {
+      if (bike && this.crowd.parts && this.bikers.length < (this.lite ? 8 : 20) && Math.abs(v.x - me.x) + Math.abs(v.y - me.y) < HI_R) this.bikers.push(v);
+      else if (bike) {
         this.riders.paint.setMatrixAt(riders, M);
         this.riders.trim.setMatrixAt(riders, M);
         this.riders.paint.setColorAt(riders++, C.setRGB(...rgb(v.helmet)));
       }
       const back = -v.len / 2 - 0.02;
+      const nose = bike ? 0.6 : v.len / 2 + 0.01; // 機車的燈在車頭上，不是前輪前緣
       const wide = bike ? 0 : v.wid / 2 - 0.3;
       const tz = bike ? 0.72 : v.kind === 'bus' ? 1.2 : 0.78;
       const sides = bike ? [0] : [1, -1];
       if (v.brake || night) for (const s of sides) lamp(v, back, s * wide, tz, 0.08, 0.14, bike ? 0.18 : 0.3, v.brake ? [3, 0.12, 0.08] : [0.8, 0.03, 0.02]);
       if (night) {
-        for (const s of sides) lamp(v, v.len / 2 + 0.01, s * wide, bike ? 1.02 : 0.66, 0.06, 0.12, bike ? 0.16 : 0.32, [3, 2.8, 2.2]);
+        for (const s of sides) lamp(v, nose, s * wide, bike ? 1.06 : 0.66, 0.06, 0.12, bike ? 0.16 : 0.32, [3, 2.8, 2.2]);
         pool(v.x + v.hx * (v.len / 2 + 5), v.y + v.hy * (v.len / 2 + 5), (v.z || 0) + 0.06, bike ? 3 : 4.6, [0.75 * this.night, 0.68 * this.night, 0.5 * this.night]);
         Q.setFromEuler(E.set(0, v.h, 0));
       }
@@ -578,7 +597,7 @@ export class Scene {
         for (const s of v.blink === 2 ? [1, -1] : [v.blink]) {
           const l = s * (v.wid / 2 - (bike ? 0.12 : 0.1));
           lamp(v, back, l, tz + 0.02, 0.1, 0.13, 0.12, [3, 1.1, 0.05]);
-          lamp(v, -back, l, tz, 0.1, 0.13, 0.12, [3, 1.1, 0.05]);
+          lamp(v, nose, l, bike ? 0.86 : tz, 0.1, 0.13, 0.12, [3, 1.1, 0.05]);
         }
       }
       if (v.siren) {
@@ -589,6 +608,7 @@ export class Scene {
       }
     }
     for (const k of KINDS) for (const part of ['paint', 'trim']) flush(this.cars[k][part], Math.min(n[k], this.cars[k][part].instanceMatrix.count));
+    for (const k of Object.keys(nh)) for (const part of ['paint', 'trim']) flush(this.carsHi[k][part], nh[k]);
     flush(this.riders.paint, riders);
     flush(this.riders.trim, riders);
     if (this.night > 0.05) for (const q of this.lampList || []) pool(q.x + q.dx * 2, q.y + q.dy * 2, 0.16, 7.5, [1, 0.8, 0.5]);
@@ -603,11 +623,16 @@ export class Scene {
     this.stillRev = city.stillRev;
     this.stillAt = [p.x, p.y];
     const n = {};
+    const nh = {};
     for (const k of Object.keys(this.still)) n[k] = 0;
+    for (const k of Object.keys(this.stillHi)) nh[k] = 0;
     for (const v of city.still) {
-      const set = this.still[v.kind];
-      if (Math.hypot(v.x - p.x, v.y - p.y) > STILL_R || n[v.kind] >= set.paint.instanceMatrix.count) continue;
-      const i = n[v.kind]++;
+      const d = Math.hypot(v.x - p.x, v.y - p.y);
+      const fine = this.stillHi[v.kind];
+      const near = fine && d < STILL_HI_R && nh[v.kind] < fine.paint.instanceMatrix.count;
+      const set = near ? fine : this.still[v.kind];
+      if (d > STILL_R || (!near && n[v.kind] >= set.paint.instanceMatrix.count)) continue;
+      const i = near ? nh[v.kind]++ : n[v.kind]++;
       const bike = v.kind === 'scooter';
       Q.setFromEuler(E.set(bike ? 0.16 : 0, v.h, 0, 'YZX')); // 側柱停車
       M.compose(P.set(v.x, v.z || 0, -v.y), Q, ONE);
@@ -616,6 +641,7 @@ export class Scene {
       set.paint.setColorAt(i, C.setRGB(...rgb(v.color)));
     }
     for (const k of Object.keys(this.still)) for (const part of ['paint', 'trim']) flush(this.still[k][part], n[k]);
+    for (const k of Object.keys(this.stillHi)) for (const part of ['paint', 'trim']) flush(this.stillHi[k][part], nh[k]);
   }
 
   signals(city, dt) {
