@@ -1,6 +1,8 @@
 export const CSS = `
 .ts{position:absolute;inset:0;overflow:hidden;background:#1b2436;color:#fff;font-family:"Microsoft JhengHei","PingFang TC","Noto Sans TC",system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none;--ink:#15181f;--taxi:#ffc21a;--bad:#ff5a4d;--good:#25d98a}
+.ts{container-type:size}
 .ts *{box-sizing:border-box}
+.ts.paused .ts-hud,.ts.paused .ts-pad,.ts.paused .ts-tools{visibility:hidden}
 .ts canvas.ts-view{position:absolute;inset:0;width:100%!important;height:100%!important;display:block}
 .ts button{font:inherit;color:inherit;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .ts button:focus-visible{outline:3px solid #fff;outline-offset:2px}
@@ -58,15 +60,17 @@ export const CSS = `
 .ts-pad{position:absolute;inset:0;pointer-events:none;display:none}
 .ts.touch.play .ts-pad{display:block}
 .ts-pad>*{pointer-events:auto}
-.ts-stick{position:absolute;left:22px;bottom:30px;width:128px;height:128px;border-radius:50%;background:rgba(21,24,31,.42);box-shadow:inset 0 0 0 3px rgba(255,255,255,.35)}
-.ts-stick i{position:absolute;left:37px;top:37px;width:54px;height:54px;border-radius:50%;background:rgba(255,255,255,.85)}
-.ts-pad button{position:absolute;width:66px;height:66px;border-radius:50%;background:rgba(21,24,31,.62);box-shadow:inset 0 0 0 3px rgba(255,255,255,.4);font-size:16px;font-weight:800;padding:0}
+.ts-pad{--k:1}
+.ts-stick{position:absolute;left:calc(20px*var(--k));bottom:calc(26px*var(--k));width:calc(128px*var(--k));aspect-ratio:1;border-radius:50%;background:rgba(21,24,31,.36);box-shadow:inset 0 0 0 3px rgba(255,255,255,.35)}
+.ts-stick i{position:absolute;left:29%;top:29%;width:42%;height:42%;border-radius:50%;background:rgba(255,255,255,.85)}
+.ts-pad button{position:absolute;right:calc(var(--x)*var(--k));bottom:calc(var(--y)*var(--k));width:calc(var(--d)*var(--k));height:calc(var(--d)*var(--k));--d:66px;border-radius:50%;background:rgba(21,24,31,.55);box-shadow:inset 0 0 0 2px rgba(255,255,255,.4);font-size:16px;font-weight:800;padding:0}
 .ts-pad button.on{background:var(--taxi);color:var(--ink)}
-.ts-pad .p-a{right:20px;bottom:104px;width:82px;height:82px}
-.ts-pad .p-b{right:20px;bottom:24px}
-.ts-pad .p-c{right:112px;bottom:38px}
-.ts-pad .p-d{right:112px;bottom:118px}
-.ts-pad .p-e{right:112px;bottom:118px}
+.ts-pad .p-a{--x:14px;--y:100px;--d:80px}
+.ts-pad .p-b{--x:21px;--y:22px}
+.ts-pad .p-c,.ts-pad .p-e{--x:106px;--y:62px;background:rgba(255,194,26,.92);color:var(--ink)}
+.ts-pad .p-d{--x:106px;--y:140px}
+.ts-pad .p-f{--x:21px;--y:192px}
+@container (max-width:350px){.ts-pad{--k:.84}}
 .ts-tools{position:absolute;top:104px;right:16px;display:flex;gap:8px;pointer-events:auto}
 .ts-tools button{height:44px;padding:0 14px;border-radius:10px;background:rgba(21,24,31,.75);font-size:15px;font-weight:700}
 .ts:not(.touch) .ts-tools{top:14px;left:16px;right:auto}
@@ -74,8 +78,10 @@ export const CSS = `
 .ts:not(.touch) .ts-stars{grid-area:1/1}
 .ts:not(.touch) .ts-money{grid-area:1/2}
 .ts:not(.touch) .ts-clock{grid-area:2/1/auto/span 2}
-.ts.touch .ts-map{left:12px;top:12px;bottom:auto;width:118px}
-.ts.touch .ts-map canvas{width:118px;height:96px}
+.ts.touch .ts-map{left:12px;top:12px;bottom:auto;width:118px;pointer-events:auto}
+.ts.touch .ts-map canvas{width:100%;height:96px}
+.ts-map button{position:absolute;left:0;top:0;width:100%;height:96px;padding:0;border-radius:16px;background:none}
+.ts-map button span{position:absolute;right:5px;bottom:5px;padding:2px 7px;border-radius:7px;background:rgba(21,24,31,.82);font-size:12px;font-weight:700;text-shadow:none}
 .ts.touch .ts-street{font-size:13px}
 .ts.touch .ts-dot{display:none}
 .ts.touch .ts-speed{right:auto;left:50%;bottom:auto;top:12px;transform:translateX(-50%);text-align:center}
@@ -126,22 +132,47 @@ export const CSS = `
   .ts-menu{padding:18px 18px 24px;gap:14px}
   .ts-menu h1{font-size:36px}
   .ts-opt{padding:9px 11px}
-  .ts-job{top:132px;left:12px;right:12px;transform:none;max-width:none;justify-content:space-between;padding:8px 12px}
+  .ts-job{top:152px;left:12px;right:12px;transform:none;max-width:none;justify-content:space-between;padding:8px 12px}
   .ts-money{font-size:24px}
   .ts-clock{font-size:17px}
   .ts-stars{font-size:19px}
-  .ts-tools{top:84px;right:12px}
   .ts-top{right:12px}
   .ts-toasts{top:29%}
   .ts-toast{font-size:15px}
   .ts-toast.big{font-size:21px}
-  .ts.touch .ts-map{width:118px}
+  .ts.touch .ts-speed{left:auto;right:12px;top:92px;transform:none;text-align:right}
+  .ts.touch .ts-talk{bottom:16px}
 }
 @media (max-height:500px){
   .ts-menu{padding:14px 22px;gap:11px}
   .ts-menu h1{font-size:30px}
-  .ts-stick{bottom:18px;left:18px}
   .ts.touch .ts-prompt{bottom:22%}
+}
+@container (max-width:350px){
+  .ts.touch .ts-map{width:104px}
+  .ts.touch .ts-map canvas,.ts-map button{height:84px}
+  .ts-money{font-size:22px}
+  .ts-clock{font-size:15px}
+  .ts-stars{font-size:17px}
+  .ts.touch .ts-speed strong{font-size:32px}
+}
+/* 手機橫向：高度很矮，按鈕縮小、丟東西移到第二排、時速放到下方中央 */
+@container (max-height:360px){
+  .ts-pad{--k:.76}
+  .ts-pad .p-f{--x:106px;--y:140px}
+  .ts.touch .ts-map{width:96px}
+  .ts.touch .ts-map canvas,.ts-map button{height:68px}
+  .ts.touch .ts-hp{margin-top:6px}
+  .ts.touch .ts-street{margin-top:3px}
+  .ts.touch .ts-money{font-size:22px}
+  .ts.touch .ts-clock{font-size:15px}
+  .ts.touch .ts-stars{font-size:17px}
+  .ts.touch .ts-speed{left:50%;right:auto;top:auto;bottom:10px;transform:translateX(-50%);text-align:center}
+  .ts.touch .ts-speed strong{font-size:32px}
+  .ts.touch .ts-job{top:12px;left:50%;right:auto;transform:translateX(-50%);max-width:calc(100% - 320px);padding:6px 12px}
+  .ts.touch .ts-talk{left:50%;right:auto;bottom:10px;transform:translateX(-50%);width:min(420px,calc(100% - 320px));min-width:0;max-height:calc(100% - 20px);overflow:auto}
+  .ts.touch .ts-talk p{font-size:15px;margin:6px 0 8px}
+  .ts-hud:has(.ts-talk:not([hidden])) .ts-job{visibility:hidden}
 }
 @media (prefers-reduced-motion:reduce){.ts-toast,.ts-stars.hide b{animation:none}}
 `;

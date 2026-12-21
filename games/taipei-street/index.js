@@ -92,6 +92,7 @@ export function createTaipeiStreetGame(context) {
       }
       hud = new Hud(root, map, touch);
       root.insertBefore(hud.el, panel);
+      if (touch) add(hud.mapBox, mapKey);
       layout();
       await enter('menu');
     } catch (err) {
@@ -173,8 +174,8 @@ export function createTaipeiStreetGame(context) {
       enter('play').catch((err) => { if (!dead) fail(err); });
     });
     const tips = touch
-      ? [['左搖桿', '走路、轉向'], ['滑動右側', '轉頭看'], ['上車', '靠近停好的車'], ['交談', '走近路人按下'], ['光柱', '走進去接任務']]
-      : [['WASD', '走路、駕駛'], ['滑鼠', '轉頭看'], ['F', '上下車'], ['E', '跟路人說話'], ['Shift', '跑步'], ['空白鍵', '跳、手煞車'], ['H', '喇叭'], ['M', '大地圖'], ['光柱', '走進去接任務']];
+      ? [['左搖桿', '走路、轉向'], ['滑動右側', '轉頭看'], ['上車', '靠近停好的車'], ['交談', '走近路人按下'], ['揮拳、丟', '打架、丟東西'], ['光柱', '走進去接任務']]
+      : [['WASD', '走路、駕駛'], ['滑鼠', '轉頭看'], ['F', '上下車'], ['E', '跟路人說話'], ['Q、左鍵', '揮拳'], ['G、右鍵', '丟東西'], ['Shift', '跑步'], ['空白鍵', '跳、手煞車'], ['H', '喇叭'], ['M', '大地圖'], ['光柱', '走進去接任務']];
     const help = el('div', 'ts-keys');
     for (const [k, v] of tips) add(help, el('b', '', k), el('span', '', v));
     add(panel, add(
@@ -333,6 +334,30 @@ export function createTaipeiStreetGame(context) {
         if (d.at) scene.wreckage.thud(d.at);
         scene.shake = Math.min(1, 0.3 + d.force * 0.06);
         break;
+      case 'wreck': { // 別台車在撞：越遠越小聲
+        const d2 = Math.hypot(d.at.x - city.player.x, d.at.y - city.player.y);
+        if (d2 > 90) break;
+        audio.play('crash', d.force / (1 + d2 / 14));
+        scene.wreckage.crash(d);
+        break;
+      }
+      case 'thud':
+        if (Math.hypot(d.at.x - city.player.x, d.at.y - city.player.y) > 60) break;
+        audio.play('bump');
+        scene.wreckage.thud(d.at);
+        break;
+      case 'swing':
+        audio.play('swing');
+        break;
+      case 'smack':
+        audio.play('smack', d.heavy ? 14 : 5);
+        if (d.at) scene.wreckage.pop(d.at, d.heavy);
+        scene.shake = Math.max(scene.shake, d.me ? 0.7 : d.heavy ? 0.5 : 0.25);
+        break;
+      case 'clunk':
+        audio.play('clunk');
+        scene.wreckage.pop(d.at, false);
+        break;
       case 'broken':
         hud.toast('車子拋錨了', 'bad');
         break;
@@ -424,6 +449,7 @@ export function createTaipeiStreetGame(context) {
     onScore(Math.round(city.money));
     audio.update(city, dt);
     hud.update(city, scene, dt);
+    if (touch) fitPad();
   }
 
   let last = 0;
@@ -489,6 +515,14 @@ export function createTaipeiStreetGame(context) {
     } catch { /* 指標已放開 */ }
   };
   const onUp = (e) => { if (held?.id === e.pointerId) held = null; };
+  // 游標鎖定後：左鍵揮拳、右鍵丟東西
+  const onButton = (e) => {
+    if (mode !== 'play' || document.pointerLockElement !== canvas) return;
+    if (e.button === 0) city.brawl.punch();
+    else if (e.button === 2) city.brawl.toss();
+  };
+  canvas.addEventListener('mousedown', onButton);
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('pointerdown', onDown);
   window.addEventListener('pointermove', onMove);
   window.addEventListener('pointerup', onUp);
@@ -503,6 +537,8 @@ export function createTaipeiStreetGame(context) {
       if (e.code === 'KeyF') city.interact();
       else if (e.code === 'KeyE') talkKey();
       else if (e.code === 'KeyH') city.horn();
+      else if (e.code === 'KeyQ') city.brawl.punch();
+      else if (e.code === 'KeyG') city.brawl.toss();
       else if (e.code === 'KeyM') openMap();
       else if (city.chat && /^Digit[1-9]$/.test(e.code)) {
         const id = hud.pickNth(Number(e.code.slice(5)) - 1);
@@ -533,7 +569,7 @@ export function createTaipeiStreetGame(context) {
     y /= L;
     stick.x = Math.abs(x) < 0.12 ? 0 : x;
     stick.y = Math.abs(y) < 0.12 ? 0 : -y;
-    knob.style.transform = `translate(${x * 38}px,${y * 38}px)`;
+    knob.style.transform = `translate(${x * r.width * 0.3}px,${y * r.width * 0.3}px)`;
   };
   stickBox.addEventListener('pointerdown', (e) => {
     stickId = e.pointerId;
@@ -572,31 +608,47 @@ export function createTaipeiStreetGame(context) {
   const enterKey = padKey('p-c', '上車', () => city?.interact());
   const horn = padKey('p-d', '喇叭', () => city?.horn());
   const talkPad = padKey('p-e', '交談', talkKey);
+  const punchPad = padKey('p-a', '揮拳', () => city?.brawl.punch());
+  const tossPad = padKey('p-f', '丟', () => city?.brawl.toss());
+  let padMode = '';
   function syncPad() {
-    const driving = Boolean(city?.player.car);
-    for (const b of [gas, brake, horn]) b.hidden = !driving;
-    jump.hidden = driving;
-    talkPad.hidden = driving;
-    enterKey.textContent = driving ? '下車' : '上車';
+    padMode = '';
     pad.gas = pad.brake = 0;
+    fitPad();
+  }
+  /** 只留用得到的按鈕：上車、交談走近才出現，對話時全部收起 */
+  function fitPad() {
+    const next = city?.chat ? 'chat' : city?.player.car ? 'drive' : hud?.near ? 'enter' : hud?.talkable ? 'talk' : 'walk';
+    if (next === padMode) return;
+    padMode = next;
+    const on = { drive: [gas, brake, horn, enterKey], enter: [jump, punchPad, tossPad, enterKey], talk: [jump, punchPad, tossPad, talkPad], walk: [jump, punchPad, tossPad], chat: [] }[next];
+    for (const b of [gas, brake, jump, enterKey, horn, talkPad, punchPad, tossPad]) {
+      b.hidden = !on.includes(b);
+      if (b.hidden) b.classList?.remove('on');
+    }
+    stickBox.hidden = next === 'chat';
+    enterKey.textContent = next === 'drive' ? '下車' : '上車';
   }
   syncPad();
-  const mapKey = el('button', '', touch ? '地圖' : '地圖 M', { type: 'button' });
+  const mapKey = add(el('button', '', '', { type: 'button', 'aria-label': '開大地圖' }), el('span', '', touch ? '地圖' : '地圖 M'));
   mapKey.addEventListener('click', openMap);
-  add(tools, mapKey);
+  if (!touch) add(tools, mapKey); // 觸控版改成點小地圖
 
   return {
     start() {
+      root.classList?.remove('paused');
       if (!net) boot();
       else enter('menu').catch(fail);
     },
     pause() {
+      root.classList?.add('paused');
       release();
       unlock();
       loop.pause();
       audio.stop();
     },
     resume() {
+      root.classList?.remove('paused');
       if (mode === 'play' || mode === 'map') audio.start();
       loop.resume();
     },

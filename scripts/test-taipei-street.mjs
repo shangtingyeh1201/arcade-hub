@@ -7,11 +7,13 @@ import assert from 'node:assert/strict';
 import { buildGraph } from '../games/taipei-commute/map/graph.js';
 import { along } from '../games/taipei-commute/map/geom.js';
 import { toXY } from '../games/taipei-commute/map/projection.js';
-import { Roads } from '../games/taipei-street/city/roads.js';
+import { Roads, beside } from '../games/taipei-street/city/roads.js';
 import { Blocks, cellOf, insidePoly } from '../games/taipei-street/city/blocks.js';
 import { City } from '../games/taipei-street/sim/city.js';
 import { makeRide } from '../games/taipei-street/sim/cars.js';
 import { CATEGORIES, assign } from '../games/taipei-street/city/shops.js';
+import { ITEMS, stamina } from '../games/taipei-street/sim/fight.js';
+import { velocity } from '../games/taipei-street/sim/shove.js';
 import { severity } from '../games/taipei-street/sim/peds.js';
 import { wound } from '../games/taipei-street/sim/damage.js';
 import { STARTS, DAY } from '../games/taipei-street/config.js';
@@ -347,11 +349,209 @@ ok('闖紅燈會被舉發，綠燈通過不會');
   c.contact();
   const q = c.people.list.find((o) => o.helmet);
   assert(q && q.down > 0 && !c.traffic.list.includes(v), '騎士沒有摔落');
+  for (let i = 0; i < 8 * 30; i++) c.tumble(DT);
   const s = c.loose.find((o) => o.fallen);
   assert(s && c.still.includes(s) && s.dents.length);
   for (let i = 0; i < 25 * 30; i++) c.people.step(q, DT);
   assert(q.dead || (q.down <= 0 && Number.isFinite(q.x + q.y)));
   ok('撞翻機車：騎士摔落，機車倒在路上');
+}
+
+// 撞開車輛：追撞往前滑、側撞翻車、路邊停車被推走、成排機車連環倒，駕駛會下車
+{
+  const quiet = () => {
+    const c = make({ start: STARTS[1] });
+    const car = drive(c, graph.edges.find(straight), 30, 'car', 16);
+    c.traffic.list = [];
+    c.people.list = c.peds = [];
+    c.pedMax = c.trafficMax = 0;
+    for (const cell of c.near) cell.parked = [];
+    c.listParked();
+    return [c, car];
+  };
+  const settle = (c) => {
+    for (let i = 0; i < 15 * 30 && c.sliding.length; i++) c.tumble(DT);
+    assert(!c.sliding.length, '車一直停不下來');
+  };
+  const put = (c, car, kind, f, turn = 0) => {
+    const v = makeRide(kind, car.x + car.hx * f, car.y + car.hy * f, car.z, car.h + turn, '#c00');
+    v.id = 1;
+    return v;
+  };
+  let [c, car] = quiet();
+  let v = put(c, car, 'taxi', 4.3);
+  c.traffic.list = [v];
+  c.contact();
+  assert(c.sliding.includes(v) && !c.traffic.list.length && car.v < 9, `追撞 ${car.v}`);
+  const [x0, y0] = [v.x, v.y];
+  settle(c);
+  const far = Math.hypot(v.x - x0, v.y - y0);
+  assert(far > 3 && far < 40 && !v.tip && c.loose.includes(v), `滑行 ${far}`);
+  assert.equal(c.people.list.length, 1, '駕駛沒有下車');
+  assert(['angry', 'stare'].includes(c.people.list[0].act));
+
+  [c, car] = quiet();
+  v = put(c, car, 'car', 3.1, Math.PI / 2);
+  c.traffic.list = [v];
+  c.contact();
+  settle(c);
+  assert(Math.abs(v.tip) > 1.5 && v.dead, `側撞沒有翻車 ${v.tip}`);
+  Object.assign(c.player, { car: null, x: v.x + 2, y: v.y });
+  assert.notEqual(c.reachable(), v, '翻倒的車不能開');
+
+  [c, car] = quiet();
+  v = Object.assign(put(c, car, 'car', 4.3), { static: true });
+  c.near[0].parked = [v];
+  c.listParked();
+  car.v = 9;
+  c.contact();
+  assert(c.sliding.includes(v) && !c.near[0].parked.length);
+  settle(c);
+  assert.equal(c.people.list.length, 0, '停放的車裡不該有人');
+
+  [c, car] = quiet();
+  const row = Array.from({ length: 6 }, (_, i) => Object.assign(put(c, car, 'scooter', 2.5 + i * 0.78, Math.PI / 2), { static: true }));
+  c.near[0].parked = [...row];
+  c.listParked();
+  c.contact();
+  settle(c);
+  assert(row.filter((q) => q.fallen).length >= 4, `只倒了 ${row.filter((q) => q.fallen).length} 台`);
+  assert(c.still.every((q) => Number.isFinite(q.x + q.y + q.z + q.h)));
+  ok(`追撞滑行 ${far.toFixed(0)} 公尺、側撞會翻車、成排機車倒了 ${row.filter((q) => q.fallen).length} 台，駕駛會下車理論`);
+}
+
+// 車道上的人：突然走出來會被車撞，依號誌過馬路的不會
+{
+  const lane = (legal) => {
+    const c = make({ start: STARTS[1] });
+    const [q] = c.people.list;
+    c.pedMax = c.trafficMax = 0;
+    const v = c.traffic.list.find((o) => o.edge && !o.conn && o.v > 5 && o.len > 3 && o.edge.len - o.s > 45);
+    c.traffic.list = [v];
+    c.people.list = c.peds = [q];
+    v.v = 9;
+    Object.assign(q, { x: v.x + v.hx * 14, y: v.y + v.hy * 14, z: v.z || 0, act: legal ? null : 'stare', actT: 99, idle: true, goal: legal ? { x: v.x + v.hx * 14, y: v.y + v.hy * 14, cross: 1, go: true, seg: q.seg } : null, down: 0, jump: 0 });
+    c.traffic.list[0].id = 1;
+    for (let i = 0; i < 90 && !(q.down > 0); i++) {
+      if (legal) Object.assign(q.goal, { x: q.x + 5, y: q.y });
+      const at = [q.x, q.y];
+      c.people.step(q, DT);
+      [q.x, q.y] = at;
+      c.traffic.update(DT);
+      c.runOver();
+    }
+    return { c, q, v };
+  };
+  const bad = lane(false);
+  assert(bad.q.down > 0 && bad.q.by === 'car', '走上車道沒有被撞');
+  assert(bad.v.hitT > 0 && bad.v.say && bad.c.police.stars === 0 && bad.c.stats.kills === 0, '不該算在玩家頭上');
+  const good = lane(true);
+  assert(!(good.q.down > 0), '依號誌過馬路的人被撞了');
+  // 玩家自己站在車道上
+  const { c, v } = lane(true);
+  c.people.list = c.peds = [];
+  Object.assign(v, { v: 10, hitT: 0 });
+  Object.assign(c.player, { x: v.x + v.hx * 2.4, y: v.y + v.hy * 2.4, z: v.z || 0, vx: 0, vy: 0, hp: 100 });
+  c.sync();
+  c.contact();
+  assert(c.player.hp < 60 && c.player.down > 0, `玩家沒有被撞倒 ${c.player.hp}`);
+  const from = [c.player.x, c.player.y];
+  for (let i = 0; i < 20; i++) c.walk(DT, { fwd: 1 });
+  assert(Math.hypot(c.player.x - from[0], c.player.y - from[1]) > 1.5, '被撞後沒有飛出去');
+  assert(!c.brawl.punch() && !c.reachable());
+  for (let i = 0; i < 60; i++) c.walk(DT, {});
+  assert(!(c.player.down > 0));
+  ok('突然走上車道會被車撞，依號誌過馬路不會；玩家被撞會倒地再爬起來');
+}
+
+// 打架與丟東西
+{
+  const c = make({ start: STARTS[1] });
+  const p = c.player;
+  const q = c.people.list[0];
+  c.people.list = c.peds = [q];
+  c.traffic.list = [];
+  c.pedMax = c.trafficMax = 0;
+  const kinds = [];
+  c.emit = (k) => kinds.push(k);
+  const face = (d = 1.2) => {
+    p.pitch = 0;
+    Object.assign(q, { x: p.x + Math.cos(p.h) * d, y: p.y + Math.sin(p.h) * d, z: p.z, down: 0, stun: 0 });
+  };
+  const run = (sec, f = () => {}) => {
+    for (let i = 0; i < sec * 30; i++) {
+      c.brawl.update(DT);
+      c.people.step(q, DT);
+      f(i);
+    }
+  };
+  Object.assign(q, { trait: 'tough', build: 'muscle', age: 'adult', tall: 1, act: null, goal: null, jump: 0 });
+  face();
+  assert(c.brawl.punch() && !c.brawl.punch(), '出拳要有間隔');
+  run(0.3);
+  assert(q.hp < stamina(q) && kinds.includes('smack') && c.police.heat > 0, '沒有打到');
+  assert.equal(q.act, 'fight', '流氓應該還手');
+  p.hp = 100;
+  run(6);
+  assert(p.hp < 100 && Math.hypot(q.x - p.x, q.y - p.y) < 2, `對方沒有打到玩家 ${p.hp}`);
+  // 連打到昏倒；不會出人命，之後會自己爬起來
+  let n = 0;
+  for (; n < 30 && !(q.down > 0); n++) {
+    p.hp = 100;
+    face(1.1);
+    c.brawl.cool = 0;
+    c.brawl.punch();
+    run(0.2);
+  }
+  assert(q.down > 0 && !q.dead && c.stats.ko === 1 && n >= 3, `${n} 拳`);
+  run(20);
+  assert(q.down <= 0 && !q.dead);
+  // 膽小的人只會逃
+  Object.assign(q, { trait: 'shy', build: 'avg', act: null, hp: undefined, limp: 0, mood: { anger: 0, fear: 0, joy: 0 } });
+  p.h = 0;
+  face();
+  c.brawl.cool = 0;
+  c.rng = () => 0.5;
+  c.brawl.punch();
+  run(0.3);
+  assert.equal(q.act, 'flee');
+  // 背對或太遠打不到
+  const hp = q.hp;
+  face(3);
+  c.brawl.cool = 0;
+  c.brawl.punch();
+  c.brawl.update(0.2);
+  assert.equal(q.hp, hp);
+  // 丟東西：砸中 6 公尺外的人；沒砸中會落地並消失
+  const open = c.near.flatMap((cell) => cell.segs).find((s) => s.rank >= 3 && !s.elev && s.length > 60) || graph.edges.find(straight).seg;
+  const mid = beside(open, open.length / 2, 0);
+  Object.assign(p, { x: mid.x, y: mid.y, z: 0, h: Math.atan2(mid.hy, mid.hx), vx: 0, vy: 0 });
+  c.near.forEach((cell) => { cell.parked = []; });
+  c.listParked();
+  for (const item of ITEMS) {
+    face(6);
+    Object.assign(q, { hp: undefined, act: null, stun: 0, z: 0 });
+    c.brawl.cool = 0;
+    c.brawl.next = ITEMS.indexOf(item);
+    c.brawl.toss();
+    for (let i = 0; i < 30; i++) c.brawl.update(DT);
+    assert(q.hp < stamina(q), `${item.name} 沒有砸中`);
+  }
+  Object.assign(q, { x: p.x + 80 });
+  c.brawl.cool = 0;
+  c.brawl.toss();
+  for (let i = 0; i < 5 * 30; i++) c.brawl.update(DT);
+  assert(c.brawl.items.length && c.brawl.items.every((o) => o.rest > 0 && Number.isFinite(o.x + o.y + o.z)), '東西沒有落地');
+  for (let i = 0; i < 20 * 30; i++) c.brawl.update(DT);
+  assert.equal(c.brawl.items.length, 0);
+  // 砸車：駕駛停下來罵人
+  const v = Object.assign(makeRide('taxi', p.x + Math.cos(p.h) * 7, p.y + Math.sin(p.h) * 7, 0, p.h, '#fc0'), { id: 1 });
+  c.traffic.list = [v];
+  c.brawl.toss();
+  for (let i = 0; i < 40; i++) c.brawl.update(DT);
+  assert(v.sayT > 0 && v.hitT > 0, '砸車沒有反應');
+  assert(Math.hypot(...velocity(v)) === 0);
+  ok(`打架：${n} 拳打昏、流氓會還手、膽小的會逃；${ITEMS.length} 種東西都砸得到人，也能砸車`);
 }
 
 // 跟路人對話：開場、聊天、問路設定導航、嗆人後對方追罵、撞過的人要求賠錢

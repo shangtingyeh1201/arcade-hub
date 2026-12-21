@@ -4,6 +4,18 @@ import { RIDES } from '../config.js';
 
 const weight = (s) => s.len * [0.2, 0.35, 0.9, 1.4, 1.6, 1.2, 0][s.rank];
 
+/**
+ * 駕駛有沒有注意到車道上的人。依號誌過馬路或倒在地上的人一定會讓；
+ * 突然走上車道的，要站一會兒才會被看到，半數駕駛分心，靠很近才踩煞車。
+ */
+export function notices(v, o) {
+  if (o.legal || o.down > 0) return true;
+  const d = Math.abs(o.x - v.x) + Math.abs(o.y - v.y);
+  if (v.v > 2.5 && d < v.len / 2 + 1) return false; // 已經煞不住了
+  const near = d < v.len / 2 + 0.4 + v.v * 0.45;
+  return near || (o.roadT > 1.6 && v.id % 2 === 0);
+}
+
 /** 沿用通勤機車的車流 AI，改成圍繞玩家隨機生成，並補上高架高度 */
 export class CityTraffic extends Traffic {
   constructor(world) {
@@ -63,7 +75,7 @@ export class CityTraffic extends Traffic {
       return;
     }
     const high = v.z > 1 || this.w.player.z > 1;
-    super.drive(v, dt, high ? things.filter((o) => Math.abs((o.z || 0) - (v.z || 0)) < 3) : things);
+    super.drive(v, dt, things.filter((o) => (!high || Math.abs((o.z || 0) - (v.z || 0)) < 3) && (!o.isPed || notices(v, o))));
   }
 
   pose(v) {

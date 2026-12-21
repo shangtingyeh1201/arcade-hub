@@ -1,4 +1,5 @@
 import * as THREE from '../../../vendor/three.module.min.js';
+import { ARM_OUT, BONE, joints } from './skeleton.js';
 
 /**
  * 人物網格與材質。所有人共用一張資料貼圖：每列一人，
@@ -7,6 +8,56 @@ import * as THREE from '../../../vendor/three.module.min.js';
 export const BONE_COUNT = 18; // 17 根骨頭加 1 個手持物
 export const WIDTH = 64;
 export const PARAM = BONE_COUNT * 3;
+export const GRIP = PARAM + 9; // 右手與左手的握拳程度
+
+/**
+ * 握拳：以手腕為原點，u 沿手指、t 朝拇指、n 朝手背。
+ * 三個指節由指尖往掌根依序彎曲，拇指再收到側面。著色器與第一人稱的手臂共用。
+ */
+const KNUCKLES = [[0.148, -0.024, 0.95], [0.116, -0.017, 1.55], [0.083, -0.012, 1.3]];
+const THUMB = [0.034, -0.01, 1.05];
+const WRIST = Object.fromEntries(['m', 'f'].map((k) => [k, joints(k)[7]]));
+const DIR = [-Math.cos(ARM_OUT), Math.sin(ARM_OUT)]; // 手指方向的 y、z
+const step = (a, b, v) => {
+  const k = Math.max(0, Math.min(1, (v - a) / (b - a)));
+  return k * k * (3 - 2 * k);
+};
+/** 與著色器相同的計算，回傳 [u, t, n] 與法線 */
+export function clench([u, t, n], [nu, nt, nn], grip) {
+  const thumb = step(0.04, 0.05, t) * step(0.015, 0.045, u);
+  for (const [ju, jn, a0] of KNUCKLES) {
+    const a = a0 * grip * (1 - thumb) * step(ju - 0.009, ju + 0.009, u);
+    const [c, s] = [Math.cos(a), Math.sin(a)];
+    [u, n] = [ju + (u - ju) * c + (n - jn) * s, jn - (u - ju) * s + (n - jn) * c];
+    [nu, nn] = [nu * c + nn * s, nn * c - nu * s];
+  }
+  const a = THUMB[2] * grip * thumb;
+  const [c, s] = [Math.cos(a), Math.sin(a)];
+  [t, n] = [THUMB[0] + (t - THUMB[0]) * c + (n - THUMB[1]) * s, THUMB[1] - (t - THUMB[0]) * s + (n - THUMB[1]) * c];
+  [nt, nn] = [nt * c + nn * s, nn * c - nt * s];
+  return [[u, t, n], [nu, nt, nn]];
+}
+const f = (v) => v.toFixed(4);
+const CLENCH = /* glsl */`
+float side = sign(bp.z);
+float grip = side > 0.0 ? cell(${GRIP}).x : cell(${GRIP}).y;
+if (grip > 0.01 && abs(bp.z) > 0.38) {
+  float wy = mix(${f(WRIST.m[1])}, ${f(WRIST.f[1])}, step(0.1, vMore.y)), wz = mix(${f(WRIST.m[2])}, ${f(WRIST.f[2])}, step(0.1, vMore.y));
+  vec2 q = vec2(pp.y - wy, abs(pp.z) - wz), dir = vec2(${f(DIR[0])}, ${f(DIR[1])}), out2 = vec2(dir.y, -dir.x);
+  float t = pp.x - ${f(WRIST.m[0])};
+  vec2 k = vec2(dot(q, dir), dot(q, out2));
+  vec2 bq = vec2(bn.y, bn.z * side), kn = vec2(dot(bq, dir), dot(bq, out2));
+  float thumb = smoothstep(0.04, 0.05, t) * smoothstep(0.015, 0.045, k.x), a, c, s;
+${KNUCKLES.map(([u, n, a]) => `  a = ${f(a)} * grip * (1.0 - thumb) * smoothstep(${f(u - 0.009)}, ${f(u + 0.009)}, k.x); c = cos(a); s = sin(a);
+  k = vec2(${f(u)}, ${f(n)}) + mat2(c, -s, s, c) * (k - vec2(${f(u)}, ${f(n)})); kn = mat2(c, -s, s, c) * kn;`).join('\n')}
+  a = ${f(THUMB[2])} * grip * thumb; c = cos(a); s = sin(a);
+  vec2 h = vec2(${f(THUMB[0])}, ${f(THUMB[1])}) + mat2(c, -s, s, c) * (vec2(t, k.y) - vec2(${f(THUMB[0])}, ${f(THUMB[1])}));
+  vec2 hn = mat2(c, -s, s, c) * vec2(bn.x, kn.y);
+  q = dir * k.x + out2 * h.y; bq = dir * kn.x + out2 * hn.y;
+  pp = vec3(${f(WRIST.m[0])} + h.x, wy + q.x, side * (wz + q.y));
+  bn = vec3(hn.x, bq.x, side * bq.y);
+}
+`;
 
 const VERT_HEAD = /* glsl */`
 attribute float aId;
@@ -36,6 +87,7 @@ vBn = nrm.xyz;
   pp += vec3(-0.004, -0.011, 0.0) * jaw * vFace.w;
 #endif
 vMix = vec3(nrm.w, fat.w, fit.w);
+${CLENCH}
 vec4 r0 = vec4(0.0), r1 = vec4(0.0), r2 = vec4(0.0);
 for (int i = 0; i < 4; i++) {
   float w = weight[i];
@@ -349,6 +401,61 @@ export async function loadPeople(kit, scene) {
     parts[q.name] = kit.part(attrs, new THREE.BufferAttribute(new Uint16Array(buf, base + q.at.I, q.i), 1), KIND(part), scene);
   }
   return parts;
+}
+
+/**
+ * 第一人稱的右手臂：從人體模型取出右側的手與袖子，握拳後攤成一般幾何。
+ * 拳心在原點，-z 朝前、+y 朝拇指。
+ */
+export function armShape(parts, skin, cloth) {
+  const [, wy, wz] = WRIST.m;
+  const wx = WRIST.m[0];
+  const pos = [];
+  const nor = [];
+  const col = [];
+  const idx = [];
+  const tint = [new THREE.Color(skin), new THREE.Color(cloth)];
+  for (const [name, fit, color] of [['m_hand_hi', 0, tint[0]], ['m_top-long_hi', 0.6, tint[1]]]) {
+    const g = parts[name].mesh.geometry;
+    const { position: P, nrm: N, fit: F, bone: SI, weight: SW } = g.attributes;
+    const onArm = (i) => { // 手臂骨頭佔大部分權重的頂點才要
+      let w = 0;
+      for (let k = 0; k < 4; k++) if (SI.array[i * 4 + k] >= BONE.armR && SI.array[i * 4 + k] <= BONE.handR) w += SW.array[i * 4 + k];
+      return w > 150;
+    };
+    const map = new Map();
+    const at = (i) => {
+      if (map.has(i)) return map.get(i);
+      const [x, y, z] = [P.getX(i) / 16000 + F.getX(i) * fit * 0.127 - wx, P.getY(i) / 16000 + F.getY(i) * fit * 0.127 - wy, P.getZ(i) / 16000 + F.getZ(i) * fit * 0.127 - wz];
+      const split = (a, b, c) => [b * DIR[0] + c * DIR[1], a, b * DIR[1] - c * DIR[0]];
+      let q = split(x, y, z);
+      let n = split(N.getX(i), N.getY(i), N.getZ(i));
+      if (name === 'm_hand_hi') [q, n] = clench(q, n, 1);
+      const back = 0.075 - q[0];
+      pos.push(q[2] + 0.02, q[1] - 0.005, back > 0.3 ? 0.3 + (back - 0.3) * 2 : back); // 袖子往後加長，出拳時才不會看到斷面
+      nor.push(n[2], n[1], -n[0]);
+      const o = 0.35 + 0.65 * Math.max(0, N.getW(i));
+      col.push(color.r * o, color.g * o, color.b * o);
+      map.set(i, pos.length / 3 - 1);
+      return pos.length / 3 - 1;
+    };
+    const I = g.index.array;
+    for (let k = 0; k < I.length; k += 3) {
+      if ([0, 1, 2].every((c) => P.getZ(I[k + c]) > 0 && onArm(I[k + c]))) idx.push(at(I[k]), at(I[k + 1]), at(I[k + 2]));
+    }
+  }
+  const make = (s) => {
+    const g = new THREE.BufferGeometry();
+    const flip = (a) => a.map((v, i) => (i % 3 ? v : v * s));
+    g.setAttribute('position', new THREE.Float32BufferAttribute(flip(pos), 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(flip(nor), 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2));
+    const order = s > 0 ? idx : idx.flatMap((v, i) => (i % 3 ? [] : [v, idx[i + 2], idx[i + 1]]));
+    g.setIndex(order);
+    return g;
+  };
+  return [make(1), make(-1)];
 }
 
 /** 把一般幾何體轉成掛在單一骨頭上的部位 */

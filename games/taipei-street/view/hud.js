@@ -23,7 +23,7 @@ export class Hud {
     this.canvas = el('canvas');
     this.hp = el('i');
     this.street = el('div', 'ts-street');
-    const box = add(el('div', 'ts-map'), this.canvas, add(el('div', 'ts-hp'), this.hp), this.street);
+    const box = this.mapBox = add(el('div', 'ts-map'), this.canvas, add(el('div', 'ts-hp'), this.hp), this.street);
     this.speed = el('strong');
     this.light = el('span', 'ts-light');
     this.carName = el('span', '', '', { style: 'margin:0' });
@@ -153,9 +153,10 @@ export class Hud {
     this.arrestBar.style.transform = `scaleX(${Math.min(1, a)})`;
 
     const near = city.reachable();
-    const who = !near && !c && !city.chat ? city.talkable() : null;
+    const who = !near && !c && !city.chat && !(p.guard > 0) ? city.talkable() : null;
     this.talkable = who;
-    this.show(this.prompt, Boolean(near) || Boolean(c?.dead) || Boolean(who));
+    this.near = near;
+    this.show(this.prompt, Boolean(c?.dead) || (!this.touch && Boolean(near || who))); // 觸控版由按鈕提示
     if (near || c?.dead) this.ask(near ? (near.kind === 'scooter' ? '騎上機車' : `開${RIDES[near.kind].name}`) : '下車');
     else if (who) this.ask(`跟${title(who)}說話`, 'E');
 
@@ -178,10 +179,10 @@ export class Hud {
   }
 
   mini(city) {
-    const w = this.touch ? 118 : 196;
-    const h = this.touch ? 96 : 150;
+    const w = this.canvas.clientWidth || 118; // 大小由樣式決定
+    const h = this.canvas.clientHeight || 96;
     const r = Math.min(2, window.devicePixelRatio || 1);
-    if (this.canvas.width !== w * r) {
+    if (this.canvas.width !== Math.floor(w * r)) {
       this.canvas.width = w * r;
       this.canvas.height = h * r;
     }
@@ -191,7 +192,7 @@ export class Hud {
   }
 
   speech(city, scene) {
-    const talk = [...city.peds, ...city.traffic.list].filter((q) => q.sayT > 0 && Math.hypot(q.x - city.player.x, q.y - city.player.y) < 28).slice(0, SAYS);
+    const talk = [...city.peds, ...city.traffic.list, ...city.sliding].filter((q) => q.sayT > 0 && Math.hypot(q.x - city.player.x, q.y - city.player.y) < 28).slice(0, SAYS);
     this.says.forEach((n, i) => {
       const q = talk[i];
       let at = q && scene.project(q.x, q.y, (q.z || 0) + (q.down > 0 ? 0.9 : 2));

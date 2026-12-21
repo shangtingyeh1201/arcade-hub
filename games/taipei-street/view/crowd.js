@@ -1,6 +1,6 @@
 import * as THREE from '../../../vendor/three.module.min.js';
 import { joints, PARENT, BONE, ARM_OUT, THIGH, SHIN } from './skeleton.js';
-import { PeopleKit, loadPeople, rigidPart, WIDTH, PARAM } from './people.js';
+import { PeopleKit, loadPeople, rigidPart, WIDTH, PARAM, GRIP } from './people.js';
 
 const { sin, cos, abs, min, max, PI } = Math;
 const clamp = (v, a, b) => max(a, min(b, v));
@@ -163,7 +163,7 @@ export class Crowd {
     let nod = 0;
     if (this.eye && dist < 9 && !v && !(q.down > 0)) {
       const a = wrap(Math.atan2(-(this.eye.z + q.y), this.eye.x - q.x) - q.h);
-      const care = q.act === 'talk' || q.act === 'stare' || q.act === 'angry' ? 1 : dist < 3.5 && rnd(5) < 0.6 ? 0.7 : 0;
+      const care = q.act === 'talk' || q.act === 'stare' || q.act === 'angry' || q.act === 'fight' ? 1 : dist < 3.5 && rnd(5) < 0.6 ? 0.7 : 0;
       if (abs(a) < 1.5) {
         yaw = clamp(a, -1.05, 1.05) * care;
         nod = clamp(Math.atan2(this.eye.y - q.z - 1.62 * q.tall, max(0.6, dist)), -0.4, 0.4) * care;
@@ -198,6 +198,8 @@ export class Crowd {
     const held = this.hold(q, city);
     if (held) this.write(o + PROP * 12, w[PROP].elements, [0, 0, 0]);
     this.looks(q, t, o + PARAM * 4, rnd, old);
+    q.grip = lerp(q.grip || 0, q.act === 'fight' && !(q.down > 0) ? 1 : 0, min(1, dt * 12));
+    this.kit.data[o + GRIP * 4] = this.kit.data[o + GRIP * 4 + 1] = q.grip;
     this.dress(q, row, fine, held, rnd);
   }
 
@@ -238,7 +240,7 @@ export class Crowd {
     const bend = lerp(0.22, 1.45, run);
     let R = [-wave * swing + 0.02, 0.11 + run * 0.08, 0.35, lerp(0.2, bend + max(0, -wave) * 0.28, go)];
     let L = [wave * swing + 0.02, 0.11 + run * 0.08, 0.35, lerp(0.2, bend + max(0, wave) * 0.28, go)];
-    const calm = !q.act && q.v < 0.25 && !(q.down > 0);
+    const calm = !q.act && !(q.stun > 0) && q.v < 0.25 && !(q.down > 0);
     switch (q.act) {
       case 'talk': {
         const beat = sin(t * 2.3 + id);
@@ -253,6 +255,17 @@ export class Crowd {
         L = [0.2, 0.4, 0.3, 1.0 + sin(t * 5) * 0.12, 0.3];
         lean += 0.13;
         break;
+      case 'fight': { // 雙拳護臉，出拳時手臂打直
+        const k = q.fist ? (q.fist.t < 0.17 ? ease(q.fist.t / 0.17) : ease(max(0, 1 - (q.fist.t - 0.17) / 0.25))) : 0;
+        const hop = sin(t * 7 + id) * 0.05;
+        const guard = [1.12 + hop, 0.1, 0.42, 2.3, 0.05];
+        const jab = [1.62, 0.04, 0.3, 0.12, 0];
+        R = guard.map((g0, i) => lerp(g0, jab[i], q.fist?.side === 0 ? k : 0));
+        L = guard.map((g0, i) => lerp(g0 - (i ? 0 : 0.1), jab[i], q.fist?.side === 1 ? k : 0));
+        lean += 0.12 + k * 0.12;
+        crouch = 0.05;
+        break;
+      }
       case 'film':
         R = [1.02, 0.05, 0.62, 1.12, -0.05];
         L = [1.0, 0.05, 0.72, 1.12, -0.05];
@@ -283,6 +296,12 @@ export class Crowd {
             L = [-0.16, 0.24, 0.35, 0.62, 0];
           }
         }
+    }
+    if (q.stun > 0) { // 挨打：上身後仰，手亂揮
+      const k = min(1, q.stun * 3.5);
+      lean -= 0.42 * k;
+      R = [lerp(R[0], 0.9, k), lerp(R[1], 0.75, k), R[2], lerp(R[3], 0.7, k), 0];
+      L = [lerp(L[0], 0.7, k), lerp(L[1], 0.8, k), L[2], lerp(L[3], 0.9, k), 0];
     }
     const br = sin(t * 1.7 + id) * 0.012;
     const hipYaw = wave * 0.1 * go;

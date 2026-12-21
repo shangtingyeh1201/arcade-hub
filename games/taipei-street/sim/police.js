@@ -3,6 +3,7 @@ import { overlap } from '../../taipei-commute/sim/collision.js';
 import { anyPath } from '../city/roads.js';
 import { OFFENSES, STARS } from '../config.js';
 import { makeRide, stepRide } from './cars.js';
+import { glide } from './shove.js';
 
 /** 關注度與警車。星數越多警車越多；離開視線一段時間就會放棄追查 */
 export class Police {
@@ -88,6 +89,13 @@ export class Police {
     const w = this.w;
     const p = w.player;
     const d = Math.hypot(p.x - c.x, p.y - c.y);
+    if (c.slide) { // 被撞開，等車停下來再追
+      if (glide(c, dt, w)) {
+        c.slide = null;
+        c.v = 0;
+      }
+      return;
+    }
     c.look -= dt;
     if (c.look <= 0) {
       c.look = 0.5;

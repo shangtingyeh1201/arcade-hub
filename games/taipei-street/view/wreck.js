@@ -197,6 +197,11 @@ export class Wreckage {
     for (let i = 0; i < 7; i++) this.puff({ p: [at.x, at.z + rand(0.2, 0.9), -at.y], v: [rand(-1, 1), rand(0.2, 0.7), rand(-1, 1)], life: rand(0.5, 1), size: rand(0.3, 0.5), kind: 'dust' });
   }
 
+  /** 拳頭或東西打中的小爆點 */
+  pop(at, hard) {
+    for (let i = 0; i < (hard ? 9 : 5); i++) this.puff({ p: [at.x, at.z, -at.y], v: [rand(-1.3, 1.3), rand(-0.3, 1.2), rand(-1.3, 1.3)], life: rand(0.18, 0.4), size: rand(0.07, hard ? 0.2 : 0.14), kind: 'dust' });
+  }
+
   puff(p) {
     if (this.puffs.length >= PUFFS) this.puffs.shift();
     this.puffs.push({ ...p, t: 0 });
@@ -221,8 +226,13 @@ export class Wreckage {
     const dt = Math.min(0.1, Math.max(0, city.time - (this.time ?? city.time)));
     this.time = city.time;
     const me = city.player;
-    for (const v of [me.car, ...city.loose, ...city.traffic.list]) {
+    for (const v of [me.car, ...city.loose, ...city.traffic.list, ...city.sliding]) {
       if (!v || Math.abs(v.x - me.x) + Math.abs(v.y - me.y) > 90) continue;
+      if (v.slide && Math.abs(v.slide.vx) + Math.abs(v.slide.vy) > 2.5) { // 輪胎或車身刮地
+        const at = [v.x + rand(-1, 1) * v.wid, (v.z || 0) + 0.12, -v.y + rand(-1, 1) * v.wid];
+        if (Math.random() < dt * 22) this.puff({ p: at, v: [rand(-0.4, 0.4), rand(0.2, 0.6), rand(-0.4, 0.4)], life: rand(0.6, 1.3), size: rand(0.3, 0.6), kind: 'dust' });
+        if (v.tip && Math.random() < dt * 60) this.puff({ p: at, v: [v.slide.vx * 0.5 + rand(-1, 1), rand(0.5, 2), -v.slide.vy * 0.5 + rand(-1, 1)], life: rand(0.2, 0.5), size: rand(0.012, 0.025), kind: 'spark' });
+      }
       const bad = v.hp != null && v.hp < 45 ? 1 - v.hp / 45 : v.wear > 0.5 ? 0.15 : -1;
       if (bad >= 0) this.smoke(v, dt, Math.min(1, bad));
     }

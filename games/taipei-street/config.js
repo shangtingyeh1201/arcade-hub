@@ -46,6 +46,9 @@ export const OFFENSES = {
   hitCar: { label: '擦撞車輛', heat: 12, fine: 250 },
   hitPed: { label: '撞到路人', heat: 34, fine: 900 },
   killPed: { label: '撞死路人', heat: 80, fine: 3000 },
+  assault: { label: '動手打人', heat: 13, fine: 300 },
+  tossPed: { label: '丟東西砸人', heat: 8, fine: 200 },
+  tossCar: { label: '丟東西砸車', heat: 7, fine: 200 },
   sidewalk: { label: '行駛人行道', heat: 6, fine: 150 }
 };
 export const STARS = [18, 42, 70, 105, 150];

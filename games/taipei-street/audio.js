@@ -50,6 +50,17 @@ export class StreetAudio extends CommuteAudio {
         this.beep(150, 0.2, { type: 'sawtooth', vol: Math.min(0.2, 0.05 + force * 0.015), to: 48 });
         if (force > 5) for (let i = 0; i < 6; i++) this.beep(2400 + Math.random() * 3200, 0.07, { type: 'triangle', vol: 0.035, at: 0.04 + Math.random() * 0.3 }); // 玻璃碎裂
         break;
+      case 'smack':
+        this.hiss(0.07, 0.42 + force * 0.02, 900);
+        this.beep(170, 0.11, { vol: 0.24, to: 60 });
+        break;
+      case 'swing':
+        this.hiss(0.12, 0.1, 1500);
+        break;
+      case 'clunk':
+        this.hiss(0.05, 0.22, 1400);
+        this.beep(320, 0.08, { type: 'triangle', vol: 0.1, to: 170 });
+        break;
       default:
         super.play(name);
     }

@@ -7,6 +7,8 @@ import { ChunkBuilder, areaGeometry, routeDots } from './chunks.js';
 import { vehicleGeometries, cockpit } from './models.js';
 import { Crowd } from './crowd.js';
 import { Mesher, rgb } from './mesher.js';
+import { Fists } from './fists.js';
+import { lift } from '../sim/shove.js';
 import { makeSky } from './sky.js';
 import { wreckable, dentable, setDents, Wreckage, crackedGlass, hood } from './wreck.js';
 
@@ -248,6 +250,7 @@ export class Scene {
     this.riders = set('rider', 60);
     this.lights = this.inst(new THREE.BoxGeometry(1, 1, 1), this.mats.glow, 420);
     this.crowd = new Crowd(this.scene, this.lite, this.lite ? 44 : 84);
+    this.fists = new Fists(this.scene, this.mats, this.crowd);
   }
 
   // ==================== 每格更新 ====================
@@ -417,6 +420,7 @@ export class Scene {
     this.camera(city, dt, look);
     this.vehicles(city);
     this.crowd.update(city, this.cam, this.bikers);
+    this.fists.update(city, this.cam, dt);
     this.wreckage.update(city, (this.h * this.ratio) / (2 * Math.tan((this.cam.fov * Math.PI) / 360)), lerp(0.25, 1, city.daylight));
     this.signals(city, dt);
     this.guides(city);
@@ -509,8 +513,10 @@ export class Scene {
     } else {
       const bob = Math.min(1, p.v / 3);
       const a = p.bob * 2.05;
-      cam.position.set(p.x, this.lag + 1.66 + Math.sin(a * 2) * 0.026 * bob + j(0), -p.y);
-      cam.rotation.set(p.pitch + j(1), p.h - Math.PI / 2 + Math.cos(a) * 0.003 * bob + j(2), Math.sin(a) * 0.004 * bob);
+      // 被撞倒：視線貼近地面並歪向一邊，再慢慢爬起來
+      this.fell = lerp(this.fell || 0, p.down > 0.35 ? 1 : 0, Math.min(1, dt * (p.down > 0.35 ? 9 : 5)));
+      cam.position.set(p.x, this.lag + 1.66 - this.fell * 1.2 + Math.sin(a * 2) * 0.026 * bob + j(0), -p.y);
+      cam.rotation.set(p.pitch + this.fell * 0.25 + j(1), p.h - Math.PI / 2 + Math.cos(a) * 0.003 * bob + j(2), Math.sin(a) * 0.004 * bob + this.fell * 0.75);
     }
     // 速度越快視野越寬，增加速度感
     const fov = (this.w < this.h ? 82 : 70) + (c && !look?.orbit ? clamp(Math.abs(c.v) - 6, 0, 28) * 0.3 : 0);
@@ -592,7 +598,7 @@ export class Scene {
     const flash = city.time % 0.8 < 0.4;
     const nh = Object.fromEntries(Object.keys(this.carsHi).map((k) => [k, 0]));
     const me = city.player;
-    for (const v of [...city.traffic.list, ...city.police.cars]) {
+    for (const v of [...city.traffic.list, ...city.police.cars, ...city.sliding]) {
       const fine = this.carsHi[v.kind];
       const near = fine && nh[v.kind] < fine.paint.instanceMatrix.count && Math.abs(v.x - me.x) + Math.abs(v.y - me.y) < HI_R;
       const set = near ? fine : this.cars[v.kind];
@@ -602,12 +608,13 @@ export class Scene {
       const roll = bike ? clamp((v.lastH == null ? 0 : Math.sin(v.h - v.lastH)) * -9, -0.35, 0.35) : 0;
       v.lastH = v.h;
       v.roll = lerp(v.roll || 0, roll, 0.12);
-      Q.setFromEuler(E.set(v.roll, v.h, v.pitch || 0, 'YZX'));
-      M.compose(P.set(v.x, v.z || 0, -v.y), Q, ONE);
+      Q.setFromEuler(E.set(v.tip || v.roll, v.h, v.pitch || 0, 'YZX'));
+      M.compose(P.set(v.x, (v.z || 0) + (v.tip ? lift(v) : 0), -v.y), Q, ONE);
       set.paint.setMatrixAt(i, M);
       set.trim.setMatrixAt(i, M);
       set.paint.setColorAt(i, C.setRGB(...rgb(v.color)));
       setDents(set, i, v);
+      if (v.slide && v.kind !== 'police') continue; // 失控的車：騎士已摔落，燈也不畫
       if (bike && this.crowd.parts && this.bikers.length < (this.lite ? 8 : 20) && Math.abs(v.x - me.x) + Math.abs(v.y - me.y) < HI_R) this.bikers.push(v);
       else if (bike) {
         this.riders.paint.setMatrixAt(riders, M);
@@ -666,8 +673,8 @@ export class Scene {
       if (d > STILL_R || (!near && n[v.kind] >= set.paint.instanceMatrix.count)) continue;
       const i = near ? nh[v.kind]++ : n[v.kind]++;
       const bike = v.kind === 'scooter';
-      Q.setFromEuler(E.set(v.fallen ? 1.36 : bike ? 0.16 : 0, v.h, 0, 'YZX')); // 側柱停車；被撞翻的倒在地上
-      M.compose(P.set(v.x, (v.z || 0) + (v.fallen ? 0.24 : 0), -v.y), Q, ONE);
+      Q.setFromEuler(E.set(v.tip || (bike ? 0.16 : 0), v.h, 0, 'YZX')); // 側柱停車；被撞翻的倒在地上
+      M.compose(P.set(v.x, (v.z || 0) + (v.tip ? lift(v) : 0), -v.y), Q, ONE);
       set.paint.setMatrixAt(i, M);
       set.trim.setMatrixAt(i, M);
       set.paint.setColorAt(i, C.setRGB(...rgb(v.color)));

@@ -126,8 +126,8 @@ export const GAMES = [
     orientation: 'any',
     controls: 'none',
     nativeGestures: true,
-    hint: 'WASD 移動或駕駛、滑鼠轉頭、F 上下車、E 跟路人說話、Shift 跑步、空白鍵跳躍或手煞車、H 喇叭、M 大地圖。走進光柱接任務。',
-    touchHint: '左下搖桿移動或轉向、滑動畫面右側轉頭，用右下按鈕上下車、交談、跳躍、踩油門、煞車與按喇叭，右上「地圖」開大地圖。走進光柱接任務。',
+    hint: 'WASD 移動或駕駛、滑鼠轉頭、F 上下車、E 跟路人說話、Q 揮拳、G 丟東西、Shift 跑步、空白鍵跳躍或手煞車、H 喇叭、M 大地圖。走進光柱接任務。',
+    touchHint: '左側搖桿移動，滑動畫面轉頭，走進光柱接任務',
     load: () => import('./taipei-street/index.js').then((m) => m.createTaipeiStreetGame)
   },
   {
