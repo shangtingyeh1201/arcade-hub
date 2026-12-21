@@ -630,12 +630,28 @@ export class Scene {
     }
     cam.rotation.y += look?.glance || 0;
     if (look?.orbit != null) { // 選單背景：從二樓高度緩緩掃視街道
-      const a = p.h - Math.PI / 2 + Math.sin(look.orbit * 0.09) * 0.55;
-      cam.position.set(p.x, p.z + 5.2, -p.y);
+      const q = this.lookout(city); // 在路中央，不會貼到招牌
+      const a = q.h - Math.PI / 2 + Math.sin(look.orbit * 0.09) * 0.55;
+      cam.position.set(q.x, 5.2, -q.y);
       cam.rotation.set(0.02, a, 0);
     }
     this.cabin(c);
     cam.updateMatrixWorld();
+  }
+
+  /** 選單鏡頭的位置：離起點最近的平面道路中央，朝向與玩家相同 */
+  lookout(city) {
+    if (this.spot?.city === city) return this.spot;
+    const { player: p } = city;
+    let best = null;
+    for (const s of city.graph.grid.query(p.x, p.y, 60)) {
+      if (s.elev || s.tunnel || s.rank < 2) continue;
+      const q = nearestOn(s.pts, s.cum, p.x, p.y);
+      if (!best || q.d < best.d) best = q;
+    }
+    const along = best && best.hx * Math.cos(p.h) + best.hy * Math.sin(p.h) < 0 ? -1 : 1;
+    this.spot = best ? { city, x: best.x, y: best.y, h: Math.atan2(best.hy * along, best.hx * along) } : { city, x: p.x, y: p.y, h: p.h };
+    return this.spot;
   }
 
   /** 駕駛座跟著車身，不跟著頭轉 */

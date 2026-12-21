@@ -3,7 +3,7 @@ import { hood } from './wreck.js';
 import { Mesher } from './mesher.js';
 import { slabX } from './rides.js';
 import { SOFT } from './textures.js';
-import { spec } from '../sim/makes.js';
+import { spec, gearLabel } from '../sim/makes.js';
 
 /**
  * 四輪車的駕駛艙：碳纖維平底方向盤、賽車手套、換檔撥片、數位儀表與圓形出風口。
@@ -137,7 +137,7 @@ class Cluster {
     const ev = !k.gears;
     const rpm = Math.min(1, car.rpm || 0);
     const v = Math.round(Math.abs(car.v) * 3.6);
-    const gear = car.v < -0.3 ? 'R' : ev ? 'D' : Math.abs(car.v) < 0.3 && !car.gas ? 'N' : String(car.gear || 1);
+    const gear = gearLabel(car);
     const low = car.hp < 40 || car.flat;
     const key = `${Math.round(rpm * 60)}|${v}|${gear}|${low}`;
     if (key === this.key) return;

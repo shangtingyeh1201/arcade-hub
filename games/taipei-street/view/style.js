@@ -44,7 +44,7 @@ export const CSS = `
 .ts-prompt{position:absolute;left:50%;bottom:17%;transform:translateX(-50%);padding:8px 14px;border-radius:10px;background:rgba(21,24,31,.82);font-size:16px;font-weight:700;white-space:nowrap;text-shadow:none}
 .ts-prompt kbd{display:inline-block;min-width:24px;padding:1px 7px;margin-right:8px;border-radius:6px;background:#fff;color:var(--ink);font:900 14px/22px system-ui,sans-serif;text-align:center}
 .ts-dot{position:absolute;left:50%;top:50%;width:5px;height:5px;margin:-2.5px;border-radius:50%;background:rgba(255,255,255,.75);box-shadow:0 0 0 1px rgba(0,0,0,.35)}
-.ts-toasts{position:absolute;left:50%;top:21%;transform:translateX(-50%);display:grid;gap:6px;justify-items:center;width:min(92%,520px)}
+.ts-toasts{position:absolute;left:50%;top:max(21%,134px);transform:translateX(-50%);display:grid;gap:6px;justify-items:center;width:min(92%,520px)}
 .ts-toast{padding:7px 14px;border-radius:9px;background:rgba(21,24,31,.86);font-size:17px;font-weight:700;text-align:center;text-shadow:none;animation:ts-in .18s ease-out}
 .ts-toast.bad{background:#b92d22}
 .ts-toast.good{background:#0c7d4c}
@@ -99,7 +99,7 @@ export const CSS = `
 .ts.touch .ts-speed strong{font-size:36px}
 .ts.touch .ts-prompt{bottom:30%}
 
-.ts-panel{position:absolute;inset:0;display:flex;background:linear-gradient(90deg,rgba(15,18,26,.9),rgba(15,18,26,.62) 46%,rgba(15,18,26,.05) 78%);overflow:auto;touch-action:pan-y}
+.ts-panel{position:absolute;inset:0;display:flex;background:linear-gradient(90deg,rgba(15,18,26,.9),rgba(15,18,26,.62) 46%,rgba(15,18,26,.05) 78%);overflow:auto;touch-action:pan-y;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.28) transparent}
 .ts-menu{width:min(520px,100%);margin:auto 0;padding:26px 34px;display:grid;gap:18px}
 .ts-menu h1{margin:0;font-size:46px;font-weight:900;line-height:1.05;letter-spacing:1px}
 .ts-menu h1+p{margin:8px 0 0;font-size:16px;line-height:1.6;color:#d5dae3}
@@ -148,7 +148,7 @@ export const CSS = `
   .ts-clock{font-size:17px}
   .ts-stars{font-size:19px}
   .ts-top{right:12px}
-  .ts-toasts{top:29%}
+  .ts-toasts{top:max(29%,250px)}
   .ts-toast{font-size:15px}
   .ts-toast.big{font-size:21px}
   .ts.touch .ts-speed{left:auto;right:12px;top:92px;transform:none;text-align:right}
@@ -178,6 +178,7 @@ export const CSS = `
   .ts.touch .ts-rev{width:120px;height:5px;margin:0 auto 2px}
   .ts.touch .ts-gear{min-width:24px;margin-right:6px;padding:0 5px;font-size:18px;line-height:24px;vertical-align:4px}
   .ts-alert{top:66px;font-size:13px;padding:3px 11px}
+  .ts-toasts{top:98px}
   .ts.touch .ts-map{width:96px}
   .ts.touch .ts-map canvas,.ts-map button{height:68px}
   .ts.touch .ts-hp{margin-top:6px}

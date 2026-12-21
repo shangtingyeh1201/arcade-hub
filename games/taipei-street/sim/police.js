@@ -19,6 +19,8 @@ const FORCE = [
   { cars: 5, box: true, pit: true, block: true, spikes: true, fast: true }
 ];
 const SEE = 95;
+/** 警車趕往最後目擊處的時間上限，超過就算找不到人 */
+const ARRIVE = 40;
 
 /**
  * 警察。街上平時有巡邏車，親眼看到違規才會追；一星先要求靠邊停車開單，
@@ -36,6 +38,7 @@ export class Police {
     this.cool = {};
     this.next = 0;
     this.last = null; // 最後目擊位置與方向
+    this.checked = false; // 是否已有警車趕到最後目擊處
     this.blockT = 6;
     this.patrolT = 2;
     this.told = 0;
@@ -47,7 +50,7 @@ export class Police {
   get state() {
     const { stars } = this;
     if (!stars) return 'idle';
-    if (this.hidden > 2.5) return 'search';
+    if (this.hidden > 2.5 && (this.checked || stars > 1)) return 'search';
     return stars === 1 && this.w.player.car ? 'stop' : 'chase';
   }
 
@@ -78,6 +81,7 @@ export class Police {
     const p = this.w.player;
     const h = p.car ? p.car.h : p.h;
     this.hidden = 0;
+    this.checked = false;
     this.last = { x: p.x, y: p.y, h, v: p.car ? p.car.v : p.v };
   }
 
@@ -96,6 +100,10 @@ export class Police {
     for (const c of this.cars) {
       c.leaving = true;
       c.post = null;
+      c.path = null;
+      c.beat = null;
+      c.plan = 0;
+      c.leftT = 0;
     }
   }
 
@@ -108,8 +116,10 @@ export class Police {
     if (stars && !this.last) this.spot();
     const chasing = this.cars.filter((c) => !c.leaving && !c.post);
     if (stars) for (const c of chasing) this.alert(c);
-    if (stars && this.next <= 0 && chasing.length < force.cars) {
-      this.next = 2.5;
+    // 一星時趕來的警車都要繞遠路，就從附近再派一台
+    const far = stars === 1 && chasing.length === 1 && chasing[0].path?.len > 260 && this.hidden > 0;
+    if (stars && this.next <= 0 && (chasing.length < force.cars || far)) {
+      this.next = far ? 8 : 2.5;
       this.spawn(force.fast ? 'chaser' : 'patrol', false);
     } else if (!stars && w.trafficMax) {
       this.patrolT -= dt;
@@ -126,9 +136,10 @@ export class Police {
       if (stars) this.spot();
       this.hidden = 0;
     } else this.hidden += dt;
+    if (stars && this.last && chasing.some((c) => Math.hypot(c.x - this.last.x, c.y - this.last.y) < 30)) this.checked = true;
 
     if (!stars) this.heat = Math.max(0, this.heat - dt * 0.8);
-    else if (this.hidden > 6) this.heat = Math.max(0, this.heat - dt * (3 + stars * 1.6));
+    else if (this.hidden > (this.checked ? 6 : chasing.length ? ARRIVE : 16)) this.heat = Math.max(0, this.heat - dt * (3 + stars * 1.6));
     if (stars && !this.stars) {
       this.calm();
       w.emit('clear');
@@ -170,18 +181,30 @@ export class Police {
     const w = this.w;
     const p = w.player;
     const list = [...w.graph.grid.query(p.x, p.y, 220)].filter((s) => s.rank >= (patrol ? 3 : 2) && !s.elev && s.len > 20);
+    let pick = null;
+    let tries = 0;
     for (let i = 0; i < 40 && list.length; i++) {
       const s = list[Math.floor(w.rng() * list.length)];
       const e = s.edges[Math.floor(w.rng() * s.edges.length)];
       const q = along(e.pts, e.cum, e.len * w.rng());
       const d = Math.hypot(q.x - p.x, q.y - p.y);
       const ahead = (q.x - p.x) * Math.cos(p.h) + (q.y - p.y) * Math.sin(p.h) > d * 0.5;
-      if (d < (ahead ? 130 : 70) || d > 230 || !e.from.main || !e.to.main) continue;
+      const near = !patrol && this.stars === 1; // 一星攔檢從附近派車，不必等太久
+      if (d < (ahead ? (near ? 80 : 130) : near ? 50 : 70) || d > (near ? 170 : 230) || !e.from.main || !e.to.main) continue;
       const lat = Math.min(e.hw - 1.8, e.lane0 + 2);
-      this.add(make, q.x + q.hy * lat, q.y - q.hx * lat, Math.atan2(q.hy, q.hx), { patrol, siren: !patrol });
-      if (!patrol) w.emit('siren');
-      return;
+      const at = { x: q.x + q.hy * lat, y: q.y - q.hx * lat, h: Math.atan2(q.hy, q.hx), len: 0 };
+      if (patrol) {
+        pick = at;
+        break;
+      }
+      // 追捕：直線近不代表路近，挑實際路程最短、不必大繞路的位置
+      at.len = anyPath(w.graph, at.x, at.y, p.x, p.y)?.len ?? Infinity;
+      if (!pick || at.len < pick.len) pick = at;
+      if (at.len < d * 1.35 + 30 || ++tries >= 6) break;
     }
+    if (!pick || pick.len === Infinity) return;
+    this.add(make, pick.x, pick.y, pick.h, { patrol, siren: !patrol });
+    if (!patrol) w.emit('siren');
   }
 
   add(make, x, y, h, o = {}) {
@@ -304,23 +327,39 @@ export class Police {
       c.v = c.w = 0;
       return;
     }
+    if (c.leaving) {
+      c.siren = false;
+      c.leftT = (c.leftT || 0) + dt;
+      if (c.leftT < 3 && d < 25) { // 開完單先停一下再走
+        stepRide(c, { brake: c.v > 0.3 ? 1 : 0 }, dt, w);
+        if (Math.abs(c.v) < 0.4) c.v = 0;
+        c.mark = null; // 停車不算卡住，起步後重新計時
+        c.stuck = 0;
+        c.rev = 0;
+        return;
+      }
+      if (c.leftT > 12) { // 恢復巡邏
+        c.leaving = false;
+        c.patrol = true;
+      }
+    }
+    const calm = c.leaving || c.patrol;
     const goal = this.goal(c, d, force);
     c.plan -= dt;
-    if (c.plan <= 0 && !c.leaving) {
+    if (c.plan <= 0) {
       c.plan = 1.6 + w.rng() * 0.6;
       c.path = anyPath(w.graph, c.x, c.y, goal.x, goal.y); // 執勤中可以逆向
+      for (let i = 0; i < 4 && calm && this.behind(c); i++) { // 巡邏與收隊時順著車頭方向走，不在車陣裡迴轉
+        c.beat = this.wander(c.x + c.hx * 90, c.y + c.hy * 90, 130);
+        c.path = anyPath(w.graph, c.x, c.y, c.beat.x, c.beat.y);
+      }
       c.at = 0;
     }
     let tx = goal.x;
     let ty = goal.y;
     const top = spec(c).vmax;
     let cap = goal.cap;
-    if (c.leaving) {
-      tx = c.x + c.hx * 20 + c.hy * 3;
-      ty = c.y + c.hy * 20 - c.hx * 3;
-      cap = 9;
-      c.siren = false;
-    } else if (!goal.direct && c.path?.len > 4) {
+    if (!goal.direct && c.path?.len > 4) {
       const look = 7 + Math.abs(c.v) * 0.55;
       let q = along(c.path.pts, c.path.cum, c.at + look);
       while (c.at < c.path.len - look && Math.hypot(q.x - c.x, q.y - c.y) < look) {
@@ -334,10 +373,26 @@ export class Police {
       const bend = Math.abs(wrap(Math.atan2(far.hy, far.hx) - c.h));
       if (bend > 0.5) cap = Math.min(cap, 17 - Math.min(1.6, bend) * 5);
     }
-    const want = wrap(Math.atan2(ty - c.y, tx - c.x) - c.h);
+    // 切彎太內側撞到牆：先回到路線上最近的一點，再繼續沿路開
+    if (c.rejoin && c.rejoin.t > w.time && !goal.direct) {
+      if (Math.hypot(c.rejoin.x - c.x, c.rejoin.y - c.y) < 2.5) c.rejoin = null;
+      else {
+        tx = c.rejoin.x;
+        ty = c.rejoin.y;
+        cap = Math.min(cap, 6);
+      }
+    }
+    // 收隊或巡邏時，從左邊繞過停著的玩家車輛；左邊有車就等
+    const wait = calm && p.car && this.pass(c, p.car);
+    if (wait) {
+      tx += -c.hy * 2.8;
+      ty += c.hx * 2.8;
+      cap = Math.min(cap, wait === 'go' ? 5 : 0);
+    }
+    let want = wrap(Math.atan2(ty - c.y, tx - c.x) - c.h);
     const turn = Math.abs(want);
     cap = Math.min(cap, turn > 1 ? 6 : top - turn * (top - 10));
-    if (c.patrol) cap = Math.min(cap, 9);
+    if (calm) cap = Math.min(cap, goal.cap);
     // 前方有車就減速繞過，並請對方讓路
     let dodge = 0;
     for (const o of w.traffic.list) {
@@ -346,16 +401,41 @@ export class Police {
       const f = ox * c.hx + oy * c.hy;
       const l = ox * c.hy - oy * c.hx;
       if (f < 0 || f > 6 + Math.abs(c.v) * 0.9 || Math.abs(l) > 2.4) continue;
-      if (c.patrol) {
+      // 收隊時跟在同向車後面排隊；對向或橫向停住的車、或排太久，就慢慢繞過去，免得互相卡死
+      if (calm && o.hx * c.hx + o.hy * c.hy > 0.3 && (c.waitT || 0) < 6) {
         cap = Math.min(cap, Math.max(0, (f - 7) * 0.8));
+        continue;
+      }
+      if (calm) {
+        dodge = l > 0 ? 0.5 : -0.5;
+        cap = Math.min(cap, 4);
         continue;
       }
       dodge = l > 0 ? 0.35 : -0.35;
       cap = Math.min(cap, 7 + f * 0.6);
       o.yieldT = 2;
     }
+    c.waitT = calm && cap < 1 ? (c.waitT || 0) + dt : 0;
     c.stuck = Math.abs(c.v) < 0.8 && cap > 2 ? c.stuck + dt : 0;
     if (c.stuck > 1.5) c.rev = 1.1;
+    c.wallT = c.hitAt && Math.abs(c.v) < 2.5 ? (c.wallT || 0) + dt : Math.max(0, (c.wallT || 0) - dt);
+    if (c.wallT > 0.5 && c.rev <= 0) { // 頂著牆：倒車，並把目標改成路線上最近的點
+      c.wallT = 0;
+      c.rev = 1.2;
+      c.rejoin = this.nearest(c);
+    }
+    // 收隊時頂著東西原地抖動也算卡住：兩秒內沒有真的移動就倒車，一次比一次久
+    if (!calm || !c.mark || cap <= 2 || Math.hypot(c.x - c.mark.x, c.y - c.mark.y) > 3) c.mark = { x: c.x, y: c.y, t: w.time, n: cap > 2 && c.mark && w.time - c.mark.t < 4 ? c.mark.n : 0 };
+    else if (w.time - c.mark.t > 2 && c.rev <= 0) {
+      c.mark.n = Math.min(3, c.mark.n + 1);
+      c.mark.t = w.time + 1;
+      c.rev = 0.9 + c.mark.n * 0.5;
+      c.plan = 0;
+      c.beat = null;
+    }
+    if (c.rev > 0 && c.rejoin) { // 倒車時讓車頭轉向要回去的地方
+      want = wrap(Math.atan2(c.rejoin.y - c.y, c.rejoin.x - c.x) - c.h);
+    }
     let input;
     if (c.rev > 0) {
       c.rev -= dt;
@@ -383,13 +463,17 @@ export class Police {
   goal(c, d, force) {
     const w = this.w;
     const p = w.player;
-    if (c.patrol) { // 巡邏：到附近的路口繞繞
+    if (c.patrol || c.leaving) { // 巡邏與收隊：到附近的路口繞繞
       if (!c.beat || Math.hypot(c.beat.x - c.x, c.beat.y - c.y) < 18) c.beat = this.wander(p.x, p.y, 190);
-      return { ...c.beat, cap: 9 };
+      return { ...c.beat, cap: c.leaving ? 12 : 9 };
     }
     const { last } = this;
     const know = this.hidden < 1.2; // 有人看得到，全隊共享位置
     if (!know && last) {
+      if (!this.checked) { // 先趕到最後目擊的地方
+        c.hunt = null;
+        return { x: last.x, y: last.y, cap: 24 };
+      }
       if (!c.hunt || Math.hypot(c.hunt.x - c.x, c.hunt.y - c.y) < 14 || c.huntT < w.time) {
         c.huntT = w.time + 14;
         c.hunt = !c.hunt ? { x: last.x + Math.cos(last.h) * last.v * 1.5, y: last.y + Math.sin(last.h) * last.v * 1.5 } : this.wander(last.x, last.y, this.radius);
@@ -427,6 +511,39 @@ export class Police {
     if (v < 1.5 && d < 9) cap = 0;
     // 左右以玩家右側為正
     return { x: p.x + hx * f + hy * l + hx * v * 0.35, y: p.y + hy * f - hx * l + hy * v * 0.35, cap, direct: true };
+  }
+
+  /** 路線上離車子最近、稍微往前一點的車道位置 */
+  nearest(c) {
+    const path = c.path;
+    if (!(path?.len > 4)) return null;
+    let best = null;
+    for (let s = Math.max(0, c.at - 15); s < Math.min(path.len, c.at + 30); s += 2) {
+      const q = along(path.pts, path.cum, s);
+      const d = Math.hypot(q.x - c.x, q.y - c.y);
+      if (!best || d < best.d) best = { d, s };
+    }
+    const q = along(path.pts, path.cum, Math.min(path.len, best.s + 3));
+    return { x: q.x + q.hy * 1.8, y: q.y - q.hx * 1.8, t: this.w.time + 3 };
+  }
+
+  /** 規劃的路線是不是要往回走 */
+  behind(c) {
+    if (!(c.path?.len > 8)) return true;
+    const q = along(c.path.pts, c.path.cum, 6);
+    return q.hx * c.hx + q.hy * c.hy < 0;
+  }
+
+  /** 前方有停著的車 o：左邊有空位回傳 go，沒有則回傳 wait；不擋路時回傳 null */
+  pass(c, o) {
+    const at = (v) => [(v.x - c.x) * c.hx + (v.y - c.y) * c.hy, (v.x - c.x) * c.hy - (v.y - c.y) * c.hx];
+    const [f, l] = at(o);
+    if (f < -3 || f > 14 || Math.abs(l) > 3 || Math.abs(o.v) > 1.5) return null;
+    const full = this.w.traffic.list.some((v) => {
+      const [a, b] = at(v);
+      return a > -7 && a < 12 && b < l - 0.8 && b > l - 4.5;
+    });
+    return full && l > -2.2 && l < 2.2 ? 'wait' : 'go';
   }
 
   /** 附近隨機一個路口方向 */

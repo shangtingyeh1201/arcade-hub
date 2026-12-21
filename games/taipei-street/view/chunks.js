@@ -1,5 +1,6 @@
 import * as THREE from '../../../vendor/three.module.min.js';
 import { hash, along, offsetLine, slice } from '../../taipei-commute/map/geom.js';
+import { laneLat } from '../../taipei-commute/map/graph.js';
 import { LANE_W } from '../../taipei-commute/config.js';
 import { ARCADE } from '../config.js';
 import { cellOf, corners, osmHeight } from '../city/blocks.js';
@@ -239,7 +240,7 @@ export class ChunkBuilder {
 
   // ==================== 高架 ====================
   deck(m, seg) {
-    const n = Math.max(1, Math.ceil(seg.length / 9));
+    const { n, lim, open } = this.roads.fences(seg);
     const at = (i, l, dz) => {
       const s = (i / n) * seg.length;
       const p = beside(seg, s, l);
@@ -251,17 +252,21 @@ export class ChunkBuilder {
       const j = i + 1;
       const top = [at(i, w, 0.02), at(j, w, 0.02), at(j, -w, 0.02), at(i, -w, 0.02)];
       this.flat(m.deck, top, '#e9e9e9');
-      if (i % 2 === 0) {
+      if (i % 3 === 0) {
         for (let l = -w + LANE_W + 0.5; l < w - 1.5; l += LANE_W) m.plain.quad(at(i, l + 0.07, 0.05), at(j, l + 0.07, 0.05), at(j, l - 0.07, 0.05), at(i, l - 0.07, 0.05), WHITE);
       }
-      if (this.roads.height(seg, ((i + 0.5) / n) * seg.length) < 0.25) continue;
+      const high = this.roads.height(seg, ((i + 0.5) / n) * seg.length);
+      if (high < 0.25) continue;
+      const h = high > 1 ? 0.9 : 0.14; // 坡道起點只有路緣，與碰撞一致
       for (const s of [1, -1]) {
-        const e = s * w;
-        const o = s * (w + 0.25);
+        const k = s > 0 ? 1 : 0;
+        if (open[k][i]) continue;
+        const e = [s * lim[k][i], s * lim[k][j]];
+        const o = e.map((v) => v + s * 0.25);
         const wall = (a, b, c, d) => (s > 0 ? m.plain.quad(a, b, c, d, c0) : m.plain.quad(b, a, d, c, c0));
-        wall(at(i, o, -1.1), at(j, o, -1.1), at(j, o, 0.9), at(i, o, 0.9));
-        wall(at(j, e, 0), at(i, e, 0), at(i, e, 0.9), at(j, e, 0.9));
-        wall(at(i, o, 0.9), at(j, o, 0.9), at(j, e, 0.9), at(i, e, 0.9));
+        wall(at(i, o[0], -1.1), at(j, o[1], -1.1), at(j, o[1], h), at(i, o[0], h));
+        wall(at(j, e[1], 0), at(i, e[0], 0), at(i, e[0], h), at(j, e[1], h));
+        wall(at(i, o[0], h), at(j, o[1], h), at(j, e[1], h), at(i, e[0], h));
       }
       m.plain.quad(at(i, -w, -1.1), at(j, -w, -1.1), at(j, w, -1.1), at(i, w, -1.1), '#8f908c');
     }
@@ -432,6 +437,12 @@ export function areaGeometry(list, color) {
   return m.build();
 }
 
+/** 路線里程 d 處最外側車道的中心 */
+const laneAt = (gps, d) => {
+  const { e } = gps.spans.find((s) => s.d1 >= d) || gps.spans[gps.spans.length - 1];
+  return laneLat(e, e.lanes - 1);
+};
+
 /** 導航箭頭：沿路線取樣 */
 export function routeDots(gps, from, n, gap, roads) {
   const out = [];
@@ -439,6 +450,11 @@ export function routeDots(gps, from, n, gap, roads) {
     const d = from + i * gap;
     if (d > gps.len) break;
     const p = along(gps.pts, gps.cum, d);
+    if (gps.spans) { // 畫在最外側車道，抵達時自然靠近路邊；前後取平均，換路時不會突然跳開
+      const lat = [-9, -4.5, 0, 4.5, 9].reduce((a, k) => a + laneAt(gps, d + k), 0) / 5;
+      p.x += p.hy * lat;
+      p.y -= p.hx * lat;
+    }
     const span = gps.spans?.find((s) => s.d0 <= d && s.d1 >= d);
     out.push({ ...p, z: span ? roads.edgeHeight(span.e, span.s0 + d - span.d0) : 0 });
   }

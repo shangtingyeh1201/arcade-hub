@@ -7,19 +7,20 @@ import assert from 'node:assert/strict';
 import { matchEdge } from '../games/taipei-commute/map/graph.js';
 import { findPath, makeRoute } from '../games/taipei-commute/map/pathfind.js';
 import { joinCity } from '../games/taipei-street/city/net.js';
-import { MAKES, spec, pickMake } from '../games/taipei-street/sim/makes.js';
+import { MAKES, spec, pickMake, gearLabel } from '../games/taipei-street/sim/makes.js';
 import { dynamics } from '../games/taipei-street/sim/drive.js';
 import { along } from '../games/taipei-commute/map/geom.js';
 import { toXY } from '../games/taipei-commute/map/projection.js';
 import { Roads, beside } from '../games/taipei-street/city/roads.js';
 import { Blocks, cellOf, insidePoly } from '../games/taipei-street/city/blocks.js';
 import { City } from '../games/taipei-street/sim/city.js';
-import { makeRide } from '../games/taipei-street/sim/cars.js';
+import { makeRide, stepRide } from '../games/taipei-street/sim/cars.js';
 import { CATEGORIES, assign } from '../games/taipei-street/city/shops.js';
 import { ITEMS, stamina } from '../games/taipei-street/sim/fight.js';
 import { velocity } from '../games/taipei-street/sim/shove.js';
 import { severity } from '../games/taipei-street/sim/peds.js';
 import { wound } from '../games/taipei-street/sim/damage.js';
+import { routeDots } from '../games/taipei-street/view/chunks.js';
 import { STARTS, DAY } from '../games/taipei-street/config.js';
 
 const read = (n) => JSON.parse(fs.readFileSync(new URL(`../games/taipei-commute/data/${n}`, import.meta.url)));
@@ -852,4 +853,124 @@ for (const st of STARTS) {
   assert(c.over && events.some(([k]) => k === 'over'));
   ok(`完整一天 ${Math.round(c.time)} 秒後結束（模擬耗時 ${((performance.now() - t) / 1000).toFixed(1)} 秒）`);
 }
+{ // 護欄：對向橋面緊貼時不能穿過去，匝道與同向車道相接處可以通過
+  const c = make({ mode: 'free' });
+  let tried = 0;
+  let opened = 0;
+  for (const seg of graph.segs) {
+    if (!seg.elev || seg.length < 40) continue;
+    const s = seg.length / 2;
+    const z = roads.height(seg, s);
+    if (z < 2) continue;
+    for (const side of [1, -1]) {
+      const wall = roads.fence(seg, s, side);
+      if (wall === Infinity) {
+        opened++;
+        continue;
+      }
+      const a = beside(seg, s, side * (wall - 1.3));
+      if (roads.surface(a.x, a.y, z).seg !== seg) continue;
+      const v = makeRide('car', a.x, a.y, z, Math.atan2(a.hy, a.hx) - side * 0.5, '#fff', 'altis');
+      v.v = 14;
+      let out = 0;
+      for (let i = 0; i < 12; i++) {
+        stepRide(v, { gas: 1, steer: 0 }, DT, c);
+        const g = v.ground;
+        if (g.rail) out = Math.max(out, g.p.d + v.wid / 2 - roads.fence(g.seg, g.p.s, Math.sign(g.p.lat) || 1));
+        assert(v.z > 1, `${seg.name} 的車衝出護欄掉下去了`);
+      }
+      assert(out < 0.05, `${seg.name} 的車身超出護欄 ${out.toFixed(2)} 公尺`);
+      tried++;
+    }
+  }
+  assert(tried > 100 && opened > 10, `護欄 ${tried} 處、相通 ${opened} 處`);
+  // 中正橋兩個方向之間一定有護欄
+  const bridge = graph.segs.filter((q) => q.name === '中正橋' && q.elev && q.oneway && q.length > 100);
+  assert(bridge.length >= 2 && bridge.every((q) => roads.fence(q, q.length / 2, -1) < Infinity), '中正橋中央沒有護欄');
+  ok(`橋上護欄擋得住車（${tried} 處），匝道相接的 ${opened} 處可以通過`);
+}
+
+{ // 違規後停在原地：警察要真的趕到，開完單平穩收隊
+  let ticketed = 0;
+  let gone = 0;
+  const N = 12;
+  for (let i = 0; i < N; i++) {
+    const log = [];
+    const c = make({ start: STARTS[i % STARTS.length], seed: 100 + i, mode: 'free', emit: (k) => log.push(k) });
+    const p = c.player;
+    const e = [...graph.grid.query(p.x, p.y, 500)].find((s) => s.rank >= 2 && s.rank <= 4 && !s.elev && s.len > 80).edges[0];
+    const a = along(e.pts, e.cum, e.len / 2);
+    const l = e.hw - 1.6;
+    p.car = makeRide('car', a.x + a.hy * l, a.y - a.hx * l, 0, Math.atan2(a.hy, a.hx), '#fff', 'altis');
+    Object.assign(p, { x: p.car.x, y: p.car.y, h: p.car.h });
+    run(c, 1);
+    c.police.calm();
+    c.police.cool = {};
+    c.police.offend('hitCar', 2);
+    for (let t = 0; t < 60 && !log.includes('ticketed') && !log.includes('clear'); t++) run(c, 1);
+    if (!log.includes('ticketed')) continue;
+    ticketed++;
+    const cop = [...c.police.cars].sort((m, n) => Math.hypot(m.x - p.x, m.y - p.y) - Math.hypot(n.x - p.x, n.y - p.y))[0];
+    // 收隊的警車不鳴笛，被車流擋住時安靜等，不會在原地反覆前後抖動
+    let turns = 0;
+    let way = 0;
+    for (let k = 0; k < 15 * 30; k++) {
+      run(c, DT);
+      const now = cop.v > 0.3 ? 1 : cop.v < -0.3 ? -1 : 0;
+      if (now && now !== way) turns++;
+      way = now || way;
+    }
+    if (!cop.siren && turns <= 6) gone++;
+  }
+  assert(ticketed >= N - 2, `停在原地只有 ${ticketed}/${N} 次等到警察`);
+  assert(gone >= ticketed - 1, `開完單只有 ${gone}/${ticketed} 台平穩收隊`);
+  ok(`停在原地會等到警察開單（${ticketed}/${N}），開完單警車平穩收隊（${gone}/${ticketed}）`);
+}
+
+{ // 導航箭頭靠外側車道，照著開就到得了上下車點
+  const c = make({ mode: 'free' });
+  const p = c.player;
+  let n = 0;
+  for (const spot of c.jobs.near(300, 1500, p.x, p.y).slice(0, 40)) {
+    const from = matchEdge(graph, p.x, p.y, {}, 120);
+    const path = findPath(graph, from.edge, spot.edge);
+    if (!path) continue;
+    const gps = makeRoute(path, from.s, spot.s);
+    const [last] = routeDots(gps, gps.len - 0.1, 1, 5, roads);
+    const d = Math.hypot(last.x - spot.x, last.y - spot.y);
+    assert(d < 9, `${spot.name} 的導航終點離上下車點 ${d.toFixed(1)} 公尺`);
+    n++;
+  }
+  assert(n > 10);
+  ok(`照導航箭頭開到底就碰得到上下車點（${n} 處）`);
+}
+
+{ // 檔位文字：儀表板與畫面右下角相同
+  const v = makeRide('car', 0, 0, 0, 0, '#fff', 'altis');
+  assert.equal(gearLabel(v), 'N');
+  assert.equal(gearLabel({ ...v, v: 5, gear: 2 }), '2');
+  assert.equal(gearLabel({ ...v, v: -2 }), 'R');
+  assert.equal(gearLabel({ ...v, make: 'model3' }), 'D');
+  ok('停車時檔位顯示 N');
+}
+
+{ // 停著不動的玩家車與警車，後方車流會當成路邊停車換車道繞過
+  const c = make({ mode: 'free' });
+  const p = c.player;
+  p.car = makeRide('car', p.x, p.y, 0, p.h, '#fff', 'altis');
+  c.refresh();
+  for (let i = 0; i < 30; i++) c.update(DT, {});
+  assert.equal(c.playerBody.static, false, '剛停下就被當成違停');
+  for (let i = 0; i < 90; i++) c.update(DT, {});
+  assert.equal(c.playerBody.static, true, '停了三秒還沒被當成路邊停車');
+  c.update(DT, { gas: 1 });
+  for (let i = 0; i < 20; i++) c.update(DT, { gas: 1 });
+  assert.equal(c.playerBody.static, false, '開走了還被當成違停');
+  const cop = c.police.add('patrol', p.x + 60, p.y, 0, { patrol: true });
+  cop.v = 0;
+  c.traffic.update(DT);
+  assert(c.traffic.cops.some((o) => o.static && Math.hypot(o.x - cop.x, o.y - cop.y) < 0.1), '車流看不到停著的警車');
+  ok('停著的玩家車與警車，後方車流會繞過');
+}
+
 console.log('🎉 台北街頭模擬測試全部通過');

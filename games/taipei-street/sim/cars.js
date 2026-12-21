@@ -71,6 +71,12 @@ export class CityTraffic extends Traffic {
     this.list.push(v);
   }
 
+  update(dt) {
+    // 警車也要看得到：停下來的警車當成路邊停車，後車會換車道繞過
+    this.cops = (this.w.police?.cars || []).map((c) => ({ x: c.x, y: c.y, z: c.z, hx: c.hx, hy: c.hy, len: c.len, wid: c.wid, v: c.v, kind: 'police', static: Math.abs(c.v) < 0.5 }));
+    super.update(dt);
+  }
+
   drive(v, dt, things) {
     if (v.sayT > 0) v.sayT -= dt;
     if (v.hitT > 0) { // 剛被撞，停在原地打雙黃燈
@@ -83,7 +89,7 @@ export class CityTraffic extends Traffic {
     const high = v.z > 1 || this.w.player.z > 1;
     // 只留前方走廊內的東西，範圍比跟車判斷略寬，結果不變但省下大半計算
     const near = [];
-    for (const o of things) {
+    for (const o of this.cops.length ? [...things, ...this.cops] : things) {
       const dx = o.x - v.x;
       const dy = o.y - v.y;
       const f = dx * v.hx + dy * v.hy;
@@ -187,18 +193,12 @@ function settle(c, dt, world) {
     }
   }
   let g = world.roads.surface(c.x, c.y, c.z);
-  const edge = g.rail ? g.seg.hw - r - 0.2 : 0;
-  if (g.rail && g.p.d > edge) {
-    const nx = (g.p.x - c.x) / g.p.d;
-    const ny = (g.p.y - c.y) / g.p.d;
-    // 旁邊有另一條高架相接（匝道匯入）時不擋
-    const q = world.roads.surface(c.x - nx * 2.5, c.y - ny * 2.5, c.z);
-    if (!q.road || Math.abs(q.z - c.z) > 1) {
-      c.x += nx * (g.p.d - edge);
-      c.y += ny * (g.p.d - edge);
-      bump(nx, ny, c.x, c.y);
-      g = world.roads.surface(c.x, c.y, c.z);
-    }
+  const rail = world.roads.rail(g, c.x, c.y, r + 0.2);
+  if (rail) {
+    c.x += rail.nx * rail.pen;
+    c.y += rail.ny * rail.pen;
+    bump(rail.nx, rail.ny, c.x, c.y);
+    g = world.roads.surface(c.x, c.y, c.z);
   }
   if (!g.road && world.blocks.areaAt(c.x, c.y, 'water')) {
     [c.x, c.y] = c.safe;

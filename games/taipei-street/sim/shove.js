@@ -80,7 +80,7 @@ export function glide(v, dt, world, onWall) {
     }
   }
   const g = world.roads.surface(v.x, v.y, v.z || 0);
-  if (g.z < (v.z || 0) - 1 || (!g.road && world.blocks.areaAt(v.x, v.y, 'water'))) { // 護欄與水岸
+  if (g.z < (v.z || 0) - 1 || world.roads.rail(g, v.x, v.y, v.wid / 2) || (!g.road && world.blocks.areaAt(v.x, v.y, 'water'))) { // 護欄與水岸
     [v.x, v.y] = from;
     s.vx *= -0.3;
     s.vy *= -0.3;

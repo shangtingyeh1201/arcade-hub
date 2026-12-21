@@ -2,7 +2,7 @@ import { el, add, hhmm } from '../../taipei-commute/view/hud.js';
 import { nearestOn } from '../../taipei-commute/map/geom.js';
 import { nearestSeg } from '../../taipei-commute/map/graph.js';
 import { STARS } from '../config.js';
-import { spec } from '../sim/makes.js';
+import { spec, gearLabel } from '../sim/makes.js';
 import { title } from '../sim/talk.js';
 
 export const cash = (n) => `$${Math.round(n).toLocaleString('en-US')}`;
@@ -146,7 +146,7 @@ export class Hud {
       this.show(this.gear, geared);
       this.show(this.revs.parentNode, geared);
       if (geared) {
-        this.set('gear', this.gear, c.v < -0.3 ? 'R' : spec(c).gears ? String(c.gear || 1) : 'D');
+        this.set('gear', this.gear, gearLabel(c));
         this.revs.style.transform = `scaleX(${Math.min(1, c.rpm || 0).toFixed(3)})`;
         this.revs.classList.toggle('red', (c.rpm || 0) > 0.88);
       }
@@ -157,7 +157,7 @@ export class Hud {
     if (job) {
       const left = gps ? Math.max(0, gps.len - nearestOn(gps.pts, gps.cum, p.x, p.y).s) : Math.hypot(job.to.x - p.x, job.to.y - p.y);
       this.set('job', this.jobText, `${job.conf.title}　${left > 950 ? `${(left / 1000).toFixed(1)} 公里` : `${Math.round(left / 10) * 10} 公尺`}`);
-      this.set('to', this.jobTo, `送到 ${job.to.name}`.replace('送到', job.type === 'fare' ? '載到' : '送到'));
+      this.set('to', this.jobTo, c && left < 45 ? '快到了，靠右停在光柱旁' : `${job.type === 'fare' ? '載到' : '送到'} ${job.to.name}`);
       this.set('time', this.jobTime, `${Math.floor(job.left / 60)}:${String(Math.floor(job.left % 60)).padStart(2, '0')}`);
       this.jobTime.classList.toggle('low', job.left < 20);
     }

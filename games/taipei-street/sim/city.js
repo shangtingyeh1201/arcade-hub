@@ -122,7 +122,9 @@ export class City {
     const p = this.player;
     const c = p.car;
     const h = c ? c.h : p.h;
+    if (!c || Math.abs(c.v) > 0.5) this.movedAt = this.time;
     Object.assign(this.playerBody, {
+      static: Boolean(c) && this.time - (this.movedAt ?? this.time) > 2, // 停著不動的車，後車會換車道繞過
       x: p.x, y: p.y, z: p.z, hx: Math.cos(h), hy: Math.sin(h), v: c ? Math.abs(c.v) : p.v, len: c ? c.len : 0.5, wid: c ? c.wid : 0.5, isPed: !c, blink: 0, roadT: p.roadT, down: p.down
     });
   }
@@ -198,7 +200,13 @@ export class City {
     const wall = p.z < 3 && this.blocks.resolve(x, y, 0.34);
     if (wall) ({ x, y } = wall);
     let g = this.roads.surface(x, y, p.z);
-    if ((g.rail && g.p.d > g.seg.hw - 0.5) || (!g.road && this.blocks.areaAt(x, y, 'water'))) {
+    const rail = this.roads.rail(g, x, y, 0.5);
+    if (rail) { // 沿著護欄走，不會卡住
+      x += rail.nx * rail.pen;
+      y += rail.ny * rail.pen;
+      g = this.roads.surface(x, y, p.z);
+    }
+    if (!g.road && this.blocks.areaAt(x, y, 'water')) {
       ({ x, y } = p);
       g = this.roads.surface(x, y, p.z);
     }

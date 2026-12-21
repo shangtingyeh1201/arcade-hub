@@ -7,6 +7,7 @@ import { anyPath } from '../city/roads.js';
 const KINDS = Object.keys(JOBS);
 const compass = (h) => 90 - (h * 180) / Math.PI;
 const ten = (n) => Math.round(n / 10) * 10;
+const REACH = 9; // 開車時離上下車點多近算到達，外側兩個車道都碰得到
 
 /** 任務：附近的真實公車站旁會出現接案點，走進去就接單，限時送到另一站 */
 export class Jobs {
@@ -71,10 +72,10 @@ export class Jobs {
     if (this.job) {
       const j = this.job;
       j.left -= dt;
-      if (slow && Math.hypot(j.to.x - p.x, j.to.y - p.y) < (p.car ? 7 : 3.5)) this.finish(true);
+      if (slow && Math.hypot(j.to.x - p.x, j.to.y - p.y) < (p.car ? REACH : 3.5)) this.finish(true);
       else if (j.left <= 0) this.finish(false, '超過時間了');
     } else if (slow) {
-      const o = this.offers.find((q) => Math.hypot(q.x - p.x, q.y - p.y) < (p.car ? 6.5 : 3));
+      const o = this.offers.find((q) => Math.hypot(q.x - p.x, q.y - p.y) < (p.car ? REACH : 3));
       if (o) this.accept(o);
     }
     this.gpsT -= dt;

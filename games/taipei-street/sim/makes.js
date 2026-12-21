@@ -60,6 +60,9 @@ export function pickMake(kind, r) {
 /** 車輛的完整規格：廠牌數值優先，其次是車種預設 */
 export const spec = (v) => SPEC.get(v.make) || SPEC.get(v.kind) || SPEC.get('car');
 
+/** 儀表板與畫面右下角共用的檔位文字 */
+export const gearLabel = (c) => (c.v < -0.3 ? 'R' : !spec(c).gears ? 'D' : Math.abs(c.v) < 0.3 && !c.gas ? 'N' : String(c.gear || 1));
+
 /** 把車款套到車上：尺寸與可選的原廠車色；r 用來挑顏色 */
 export function outfit(v, make, r = 0) {
   if (!make) return v;

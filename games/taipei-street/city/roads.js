@@ -67,6 +67,67 @@ export class Roads {
     return Math.min(DECK, Math.max(0, d - FLAT) * GRADE);
   }
 
+  /**
+   * 高架兩側的護欄。side 為 1 是右側、-1 是左側；回傳護欄離路中心的距離，沒有護欄時回傳 Infinity。
+   * 對向橋面緊貼時，護欄設在兩者中間；同向車道或匝道相接處沒有護欄。畫面與碰撞共用同一份資料。
+   */
+  fence(seg, s, side) {
+    const { n, lim, open } = this.fences(seg);
+    const k = side > 0 ? 1 : 0;
+    const u = Math.max(0, Math.min(n - 1e-6, (s / seg.length) * n));
+    const i = Math.floor(u);
+    return open[k][i] ? Infinity : lim[k][i] + (lim[k][i + 1] - lim[k][i]) * (u - i);
+  }
+
+  /** 每 6 公尺一格：lim 是各節點的護欄位置，open 是該格是否相通 */
+  fences(seg) {
+    if (seg.fence) return seg.fence;
+    const n = Math.max(1, Math.ceil(seg.length / 6));
+    const lim = [[], []];
+    const open = [[], []];
+    for (let i = 0; i <= n * 2; i++) {
+      const s = (i / n / 2) * seg.length;
+      const near = this.probe(seg, s);
+      for (const k of [0, 1]) {
+        const v = near(k ? 1 : -1);
+        if (i % 2) open[k].push(v === Infinity);
+        else lim[k].push(v === Infinity ? seg.hw : v);
+      }
+    }
+    return (seg.fence = { n, lim, open });
+  }
+
+  /** 查看里程 s 處兩側：傳回函式，給定側邊後回報護欄位置 */
+  probe(seg, s) {
+    const z = this.height(seg, s);
+    const c = along(seg.pts, seg.cum, s);
+    const decks = [...this.grid.query(c.x, c.y, seg.hw + 1)].filter((q) => q !== seg && q.elev);
+    return (side) => {
+      const x = c.x + c.hy * side * (seg.hw + 1);
+      const y = c.y - c.hx * side * (seg.hw + 1);
+      let wall = seg.hw;
+      for (const q of decks) {
+        const p = nearestOn(q.pts, q.cum, x, y);
+        if (p.s < 0.5 || p.s > q.length - 0.5 || Math.abs(this.height(q, p.s) - z) > 1) continue;
+        const across = ((p.x - c.x) * c.hy - (p.y - c.y) * c.hx) * side; // 對方路中心在這一側多遠
+        if (seg.oneway && q.oneway && p.hx * c.hx + p.hy * c.hy < -0.5) {
+          if (across <= 0 || across > seg.hw + q.hw) continue;
+          const mid = Math.min(seg.hw, Math.max(across / 2, across - q.hw)) - 0.15;
+          if (mid < seg.hw * 0.6) return Infinity; // 兩向即將合併
+          wall = Math.min(wall, mid);
+        } else if (p.d < q.hw + 0.3) return Infinity;
+      }
+      return wall;
+    };
+  }
+
+  /** 車身或人（半寬 r）是否碰到護欄：回傳推回路面的方向與距離 */
+  rail(g, x, y, r) {
+    if (!g.rail || g.p.d < 0.01) return null;
+    const pen = g.p.d - (this.fence(g.seg, g.p.s, g.p.lat >= 0 ? 1 : -1) - r);
+    return pen > 0 ? { nx: (g.p.x - x) / g.p.d, ny: (g.p.y - y) / g.p.d, pen } : null;
+  }
+
   edgeHeight(e, s) {
     return e.seg.elev ? this.height(e.seg, e.pts === e.seg.pts ? s : e.len - s) : 0;
   }
