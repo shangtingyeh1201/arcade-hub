@@ -69,6 +69,11 @@ export const CSS = `
 .ts-pad .p-e{right:112px;bottom:118px}
 .ts-tools{position:absolute;top:104px;right:16px;display:flex;gap:8px;pointer-events:auto}
 .ts-tools button{height:44px;padding:0 14px;border-radius:10px;background:rgba(21,24,31,.75);font-size:15px;font-weight:700}
+.ts:not(.touch) .ts-tools{top:14px;left:16px;right:auto}
+.ts:not(.touch) .ts-top{grid-template-columns:auto auto;column-gap:14px;align-items:center}
+.ts:not(.touch) .ts-stars{grid-area:1/1}
+.ts:not(.touch) .ts-money{grid-area:1/2}
+.ts:not(.touch) .ts-clock{grid-area:2/1/auto/span 2}
 .ts.touch .ts-map{left:12px;top:12px;bottom:auto;width:118px}
 .ts.touch .ts-map canvas{width:118px;height:96px}
 .ts.touch .ts-street{font-size:13px}
@@ -112,6 +117,7 @@ export const CSS = `
 .ts-result dl{margin:0;display:grid;grid-template-columns:1fr auto;gap:8px 16px;font-size:16px;text-align:left}
 .ts-result dd{margin:0;font-weight:800;text-align:right;font-variant-numeric:tabular-nums}
 
+@media (min-width:900px){.ts:not(.touch) .ts-job{max-width:min(560px,calc(100% - 520px))}}
 @media (max-width:640px){
   .ts-talk{left:10px;right:10px;bottom:196px;transform:none;width:auto;min-width:0;padding:11px 12px}
   .ts-talk p{font-size:16px;margin:7px 0 9px}

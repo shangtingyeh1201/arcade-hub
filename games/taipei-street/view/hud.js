@@ -194,10 +194,17 @@ export class Hud {
     const talk = [...city.peds, ...city.traffic.list].filter((q) => q.sayT > 0 && Math.hypot(q.x - city.player.x, q.y - city.player.y) < 28).slice(0, SAYS);
     this.says.forEach((n, i) => {
       const q = talk[i];
-      const at = q && scene.project(q.x, q.y, (q.z || 0) + (q.down > 0 ? 0.9 : 2));
+      let at = q && scene.project(q.x, q.y, (q.z || 0) + (q.down > 0 ? 0.9 : 2));
+      if (at && (at.x < 0 || at.x > scene.w)) at = null; // 說話的人不在畫面裡
       this.show(n, Boolean(at));
       if (!at) return;
-      if (n.textContent !== q.say) n.textContent = q.say;
+      if (n.textContent !== q.say || !n.half) {
+        n.textContent = q.say;
+        n.half = n.offsetWidth / 2;
+      }
+      // 靠近邊緣時往內推，整句話都看得到
+      at.x = Math.max(n.half + 6, Math.min(scene.w - n.half - 6, at.x));
+      at.y = Math.max(n.offsetHeight + 6, at.y);
       n.style.transform = `translate(${at.x.toFixed(0)}px,${at.y.toFixed(0)}px) translate(-50%,-100%)`;
     });
   }
