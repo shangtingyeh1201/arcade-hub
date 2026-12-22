@@ -2,10 +2,10 @@ import { buildGraph } from '../../taipei-commute/map/graph.js';
 import { mergeSnapshots } from '../../taipei-commute/map/loader.js';
 
 /** 台北快照加上永和、中和，合成同一張路網，過橋就能直接開過去 */
-export function joinCity({ roads, scenery, shops }, south) {
+export function joinCity({ roads, scenery, shops, metro = null }, south) {
   const graph = buildGraph(mergeSnapshots(roads, south.roads));
   const land = Object.fromEntries(['buildings', 'parks', 'water'].map((k) => [k, [...scenery[k], ...south.scenery[k]]]));
-  return { graph, scenery: { ...scenery, ...land }, shops: joinShops(shops, south.shops) };
+  return { graph, scenery: { ...scenery, ...land }, shops: joinShops(shops, south.shops), metro };
 }
 
 function joinShops(a, b) {
@@ -27,8 +27,8 @@ const optional = (name) => json(name).catch(() => null);
 let cached = null;
 /** 載入並建立整張地圖，整個頁面只建一次 */
 export function loadCity(loadScenery) {
-  cached ||= Promise.all([json('taipei-roads.json', '../../taipei-commute'), loadScenery(), optional('shops.json'), json('south-roads.json'), json('south-scenery.json'), optional('south-shops.json')])
-    .then(([snap, scenery, shops, roads, land, more]) => joinCity({ roads: snap, scenery, shops }, { roads, scenery: land, shops: more }))
+  cached ||= Promise.all([json('taipei-roads.json', '../../taipei-commute'), loadScenery(), optional('shops.json'), json('south-roads.json'), json('south-scenery.json'), optional('south-shops.json'), optional('metro.json')])
+    .then(([snap, scenery, shops, roads, land, more, metro]) => joinCity({ roads: snap, scenery, shops, metro }, { roads, scenery: land, shops: more }))
     .catch((err) => {
       cached = null;
       throw err;

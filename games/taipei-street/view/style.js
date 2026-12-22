@@ -122,6 +122,22 @@ export const CSS = `
 .ts-load i{display:block;width:240px;height:8px;border-radius:4px;background:rgba(255,255,255,.16);overflow:hidden}
 .ts-load i::after{content:"";display:block;height:100%;width:calc(var(--p,0)*100%);background:var(--taxi)}
 
+.ts-metro{position:absolute;inset:0;display:flex;flex-direction:column;background:#1b1f27}
+.ts-metro header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px;background:#15181f}
+.ts-metro header>div{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+.ts-metro header strong{font-size:24px;font-weight:900}
+.ts-metro .codes{display:flex;gap:6px}
+.ts-metro .codes i{padding:2px 9px;border-radius:6px;background:#fff;box-shadow:inset 0 -4px 0 var(--c);color:var(--ink);font:800 14px/24px system-ui,sans-serif}
+.ts-metro .x{flex:none;height:46px;padding:0 18px;border-radius:10px;background:#2c323e;font-size:16px;font-weight:700}
+.ts-metro .list{flex:1;overflow:auto;padding:6px 20px 24px;touch-action:pan-y;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.3) transparent}
+.ts-metro h2{display:flex;align-items:center;gap:10px;margin:16px 0 8px;font-size:17px;font-weight:800}
+.ts-metro h2::before{content:"";width:30px;height:8px;border-radius:4px;background:var(--c)}
+.ts-metro .stops{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:8px}
+.ts-metro .stops button{display:grid;gap:2px;min-height:56px;padding:8px 12px;border-radius:10px;background:#2c323e;text-align:left}
+.ts-metro .stops button:hover:not(:disabled){background:#3a4252}
+.ts-metro .stops button:disabled{opacity:.5;cursor:default}
+.ts-metro .stops strong{font-size:16px}
+.ts-metro .stops small{font-size:13px;color:#c5ccd8}
 .ts-big{position:absolute;inset:0;background:#1b1f27}
 .ts-big canvas{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair;touch-action:none}
 .ts-big nav{position:absolute;left:12px;right:12px;bottom:14px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;pointer-events:none}

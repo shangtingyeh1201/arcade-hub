@@ -4,6 +4,9 @@ import { overlap } from '../../taipei-commute/sim/collision.js';
 import { CHUNK, ARCADE, LANDMARK_101 } from '../config.js';
 import { beside, dist2 } from './roads.js';
 import { locate, assign, dress, fronted } from './shops.js';
+import { Metro } from './metro.js';
+import { support, feet } from './piers.js';
+import { Trains } from '../sim/trains.js';
 import { pickMake, outfit } from '../sim/makes.js';
 
 /**
@@ -37,8 +40,8 @@ const inside = (o, x, y) => x >= o.bb[0] && y >= o.bb[1] && x <= o.bb[2] && y <=
 export const cellOf = (x, y) => [Math.floor(x / CHUNK), Math.floor(y / CHUNK)];
 
 export class Blocks {
-  /** shops 是真實店家快照（可省略，省略時全部使用通用店面） */
-  constructor(roads, scenery, shops = null) {
+  /** shops 是真實店家快照（可省略，省略時全部使用通用店面）；metro 是捷運資料，沒有就不蓋車站 */
+  constructor(roads, scenery, shops = null, metro = null) {
     this.roads = roads;
     this.cells = new Map();
     this.lots = new Grid(30);
@@ -81,6 +84,8 @@ export class Blocks {
     this.tower = { x: tx, y: ty, poly: [[tx - 32, ty - 32], [tx + 32, ty - 32], [tx + 32, ty + 32], [tx - 32, ty + 32]] };
     this.tower.bb = bounds(this.tower.poly);
     this.solids.insert({ poly: this.tower.poly }, ...this.tower.bb);
+    this.metro = metro ? new Metro(metro, roads, this) : null; // 要在店家找建物之前，先拆掉軌道壓到的房子
+    this.trains = this.metro && new Trains(this.metro);
     this.shopsBy = new Map();
     for (const q of shops ? locate(roads, shops) : []) {
       const o = this.building(q);
@@ -157,6 +162,7 @@ export class Blocks {
     }
     const t = this.tower;
     if (Math.abs(x - t.x) < 50 && Math.abs(y - t.y) < 50) return false;
+    if (this.metro?.taken(lot)) return false;
     for (const o of this.lots.query(x, y, r)) if (overlap(lot, o)?.pen > 0.25) return false;
     for (const o of this.osm.query(x, y, r)) {
       if (!this.osmOk(o)) continue;
@@ -176,7 +182,7 @@ export class Blocks {
   /** 分段執行的生成器：呼叫端可以把工作攤到多個影格 */
   * build(cx, cy) {
     const k = `${cx},${cy}`;
-    const cell = { k, cx, cy, x: (cx + 0.5) * CHUNK, y: (cy + 0.5) * CHUNK, segs: this.segsBy.get(k) || [], lots: [], osm: [], trees: [], lamps: [], parked: [], poles: [], ready: false };
+    const cell = { k, cx, cy, x: (cx + 0.5) * CHUNK, y: (cy + 0.5) * CHUNK, segs: this.segsBy.get(k) || [], lots: [], osm: [], trees: [], lamps: [], parked: [], piers: [], ready: false };
     for (const o of this.osmBy.get(k) || []) {
       if (!this.osmOk(o)) continue;
       if (o.shops && !o.signs) dress(o, storeys(o));
@@ -185,7 +191,10 @@ export class Blocks {
     }
     yield;
     for (const s of cell.segs) {
-      if (s.elev) this.piers(cell, s);
+      if (s.elev) {
+        this.piers(cell, s);
+        this.deckLamps(cell, s);
+      }
       if (!fronted(s)) continue;
       for (const side of [1, -1]) {
         this.frontage(cell, s, side, 0);
@@ -209,18 +218,28 @@ export class Blocks {
     return this.cells.get(k);
   }
 
-  /** 高架橋墩，避開底下的車道 */
+  /** 高架橋墩：避開底下的車道，跨過馬路時改用門形架 */
   piers(cell, seg) {
-    for (let s = 12; s < seg.length; s += 26) {
-      const h = this.roads.height(seg, s);
-      if (h < 3.5) continue;
-      for (const lat of [0, seg.hw * 0.6, -seg.hw * 0.6]) {
-        const p = beside(seg, s, lat);
-        if (this.roads.onRoad(p.x, p.y) || this.areaAt(p.x, p.y, 'water')) continue;
-        cell.poles.push({ ...p, h });
-        this.solids.insert({ c: [p.x, p.y, 0.8] }, p.x - 1, p.y - 1, p.x + 1, p.y + 1);
-        break;
-      }
+    const { roads } = this;
+    const at = (s) => (s < 0 || s > seg.length ? null : { ...beside(seg, s, 0), z: roads.height(seg, s) });
+    const blocked = (x, y, r) => Boolean(this.metro?.busy(x, y, r, 0.1)) || [...this.osm.query(x, y, r)].some((o) => this.osmOk(o) && inside(o, x, y));
+    for (let s = Math.min(13, seg.length / 2); s < seg.length; s += 26) {
+      if (roads.height(seg, s) < 3.5) continue;
+      const q = support(roads, at, s, seg.hw, { r: 0.65, self: seg, blocked });
+      if (!q || q.z < 3) continue;
+      cell.piers.push({ ...q, hw: seg.hw });
+      for (const f of feet(q)) this.solids.insert({ c: [f.x, f.y, 0.65] }, f.x - 1, f.y - 1, f.x + 1, f.y + 1);
+    }
+  }
+
+  /** 高架道路上的路燈，立在有護欄的那一側 */
+  deckLamps(cell, seg) {
+    if (seg.hw < 3.4) return;
+    for (let s = 18; s < seg.length - 6; s += 38) {
+      const z = this.roads.height(seg, s);
+      const lat = z > 3 && this.roads.fence(seg, s, 1);
+      if (!lat || lat < seg.hw - 0.5 || lat === Infinity) continue;
+      cell.lamps.push({ ...beside(seg, s, lat + 0.12), side: 1, z: z + 0.6 });
     }
   }
 
@@ -284,7 +303,7 @@ export class Blocks {
   furniture(cell, seg, side) {
     const { roads } = this;
     const main = seg.walk > 1;
-    const clear = (p, pad) => !roads.onRoad(p.x, p.y, null, pad) && !this.areaAt(p.x, p.y, 'water');
+    const clear = (p, pad) => !roads.onRoad(p.x, p.y, null, pad) && !this.areaAt(p.x, p.y, 'water') && !this.metro?.busy(p.x, p.y, 0.6, 7);
     if (main) {
       for (let s = 9; s < seg.length - 7; s += 13) {
         const p = beside(seg, s, side * (seg.hw + 0.9));
@@ -313,18 +332,19 @@ export class Blocks {
       for (let s = 16; s < seg.length - 22; s += 7) {
         const r = hash(seg.id * 23 + Math.round(s) + side);
         const p = beside(seg, s, side * (seg.hw - 1));
-        if (r > 0.16 || roads.onRoad(p.x, p.y, seg)) continue;
+        if (r > 0.16 || roads.onRoad(p.x, p.y, seg) || this.metro?.busy(p.x, p.y, 1, 2)) continue;
         cell.parked.push(parked(r < 0.03 ? 'van' : r < 0.05 ? 'taxi' : 'car', p, Math.atan2(p.hy * side, p.hx * side), hash(seg.id + Math.round(s)), 0));
       }
     }
   }
 
-  /** 把半徑 r 的圓推出所有實體。回傳 { x, y, nx, ny } 或 null */
-  resolve(x, y, r) {
+  /** 把半徑 r 的圓推出所有實體；z 是腳下高度，已經站在樓梯上的人不會被樓梯擋住。回傳 { x, y, nx, ny } 或 null */
+  resolve(x, y, r, z = 0) {
     let hit = null;
     for (let pass = 0; pass < 3; pass++) {
       let moved = false;
       for (const o of this.solids.query(x, y, r)) {
+        if (o.over && z > o.over) continue;
         const n = o.c ? circleOut(o.c, x, y, r) : polyOut(o.poly, x, y, r);
         if (!n) continue;
         x += n.nx * n.pen;

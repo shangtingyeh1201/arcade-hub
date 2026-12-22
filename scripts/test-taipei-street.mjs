@@ -9,12 +9,13 @@ import { findPath, makeRoute } from '../games/taipei-commute/map/pathfind.js';
 import { joinCity } from '../games/taipei-street/city/net.js';
 import { MAKES, spec, pickMake, gearLabel } from '../games/taipei-street/sim/makes.js';
 import { dynamics } from '../games/taipei-street/sim/drive.js';
-import { along } from '../games/taipei-commute/map/geom.js';
+import { along, nearestOn } from '../games/taipei-commute/map/geom.js';
 import { toXY } from '../games/taipei-commute/map/projection.js';
 import { Roads, beside } from '../games/taipei-street/city/roads.js';
 import { Blocks, cellOf, insidePoly } from '../games/taipei-street/city/blocks.js';
 import { City } from '../games/taipei-street/sim/city.js';
 import { makeRide, stepRide } from '../games/taipei-street/sim/cars.js';
+import { feet } from '../games/taipei-street/city/piers.js';
 import { CATEGORIES, assign } from '../games/taipei-street/city/shops.js';
 import { ITEMS, stamina } from '../games/taipei-street/sim/fight.js';
 import { velocity } from '../games/taipei-street/sim/shove.js';
@@ -25,12 +26,12 @@ import { STARTS, DAY } from '../games/taipei-street/config.js';
 
 const read = (n) => JSON.parse(fs.readFileSync(new URL(`../games/taipei-commute/data/${n}`, import.meta.url)));
 const mine = (n) => JSON.parse(fs.readFileSync(new URL(`../games/taipei-street/data/${n}`, import.meta.url)));
-const { graph, scenery, shops } = joinCity(
-  { roads: read('taipei-roads.json'), scenery: read('taipei-scenery.json'), shops: mine('shops.json') },
+const { graph, scenery, shops, metro: rails } = joinCity(
+  { roads: read('taipei-roads.json'), scenery: read('taipei-scenery.json'), shops: mine('shops.json'), metro: mine('metro.json') },
   { roads: mine('south-roads.json'), scenery: mine('south-scenery.json'), shops: mine('south-shops.json') }
 );
 const roads = new Roads(graph);
-const blocks = new Blocks(roads, scenery, shops);
+const blocks = new Blocks(roads, scenery, shops, rails);
 const DT = 1 / 30;
 let events = [];
 const make = (o = {}) => {
@@ -971,6 +972,142 @@ for (const st of STARTS) {
   c.traffic.update(DT);
   assert(c.traffic.cops.some((o) => o.static && Math.hypot(o.x - cop.x, o.y - cop.y) < 0.1), '車流看不到停著的警車');
   ok('停著的玩家車與警車，後方車流會繞過');
+}
+
+// ==================== 捷運 ====================
+{ // 每站都進得去，橋墩不擋車道，軌道從高架道路上方跨過
+  const { metro } = blocks;
+  assert.equal(metro.served.length, metro.stations.length, `到不了：${metro.stations.filter((s) => !metro.served.includes(s)).map((s) => s.name)}`);
+  assert(metro.stations.length > 50 && metro.stations.filter((s) => s.run).length >= 18);
+  let piers = 0;
+  for (const run of metro.runs) {
+    for (const p of run.piers) {
+      for (const f of feet(p)) {
+        piers++;
+        for (const s of roads.grid.query(f.x, f.y, 1)) {
+          if (s.elev) continue;
+          const n = nearestOn(s.pts, s.cum, f.x, f.y);
+          assert(n.d >= s.hw || (n.d < 0.4 && s.edges.length === 2), `橋墩壓到 ${s.name} 的車道`);
+        }
+      }
+    }
+    run.pts.forEach(([x, y], i) => {
+      for (const s of roads.grid.query(x, y, 6)) {
+        if (!s.elev) continue;
+        const n = nearestOn(s.pts, s.cum, x, y);
+        const h = roads.height(s, n.s);
+        if (h > 1.5 && run.z[i] > 4.2 && n.d < s.hw + run.gap[i] / 2) assert(run.z[i] - 2.25 - h > 4.5, `${s.name} 上方淨空不足`);
+      }
+    });
+  }
+  const lots = [...blocks.cells.values()].flatMap((c) => c.lots);
+  assert(lots.every((l) => !metro.taken(l)), '房子蓋進捷運用地');
+  ok(`${metro.stations.length} 座捷運站都有入口，${piers} 根橋墩都不擋車道`);
+}
+
+{ // 高架站：從每座沿街樓梯走到月台，亂跑亂跳也不會摔出去
+  const c = make({ mode: 'free' });
+  const p = c.player;
+  const { metro } = blocks;
+  const step = (q) => {
+    for (let i = 0; i < 1500; i++) {
+      if (Math.hypot(q.x - p.x, q.y - p.y) < 0.5) return true;
+      p.h = Math.atan2(q.y - p.y, q.x - p.x);
+      c.walk(DT, { fwd: 1 });
+    }
+    return false;
+  };
+  let n = 0;
+  for (const st of metro.stations.filter((s) => s.run)) {
+    for (const f of st.stairs) {
+      Object.assign(p, { x: f.x, y: f.y, z: 0.13, vx: 0, vy: 0, vz: 0, car: null });
+      c.refresh();
+      p.ground = c.footing(p.x, p.y, p.z);
+      const mid = f.side * (f.l + 1.2);
+      const up = st.island ? 0 : f.side * (st.p1 - 0.9);
+      const way = [metro.street(st, f.s + f.dir * 0.4, mid), metro.street(st, f.s - f.dir * 1.5, mid), metro.street(st, f.s - f.dir * 1.5, f.side * (st.half - 1.5))];
+      for (const s of [f.s - f.dir * 1.5 > 2.5 ? 17 : 1.5]) way.push(metro.spot(st, s, f.side * (st.half - (st.island ? 1.5 : 3))));
+      for (const s of [1.2, 4, 14.4, 17]) way.push(metro.spot(st, s, up));
+      for (const q of way) assert(step(q), `${st.name}的樓梯走不通`);
+      assert(Math.abs(p.z - st.top) < 0.1, `${st.name}沒走到月台`);
+      n++;
+    }
+    for (let i = 0; i < 500; i++) {
+      if (i % 25 === 0) p.h = c.rng() * 6.28;
+      c.walk(DT, { fwd: 1, run: true, jump: i % 60 === 0 });
+      assert(p.vz > -9, `從${st.name}摔下去`);
+    }
+  }
+  ok(`${n} 座沿街樓梯都走得到月台，站內不會摔出去`);
+}
+
+{ // 搭車：扣票價與時間；被警察追、錢不夠都不能搭
+  const c = make({ mode: 'day' });
+  const p = c.player;
+  const { metro } = blocks;
+  const from = metro.stations.find((s) => s.name === '市政府');
+  const [g] = from.gates;
+  const to = metro.stations.find((s) => s.name === '忠孝復興');
+  Object.assign(p, { x: g.x, y: g.y, z: g.z, car: null });
+  c.refresh();
+  p.ground = c.footing(p.x, p.y, p.z);
+  assert.equal(c.gate()?.st, from);
+  c.money = 0;
+  assert.equal(c.travel(to.id), false);
+  assert(events.some(([k]) => k === 'no-fare'));
+  c.money = 100;
+  c.police.heat = 80;
+  assert.equal(c.travel(to.id), false);
+  assert(events.some(([k]) => k === 'no-entry'));
+  c.police.heat = 0;
+  const { clock } = c;
+  const { cost } = c.fare(from, to);
+  assert(c.travel(to.id));
+  assert.equal(c.money, 100 - cost);
+  assert(c.clock > clock);
+  assert.equal(p.ground.deck?.st, to);
+  assert(Math.abs(p.z - to.top) < 0.1);
+  run(c, 2);
+  assert(Math.abs(p.z - to.top) < 0.1, '出站後沒站在月台上');
+  assert(c.traffic.list.length > 10 && c.peds.length > 10, '出站後街上沒人車');
+  for (const st of metro.served) {
+    const q = metro.exit(st, 0.5);
+    Object.assign(p, q);
+    p.ground = c.footing(q.x, q.y, q.z);
+    assert(Math.abs(p.ground.z - q.z) < 0.2 && c.gate()?.st === st, `${st.name}出站位置不對`);
+    assert(st.run || !roads.onRoad(q.x, q.y), `${st.name}出口在馬路上`);
+  }
+  ok('搭捷運會扣票價與時間，每一站都能平安出站');
+}
+
+{ // 列車：連續行駛、停在月台、同一軌不追撞
+  const { trains, metro } = blocks;
+  let stops = 0;
+  for (const plan of trains.plans) {
+    let last = null;
+    for (let t = 0; t < plan.total; t += 0.5) {
+      const h = trains.head(plan, t);
+      if (last) assert(h.d >= last.d - 1e-6 && h.d - last.d < 10.5, '列車瞬移');
+      last = h;
+    }
+    for (const leg of plan.legs.filter((l) => l.stop)) {
+      const at = trains.head(plan, leg.t0 + leg.time + 5);
+      assert.equal(at.v, 0);
+      const { line } = plan.run;
+      const mid = at.d - (line.cars * (line.len + 0.6)) / 2;
+      const s = plan.dir > 0 ? mid : plan.run.len - mid;
+      const st = plan.run.stops.find((q) => Math.abs(q.s - s) < 1);
+      assert(st && line.cars * line.len < st.L * 2 + 2, '列車沒停在月台');
+      stops++;
+    }
+    for (let t = 0; t + 80 < plan.total; t += 3) assert(trains.head(plan, t + 80).d - trains.head(plan, t).d > plan.run.line.cars * plan.run.line.len, '同一軌的列車追撞');
+  }
+  assert(stops >= 36);
+  const st = metro.stations.find((q) => q.name === '忠孝復興');
+  let seen = 0;
+  for (let t = 0; t < 400; t += 2) seen += trains.near(t, st.x, st.y, 60).length > 0;
+  assert(seen > 20);
+  ok(`列車平順行駛，${stops} 次停靠都對準月台`);
 }
 
 console.log('🎉 台北街頭模擬測試全部通過');

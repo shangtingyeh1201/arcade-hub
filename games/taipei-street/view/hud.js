@@ -174,11 +174,14 @@ export class Hud {
     this.arrestBar.style.transform = `scaleX(${Math.min(1, a)})`;
 
     const near = city.reachable();
-    const who = !near && !c && !city.chat && !(p.guard > 0) ? city.talkable() : null;
+    const gate = near || c ? null : city.gate();
+    this.gate = gate;
+    const who = !near && !gate && !c && !city.chat && !(p.guard > 0) ? city.talkable() : null;
     this.talkable = who;
     this.near = near;
-    this.show(this.prompt, Boolean(c?.dead) || (!this.touch && Boolean(near || who))); // 觸控版由按鈕提示
+    this.show(this.prompt, Boolean(c?.dead) || (!this.touch && Boolean(near || gate || who))); // 觸控版由按鈕提示
     if (near || c?.dead) this.ask(near ? (near.kind === 'scooter' ? `騎 ${spec(near).title}` : `開 ${spec(near).title}`) : '下車');
+    else if (gate) this.ask(`搭${gate.st.title}`, 'E');
     else if (who) this.ask(`跟${title(who)}說話`, 'E');
 
     this.mapT -= dt;
@@ -186,7 +189,8 @@ export class Hud {
       this.mapT = 0.07;
       this.mini(city);
       const s = p.ground?.seg || nearestSeg(city.graph, p.x, p.y, 40)?.seg;
-      if (s?.name) this.set('street', this.street, s.name);
+      const at = p.ground?.deck?.st.title || s?.name;
+      if (at) this.set('street', this.street, at);
     }
     this.speech(city, scene);
   }

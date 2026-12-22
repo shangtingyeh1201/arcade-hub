@@ -1,3 +1,4 @@
+import { bounds } from '../../taipei-commute/map/geom.js';
 import { JOBS } from '../config.js';
 
 const ROAD = ['#5b6270', '#6a7282', '#8b93a3', '#b4bac6', '#d6dae2', '#e9c46a', '#e9c46a'];
@@ -52,6 +53,8 @@ export class CityMap {
       trace(s.pts);
       g.stroke();
     }
+    const { metro } = this.blocks;
+    if (metro) this.rails(g, metro, px, py, inView, scale, big);
     const { gps } = city.jobs;
     if (gps) {
       g.strokeStyle = '#25d98a';
@@ -59,7 +62,8 @@ export class CityMap {
       trace(gps.pts);
       g.stroke();
     }
-    if (big) this.names(g, segs, px, py, scale);
+    if (big) this.names(g, segs, px, py, scale, metro ? this.stops(g, metro, px, py, inView, scale, turn, true) : []);
+    else if (metro) this.stops(g, metro, px, py, inView, scale, turn, false);
 
     const p = city.player;
     const limit = big ? Infinity : Math.min(w, h) / 2 - 12;
@@ -126,14 +130,62 @@ export class CityMap {
     g.restore();
   }
 
-  names(g, segs, px, py, scale) {
+  /** 捷運路線：高架段畫實線，地下段畫虛線 */
+  rails(g, metro, px, py, inView, scale, big) {
+    this.tracks ||= [
+      ...metro.paths.map((p) => ({ color: metro.lines.find((l) => l.id === p.id).color, pts: p.pts.reduce((a, v, i) => (i % 2 ? a.at(-1).push(v) : a.push([v]), a), []) })),
+      ...metro.runs.map((r) => ({ color: r.line.color, pts: r.pts.filter((_, i) => i % 3 === 0 || i === r.pts.length - 1), up: true }))
+    ].map((t) => ({ ...t, bb: bounds(t.pts, 20) }));
+    const w = big ? Math.max(2.5, Math.min(6, 9 * scale)) : 3.2;
+    for (const t of this.tracks) {
+      if (!inView(t.bb)) continue;
+      g.setLineDash(t.up ? [] : [w * 2.4, w * 1.6]);
+      g.strokeStyle = t.color;
+      g.lineWidth = w;
+      g.beginPath();
+      t.pts.forEach((q, i) => (i ? g.lineTo(px(q), py(q)) : g.moveTo(px(q), py(q))));
+      g.stroke();
+    }
+    g.setLineDash([]);
+  }
+
+  /** 車站圓點；大地圖上再寫站名，回傳站名占用的位置 */
+  stops(g, metro, px, py, inView, scale, turn, big) {
     const used = [];
+    const r = big ? Math.max(3.5, Math.min(7, 14 * scale)) : 4.5;
+    for (const st of metro.stations) {
+      if (!inView([st.x - 90, st.y - 90, st.x + 90, st.y + 90])) continue;
+      const a = px([st.x, st.y]);
+      const b = py([st.x, st.y]);
+      g.fillStyle = '#ffffff';
+      g.strokeStyle = st.lines[0].color;
+      g.lineWidth = big ? 3 : 2.5;
+      g.beginPath();
+      g.arc(a, b, r, 0, 7);
+      g.fill();
+      g.stroke();
+      if (!big || scale < 0.1) continue;
+      if (used.some((u) => Math.abs(u.x - a) < 66 && Math.abs(u.y - b - r - 9) < 15)) continue;
+      used.push({ x: a, y: b + r + 9, n: st.title });
+      g.font = '800 12px "Microsoft JhengHei",sans-serif';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.lineWidth = 3.5;
+      g.strokeStyle = '#1b1f27';
+      g.strokeText(st.name, a, b + r + 9);
+      g.fillStyle = '#ffe9a8';
+      g.fillText(st.name, a, b + r + 9);
+    }
+    return used;
+  }
+
+  names(g, segs, px, py, scale, used = []) {
     g.font = '700 12px "Microsoft JhengHei",sans-serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.lineWidth = 3;
     for (const s of [...segs].sort((a, b) => b.rank - a.rank || b.length - a.length)) {
-      if (!s.name || s.rank < (scale > 0.4 ? 1 : 3) || used.length > 60) continue;
+      if (!s.name || s.rank < (scale > 0.4 ? 1 : 3) || used.length > 90) continue;
       const m = s.pts[Math.floor(s.pts.length / 2)];
       const x = px(m);
       const y = py(m);

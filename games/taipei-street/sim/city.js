@@ -197,18 +197,23 @@ export class City {
       x += o.nx * o.pen;
       y += o.ny * o.pen;
     }
-    const wall = p.z < 3 && this.blocks.resolve(x, y, 0.34);
+    const wall = p.z < 3 && this.blocks.resolve(x, y, 0.34, p.z);
     if (wall) ({ x, y } = wall);
-    let g = this.roads.surface(x, y, p.z);
+    const deck = p.ground?.deck;
+    if (deck && !this.steady(x, y, p.z)) { // 車站樓面的邊緣：沿著欄杆滑動，不會摔下去
+      const q = this.steady(x, p.y, p.z) ? [x, p.y] : this.steady(p.x, y, p.z) ? [p.x, y] : this.slip(x, y, deck) || [p.x, p.y];
+      [x, y] = q;
+    }
+    let g = this.footing(x, y, p.z);
     const rail = this.roads.rail(g, x, y, 0.5);
     if (rail) { // 沿著護欄走，不會卡住
       x += rail.nx * rail.pen;
       y += rail.ny * rail.pen;
-      g = this.roads.surface(x, y, p.z);
+      g = this.footing(x, y, p.z);
     }
-    if (!g.road && this.blocks.areaAt(x, y, 'water')) {
+    if (!g.road && !g.deck && this.blocks.areaAt(x, y, 'water')) {
       ({ x, y } = p);
-      g = this.roads.surface(x, y, p.z);
+      g = this.footing(x, y, p.z);
     }
     p.v = dt > 0 ? Math.hypot(x - p.x, y - p.y) / dt : 0;
     p.x = x;
@@ -231,6 +236,30 @@ export class City {
     p.z = g.z;
     p.vz = 0;
     if (fall > 8) this.hurt(fall * 4, '摔傷');
+  }
+
+  /** 步行時腳下的地面：馬路、人行道，或捷運站的樓梯與樓層 */
+  footing(x, y, z) {
+    const g = this.roads.surface(x, y, z);
+    const m = this.blocks.metro?.floor(x, y, z);
+    return m && m.z >= g.z - 0.02 ? { z: m.z, road: false, seg: null, p: null, rail: false, deck: m } : g;
+  }
+
+  steady(x, y, z) {
+    return this.footing(x, y, z).z > z - 0.9;
+  }
+
+  /** 沿著軌道方向滑動 */
+  slip(x, y, { st }) {
+    const p = this.player;
+    const hx = Math.cos(st.h);
+    const hy = Math.sin(st.h);
+    const f = (x - p.x) * hx + (y - p.y) * hy;
+    const l = (x - p.x) * hy - (y - p.y) * hx;
+    const a = [p.x + hx * f, p.y + hy * f];
+    if (this.steady(...a, p.z)) return a;
+    const b = [p.x + hy * l, p.y - hx * l];
+    return this.steady(...b, p.z) ? b : null;
   }
 
   ride(dt, input) {
@@ -549,6 +578,59 @@ export class City {
     this.place(s.x, s.y);
     this.refresh();
     this.traffic.list = this.traffic.list.filter((v) => Math.hypot(v.x - p.x, v.y - p.y) > 25);
+  }
+
+  // ==================== 捷運 ====================
+  /** 身邊可以搭車的捷運站 */
+  gate() {
+    const p = this.player;
+    if (p.car || p.down > 0 || this.chat || !this.blocks.metro) return null;
+    return this.blocks.metro.gateAt(p.x, p.y, p.z, p.ground?.deck);
+  }
+
+  /** 從 from 搭到 to 的票價與時間（秒） */
+  fare(from, to) {
+    const d = Math.hypot(from.x - to.x, from.y - to.y);
+    return { cost: Math.min(65, 20 + Math.floor(d / 1500) * 5), sec: Math.round(8 + d / 70) };
+  }
+
+  /** 搭捷運到另一站：扣票價與時間，然後從那一站出來 */
+  travel(to) {
+    const here = this.gate();
+    const st = this.blocks.metro?.stations[to];
+    if (!here || !st || st === here.st) return false;
+    if (this.police.stars) {
+      this.emit('no-entry');
+      return false;
+    }
+    const out = this.blocks.metro.exit(st, this.rng());
+    if (!out) return false;
+    const { cost, sec } = this.fare(here.st, st);
+    if (this.money < cost) {
+      this.emit('no-fare', { cost });
+      return false;
+    }
+    this.pay(cost);
+    const { job } = this.jobs;
+    if (job) job.left = Math.max(1, job.left - sec);
+    if (this.mode === 'day') this.clock = Math.min(DAY.end, this.clock + (sec * (DAY.end - DAY.start)) / DAY.seconds);
+    const p = this.player;
+    Object.assign(p, { x: out.x, y: out.y, z: out.z, h: out.h, v: 0, vx: 0, vy: 0, vz: 0, pitch: 0, roadT: 0 });
+    this.sync();
+    this.refresh();
+    p.ground = this.footing(p.x, p.y, p.z);
+    const far = (q) => Math.hypot(q.x - p.x, q.y - p.y) < 220;
+    this.traffic.list = this.traffic.list.filter(far);
+    this.traffic.fill();
+    this.people.list = this.people.list.filter(far);
+    this.people.fill();
+    this.peds = this.people.list;
+    this.police.calm();
+    this.jobs.refill();
+    if (this.jobs.gpsTo) this.jobs.route(this.jobs.gpsTo);
+    this.stats.metro = (this.stats.metro || 0) + 1;
+    this.emit('metro', { from: here.st, to: st, cost, sec });
+    return true;
   }
 
   // ==================== 上下車 ====================

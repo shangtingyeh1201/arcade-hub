@@ -7,6 +7,8 @@ import { cellOf, corners, osmHeight } from '../city/blocks.js';
 import { CATEGORIES } from '../city/shops.js';
 import { SignSheet, upright } from './signs.js';
 import { beside } from '../city/roads.js';
+import { feet } from '../city/piers.js';
+import { MetroView, stationSign } from './metro.js';
 import { Mesher, tint } from './mesher.js';
 import { BAY, BAYS, SHOP_COUNT, TALL_COUNT, shopUV, signUV, tallUV } from './textures.js';
 
@@ -32,6 +34,7 @@ export class ChunkBuilder {
       map.get(k).push(v);
     };
     for (const w of graph.crosswalks) if (!w.seg.elev) put(this.walks, w.x, w.y, w);
+    this.metro = blocks.metro ? new MetroView(blocks.metro) : null;
     this.exits = new Map();
     for (const c of graph.clusters) {
       for (const e of c.exits) this.exits.set(e.edge, e.s);
@@ -42,9 +45,11 @@ export class ChunkBuilder {
   * build(cell) {
     this.ox = cell.x;
     this.oy = cell.y;
-    const m = { road: new Mesher(), mark: new Mesher(), pave: new Mesher(), plain: new Mesher(), sign: new Mesher(), deck: new Mesher(), board: new Mesher() };
+    const m = { road: new Mesher(), mark: new Mesher(), pave: new Mesher(), plain: new Mesher(), sign: new Mesher(), deck: new Mesher(), board: new Mesher(), lit: new Mesher() };
     const stacks = [...cell.lots.flatMap((l) => l.signs || []), ...cell.osm.flatMap((o) => (o.signs || []).map((s) => s.stack))];
-    const names = stacks.flat().filter(Boolean);
+    const rail = this.metro?.cells.get(cell.k);
+    const gantries = cell.segs.filter((s) => s.elev).flatMap((s) => this.gantry(s));
+    const names = [...stacks.flat().filter(Boolean), ...(rail?.stations || []).map(stationSign), ...gantries.map((q) => q.sign)];
     this.sheet = new SignSheet(names, names.map((q) => q.name).filter(upright), this.signScale);
     m.sheet = this.sheet;
     const walls = [0, 1, 2, 3, 4].map(() => new Mesher());
@@ -57,9 +62,16 @@ export class ChunkBuilder {
     }
     for (const w of this.walks.get(cell.k) || []) this.zebra(m.mark, w);
     for (const h of this.hooks.get(cell.k) || []) this.hookBox(m.mark, h);
-    for (const p of cell.poles) this.box(m.plain, p, 0, p.h - 0.5, 1.5, 1.5, '#a5a6a3');
+    for (const p of cell.piers) this.pier(m.plain, p, p.z, p.hw, 1.3);
+    for (const q of gantries) this.overhead(m, q);
     yield;
     this.bind(cell);
+    if (rail) {
+      for (const step of this.metro.build(this, m, rail)) {
+        yield step;
+        this.bind(cell);
+      }
+    }
     for (const lot of cell.lots) {
       this.house(m, walls[lot.style], lot);
       if (++i % 12 === 0) {
@@ -239,15 +251,78 @@ export class ChunkBuilder {
   }
 
   // ==================== 高架 ====================
+  /** 橋墩：單柱加上往兩側展開的帽樑，或跨過馬路的門形架。z 是橋面高，w 是橋面半寬 */
+  pier(m, p, z, w, depth, color = '#a9a9a4') {
+    const at = (f, l, h) => this.v(p.x + p.hx * f + p.hy * l, p.y + p.hy * f - p.hx * l, h);
+    const top = z - depth;
+    const dark = '#8c8d89';
+    if (p.a == null) {
+      const l = p.l || 0;
+      const wide = w * 0.72;
+      this.column(m, p, top - 1.3, 0.75, color);
+      // 帽樑：下窄上寬
+      const lo = 0.8;
+      for (const f of [-0.75, 0.75]) {
+        const q = [at(f, -lo, top - 1.6), at(f, lo, top - 1.6), at(f, wide - l, top), at(f, -wide - l, top)];
+        if (f > 0) m.quad(q[1], q[0], q[3], q[2], color);
+        else m.quad(...q, color);
+      }
+      m.quad(at(-0.75, lo, top - 1.6), at(0.75, lo, top - 1.6), at(0.75, wide - l, top), at(-0.75, wide - l, top), dark);
+      m.quad(at(0.75, -lo, top - 1.6), at(-0.75, -lo, top - 1.6), at(-0.75, -wide - l, top), at(0.75, -wide - l, top), dark);
+      return;
+    }
+    for (const f of feet(p)) this.column(m, f, top - 1.2, 0.7, color);
+    const mid = (p.a + p.b) / 2;
+    this.box(m, { ...p, x: p.x + p.hy * mid, y: p.y - p.hx * mid }, top - 1.3, top, 1.5, p.b - p.a + 1.8, color);
+  }
+
+  /** 八角柱，附基座 */
+  column(m, p, h, r, color) {
+    const n = 8;
+    const at = (i, z, k = 1) => {
+      const a = Math.atan2(p.hy, p.hx) + ((i + 0.5) / n) * Math.PI * 2;
+      return this.v(p.x + Math.cos(a) * r * k, p.y + Math.sin(a) * r * k, z);
+    };
+    for (let i = 0; i < n; i++) {
+      m.quad(at(i, 0.5), at(i + 1, 0.5), at(i + 1, h), at(i, h), color);
+      m.quad(at(i, 0, 1.12), at(i + 1, 0, 1.12), at(i + 1, 0.5, 1.12), at(i, 0.5, 1.12), i % 2 ? '#e8b92c' : '#26282b'); // 防撞警示條
+      m.quad(at(i, 0.5, 1.12), at(i + 1, 0.5, 1.12), at(i + 1, 0.5), at(i, 0.5), '#8c8d89');
+    }
+  }
+
+  /** 快速道路上的門形標誌：每條長路段一座 */
+  gantry(seg) {
+    if (!seg.banned || !seg.name || seg.length < 110 || /匝道|交流道/.test(seg.name) || hash(seg.id * 3 + 1) > 0.6) return [];
+    const s = seg.length * 0.55;
+    const z = this.roads.height(seg, s);
+    if (z < 4) return [];
+    const flip = !seg.oneway && hash(seg.id) < 0.5 ? -1 : 1;
+    const p = beside(seg, s, 0);
+    return [{ x: p.x, y: p.y, hx: p.hx * flip, hy: p.hy * flip, z, hw: seg.hw, sign: { name: seg.name, tone: ['#0b7a45', '#ffffff'], note: '' } }];
+  }
+
+  overhead(m, q) {
+    const at = (f, l, z) => this.v(q.x + q.hx * f + q.hy * l, q.y + q.hy * f - q.hx * l, q.z + z);
+    const pole = (l) => this.box(m.plain, { x: q.x + q.hy * l, y: q.y - q.hx * l, hx: q.hx, hy: q.hy }, q.z, q.z + 6.4, 0.3, 0.3, '#8d9499');
+    pole(q.hw + 0.12);
+    pole(-q.hw - 0.12);
+    for (const z of [5.1, 6.3]) this.box(m.plain, q, q.z + z - 0.1, q.z + z + 0.1, 0.24, q.hw * 2 + 0.4, '#8d9499');
+    const w = Math.min(4.2, q.hw - 0.4);
+    const h = w * 0.375;
+    m.board.quad(at(-0.2, -w, 5.7 - h / 2), at(-0.2, w, 5.7 - h / 2), at(-0.2, w, 5.7 + h / 2), at(-0.2, -w, 5.7 + h / 2), '#ffffff', this.sheet.board(q.sign.name));
+    m.plain.quad(at(-0.1, w, 5.7 - h / 2), at(-0.1, -w, 5.7 - h / 2), at(-0.1, -w, 5.7 + h / 2), at(-0.1, w, 5.7 + h / 2), '#6d757a');
+  }
+
   deck(m, seg) {
     const { n, lim, open } = this.roads.fences(seg);
     const at = (i, l, dz) => {
       const s = (i / n) * seg.length;
       const p = beside(seg, s, l);
-      return this.v(p.x, p.y, this.roads.height(seg, s) + dz);
+      return this.v(p.x, p.y, Math.max(0.01, this.roads.height(seg, s) + dz)); // 坡道起點的結構不可以沉到地面下
     };
     const w = seg.hw;
     const c0 = '#b9b8b2';
+    const wallish = seg.banned && hash(seg.way * 7 + 3) < 0.3; // 部分路段有隔音牆
     for (let i = 0; i < n; i++) {
       const j = i + 1;
       const top = [at(i, w, 0.02), at(j, w, 0.02), at(j, -w, 0.02), at(i, -w, 0.02)];
@@ -264,12 +339,33 @@ export class ChunkBuilder {
         const e = [s * lim[k][i], s * lim[k][j]];
         const o = e.map((v) => v + s * 0.25);
         const wall = (a, b, c, d) => (s > 0 ? m.plain.quad(a, b, c, d, c0) : m.plain.quad(b, a, d, c, c0));
-        wall(at(i, o[0], -1.1), at(j, o[1], -1.1), at(j, o[1], h), at(i, o[0], h));
+        wall(at(i, o[0], -0.7), at(j, o[1], -0.7), at(j, o[1], h), at(i, o[0], h));
+        if (high < 3.4 && !this.roads.onRoad(...this.under(seg, i, n, o[0] + s * 0.3))) wall(at(i, o[0], -9), at(j, o[1], -9), at(j, o[1], -0.5), at(i, o[0], -0.5)); // 引道兩側是實牆
+        if (wallish && high > 4) {
+          const c = i % 2 ? '#7fa39a' : '#89aca2';
+          const q = [at(i, o[0], h), at(j, o[1], h), at(j, o[1], 2.7), at(i, o[0], 2.7)];
+          m.plain.quad(...q, c);
+          m.plain.quad(q[1], q[0], q[3], q[2], c);
+          this.box(m.plain, beside(seg, (i / n) * seg.length, o[0]), high + h, high + 2.8, 0.16, 0.2, '#6d757a');
+        }
         wall(at(j, e[1], 0), at(i, e[0], 0), at(i, e[0], h), at(j, e[1], h));
         wall(at(i, o[0], h), at(j, o[1], h), at(j, e[1], h), at(i, e[0], h));
       }
-      m.plain.quad(at(i, -w, -1.1), at(j, -w, -1.1), at(j, w, -1.1), at(i, w, -1.1), '#8f908c');
+      // 箱型梁：兩側懸臂往內收，中間是梁底
+      const b = w * 0.56;
+      m.plain.quad(at(i, w, -0.55), at(i, b, -0.85), at(j, b, -0.85), at(j, w, -0.55), '#9b9c97');
+      m.plain.quad(at(j, -w, -0.55), at(j, -b, -0.85), at(i, -b, -0.85), at(i, -w, -0.55), '#9b9c97');
+      if (high > 1.8) {
+        m.plain.quad(at(i, b, -1.45), at(j, b, -1.45), at(j, b, -0.8), at(i, b, -0.8), '#a4a5a0');
+        m.plain.quad(at(j, -b, -1.45), at(i, -b, -1.45), at(i, -b, -0.8), at(j, -b, -0.8), '#a4a5a0');
+        m.plain.quad(at(i, -b, -1.45), at(j, -b, -1.45), at(j, b, -1.45), at(i, b, -1.45), i % 4 === 3 ? tint('#8d8e89', 1.3) : tint('#a0a19c', 1.35));
+      }
     }
+  }
+
+  under(seg, i, n, l) {
+    const p = beside(seg, ((i + 0.5) / n) * seg.length, l);
+    return [p.x, p.y];
   }
 
   // ==================== 建物 ====================

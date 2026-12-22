@@ -15,6 +15,7 @@ import { Mesher, rgb } from './mesher.js';
 import { Fists } from './fists.js';
 import { lift } from '../sim/shove.js';
 import { makeSky } from './sky.js';
+import { TrainView } from './metro.js';
 import { wreckable, dentable, setDents, Wreckage, crackedGlass, hood } from './wreck.js';
 
 const M = new THREE.Matrix4();
@@ -77,6 +78,7 @@ export class Scene {
       deck: lam({ map: tex.road }),
       pave: lam({ map: tex.pave }),
       plain: lam({}),
+      lit: lam({ emissive: '#fff1d8', emissiveIntensity: 0 }), // 車站：晚上開燈
       sign: lam({ map: tex.sign.map, emissiveMap: tex.sign.glow, emissive: '#ffffff' }),
       walls: facades().map((f) => lam({ map: f.map, emissiveMap: f.glow, emissive: '#ffffff' })),
       paint: wreckable(new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 70, specular: '#555555' })),
@@ -86,6 +88,9 @@ export class Scene {
       mirror: new THREE.MeshBasicMaterial({ color: '#53636f', fog: false }),
       glow: new THREE.MeshBasicMaterial({ color: '#ffffff' }),
       pool: new THREE.MeshBasicMaterial({ map: tex.halo, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+    };
+    this.mats.lit.onBeforeCompile = (s) => {
+      s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= vColor.rgb;');
     };
     // 地面各層依序繪製且不寫入深度，避免遠處閃爍
     this.layers = { ground: -20, area: -19, road: -18, mark: -17 };
@@ -170,6 +175,12 @@ export class Scene {
     this.beam.target.position.set(0, -4, -22);
     this.cam.add(this.beam, this.beam.target);
     this.makeRain();
+    const lit = new Mesher(); // 先編譯車站的著色器，走近車站時才不會卡一下
+    lit.box(0, -9, 0, 0.1, 0.1, 0.1, '#ffffff');
+    const seed = new THREE.Mesh(lit.build(), mats.lit);
+    seed.receiveShadow = true;
+    seed.visible = false;
+    scene.add(seed);
   }
 
   fade() {
@@ -246,7 +257,7 @@ export class Scene {
   inst(geo, mat, n, shadow = false) {
     const m = new THREE.InstancedMesh(geo, mat, n);
     m.count = 0;
-    m.frustumCulled = false;
+    m.visible = m.frustumCulled = false; // 有東西才畫，見 flush
     m.castShadow = shadow;
     m.receiveShadow = shadow;
     this.scene.add(m);
@@ -269,7 +280,7 @@ export class Scene {
     this.road = new RoadDetail(this.scene, this.mats);
     if (!this.lite) { // 真的會照出後方的後照鏡
       this.rear = new THREE.WebGLRenderTarget(420, 110, { type: THREE.HalfFloatType });
-      this.rearCam = new THREE.PerspectiveCamera(21, 420 / 110, 0.5, 400);
+      this.rearCam = new THREE.PerspectiveCamera(21, 420 / 110, 0.5, 6000);
       this.rearCam.rotation.order = 'YXZ';
       this.mats.mirror.map = this.rear.texture;
       this.mats.mirror.color.set('#ffffff');
@@ -278,6 +289,19 @@ export class Scene {
     this.lights = this.inst(new THREE.BoxGeometry(1, 1, 1), this.mats.glow, 420);
     this.crowd = new Crowd(this.scene, this.lite, this.lite ? 44 : 84);
     this.fists = new Fists(this.scene, this.mats, this.crowd);
+    this.trains = this.blocks.trains ? new TrainView(this.scene, this.blocks.trains, this.mats) : null;
+    // 後照鏡很小：行人、停放車輛的精細模型與小零件只在主畫面畫
+    this.cam.layers.enable(1);
+    const small = [this.heads, this.pools, this.arrows, this.riders.trim, this.bulbs, ...[this.still, this.stillHi].flatMap((g) => Object.values(g).map((s) => s.trim))];
+    for (const m of small) m.layers.set(1);
+    this.crowd.ready.then(() => { // 小零件的影子和身體疊在一起，看不出來就不畫
+      for (const [k, p] of Object.entries(this.crowd.parts || {})) {
+        p.mesh.layers.set(1);
+        if (/bust|nape|hand|hair|collar|cap|pack|pole/.test(k)) p.mesh.castShadow = false;
+      }
+    });
+    for (const g of [this.cars, this.still]) for (const [k, s] of Object.entries(g)) s.trim.castShadow = k === 'bus'; // 這組是遠處的簡化模型
+    for (const g of Object.values(this.beams)) g.traverse((o) => o.layers.set(1));
   }
 
   // ==================== 每格更新 ====================
@@ -341,6 +365,7 @@ export class Scene {
     yield;
     put(parts.plain, this.mats.plain, { cast: true });
     put(parts.sign, this.mats.sign, { cast: true });
+    put(parts.lit, this.mats.lit, { cast: true });
     yield;
     let board = null;
     if (!parts.board.empty) { // 這個街廓的真實店名招牌
@@ -398,8 +423,8 @@ export class Scene {
       const a = Math.atan2(-q.hx * q.side, q.hy * q.side) + Math.PI; // 燈臂朝向車道
       q.dx = Math.cos(a);
       q.dy = Math.sin(a);
-      this.lamps.setMatrixAt(i, M.compose(P.set(q.x, 0.1, -q.y), Q.setFromEuler(E.set(0, a, 0)), ONE));
-      this.heads.setMatrixAt(i, M.compose(P.set(q.x + q.dx * 1.8, 6.92, -(q.y + q.dy * 1.8)), Q, ONE));
+      this.lamps.setMatrixAt(i, M.compose(P.set(q.x, (q.z || 0) + 0.1, -q.y), Q.setFromEuler(E.set(0, a, 0)), ONE));
+      this.heads.setMatrixAt(i, M.compose(P.set(q.x + q.dx * 1.8, (q.z || 0) + 6.92, -(q.y + q.dy * 1.8)), Q, ONE));
     });
     flush(this.lamps, this.lampList.length);
     flush(this.heads, this.lampList.length);
@@ -478,6 +503,7 @@ export class Scene {
     this.daylight(city);
     this.camera(city, dt, look);
     this.vehicles(city);
+    this.trains?.update(city.time, p, this.night, this.lite ? 200 : 320);
     this.crowd.update(city, this.cam, this.bikers);
     this.fists.update(city, this.cam, dt);
     this.wreckage.update(city, (this.h * this.ratio) / (2 * Math.tan((this.cam.fov * Math.PI) / 360)), lerp(0.25, 1, city.daylight));
@@ -571,6 +597,7 @@ export class Scene {
     const glow = this.night;
     this.mats.sign.emissiveIntensity = lerp(0.06, 0.95, Math.max(glow, rain * 0.35));
     for (const c of this.chunks.values()) if (c.board) c.board.emissiveIntensity = this.mats.sign.emissiveIntensity;
+    this.mats.lit.emissiveIntensity = glow * 0.42;
     for (const w of this.mats.walls) w.emissiveIntensity = glow * 1.05;
     const wet = 1 - rain * 0.38;
     this.mats.road.color.setScalar(wet);
@@ -776,7 +803,7 @@ export class Scene {
     for (const k of Object.keys(nh)) for (const part of ['paint', 'trim']) flush(this.carsHi[k][part], nh[k]);
     flush(this.riders.paint, riders);
     flush(this.riders.trim, riders);
-    if (this.night > 0.05) for (const q of this.lampList || []) pool(q.x + q.dx * 2, q.y + q.dy * 2, 0.16, 7.5, [1, 0.8, 0.5]);
+    if (this.night > 0.05) for (const q of this.lampList || []) pool(q.x + q.dx * 2, q.y + q.dy * 2, (q.z || 0.66) - 0.5, q.z ? 5 : 7.5, [1, 0.8, 0.5]);
     flush(this.lights, lamps);
     flush(this.pools, pools);
     this.parked(city);
@@ -879,6 +906,8 @@ export class Scene {
 
 function flush(mesh, n) {
   mesh.count = n;
+  mesh.visible = n > 0;
+  if (!n) return;
   mesh.instanceMatrix.needsUpdate = true;
   if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
 }

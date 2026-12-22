@@ -1,4 +1,4 @@
-const CACHE_NAME = 'arcade-hub-v142';
+const CACHE_NAME = 'arcade-hub-v143';
 
 const CORE_ASSETS = [
   './',
@@ -42,10 +42,13 @@ const CORE_ASSETS = [
   './vendor/three.module.min.js',
   './games/taipei-street/audio.js',
   './games/taipei-street/city/blocks.js',
+  './games/taipei-street/city/metro.js',
   './games/taipei-street/city/net.js',
+  './games/taipei-street/city/piers.js',
   './games/taipei-street/city/roads.js',
   './games/taipei-street/city/shops.js',
   './games/taipei-street/config.js',
+  './games/taipei-street/data/metro.json',
   './games/taipei-street/data/people.bin',
   './games/taipei-street/data/shops.json',
   './games/taipei-street/data/south-roads.json',
@@ -63,12 +66,14 @@ const CORE_ASSETS = [
   './games/taipei-street/sim/talk.js',
   './games/taipei-street/sim/police.js',
   './games/taipei-street/sim/shove.js',
+  './games/taipei-street/sim/trains.js',
   './games/taipei-street/view/chunks.js',
   './games/taipei-street/view/cockpit.js',
   './games/taipei-street/view/crowd.js',
   './games/taipei-street/view/hud.js',
   './games/taipei-street/view/map.js',
   './games/taipei-street/view/mesher.js',
+  './games/taipei-street/view/metro.js',
   './games/taipei-street/view/models.js',
   './games/taipei-street/view/people.js',
   './games/taipei-street/view/rides.js',

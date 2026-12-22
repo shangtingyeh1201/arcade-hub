@@ -84,12 +84,12 @@ export function createTaipeiStreetGame(context) {
   // ==================== 載入 ====================
   async function boot() {
     try {
-      const [{ graph, scenery, shops }, { Scene }] = await Promise.all([loadCity(loadScenery), import('./view/scene.js')]);
+      const [{ graph, scenery, shops, metro }, { Scene }] = await Promise.all([loadCity(loadScenery), import('./view/scene.js')]);
       if (dead) return;
       await stage('正在安排店家', 0.3);
       if (dead) return;
       const roads = new Roads(graph);
-      net = { graph, roads, blocks: new Blocks(roads, scenery, shops) };
+      net = { graph, roads, blocks: new Blocks(roads, scenery, shops, metro) };
       map = new CityMap(roads, net.blocks);
       await stage('正在準備車輛', 0.45);
       if (dead) return;
@@ -184,15 +184,15 @@ export function createTaipeiStreetGame(context) {
       enter('play').catch((err) => { if (!dead) fail(err); });
     });
     const tips = touch
-      ? [['左搖桿', '走路、轉向'], ['滑動右側', '轉頭看'], ['上車', '靠近停好的車'], ['交談', '走近路人按下'], ['揮拳、丟', '打架、丟東西'], ['手煞', '過彎甩尾'], ['光柱', '走進去接任務']]
-      : [['WASD', '走路、駕駛'], ['滑鼠', '轉頭看'], ['F', '上下車'], ['E', '跟路人說話'], ['Q、左鍵', '揮拳'], ['G、右鍵', '丟東西'], ['Shift', '跑步'], ['空白鍵', '跳、手煞車甩尾'], ['H', '喇叭'], ['M', '大地圖'], ['光柱', '走進去接任務']];
+      ? [['左搖桿', '走路、轉向'], ['滑動右側', '轉頭看'], ['上車', '靠近停好的車'], ['交談', '走近路人按下'], ['揮拳、丟', '打架、丟東西'], ['手煞', '過彎甩尾'], ['捷運站', '走到入口搭車'], ['光柱', '走進去接任務']]
+      : [['WASD', '走路、駕駛'], ['滑鼠', '轉頭看'], ['F', '上下車'], ['E', '跟路人說話、搭捷運'], ['Q、左鍵', '揮拳'], ['G、右鍵', '丟東西'], ['Shift', '跑步'], ['空白鍵', '跳、手煞車甩尾'], ['H', '喇叭'], ['M', '大地圖'], ['光柱', '走進去接任務']];
     const help = el('div', 'ts-keys');
     for (const [k, v] of tips) add(help, el('b', '', k), el('span', '', v));
     add(panel, add(
       el('div', 'ts-menu'),
-      add(el('header'), el('h1', '', '台北街頭'), el('p', '', '路邊停的車都能開走，街上的光柱都是工作。從轎車、休旅到超跑都有，現在還能過橋開到永和、中和。守規矩慢慢賺，或是試試警察追不追得上你。')),
+      add(el('header'), el('h1', '', '台北街頭'), el('p', '', '路邊停的車都能開走，街上的光柱都是工作。從轎車、休旅到超跑都有，能過橋開到永和、中和，也能走進捷運站搭車。守規矩慢慢賺，或是試試警察追不追得上你。')),
       group('從哪裡開始', STARTS, 'start'), group('玩法', MODES, 'mode'), group('天氣', WEATHERS, 'weather'),
-      go, help, el('footer', '', '道路、店家與部分建物 © OpenStreetMap contributors，其餘街景為程式生成。店家位置為近似值，可能已搬遷或歇業，與各品牌無合作關係。')
+      go, help, el('footer', '', '道路、店家與部分建物 © OpenStreetMap contributors，其餘街景為程式生成。店家與捷運出入口的位置為近似值，與各品牌及捷運公司無合作關係。')
     ));
     show('menu');
     go.focus?.({ preventScroll: true });
@@ -306,6 +306,53 @@ export function createTaipeiStreetGame(context) {
     show('play');
   }
 
+  // ==================== 捷運 ====================
+  function openMetro(from) {
+    if (city.police.stars) {
+      onEvent('no-entry');
+      return;
+    }
+    unlock();
+    release();
+    audio.quiet();
+    const { metro } = net.blocks;
+    const box = el('div', 'ts-metro', null, { role: 'dialog', 'aria-label': '搭捷運' });
+    const codes = (st) => add(el('span', 'codes'), ...st.lines.map((l) => el('i', '', l.code, { style: `--c:${l.color}` })));
+    const close = el('button', 'x', '不搭了', { type: 'button' });
+    close.addEventListener('click', closeMap);
+    const list = el('div', 'list');
+    for (const line of metro.lines) {
+      const stops = metro.served.filter((s) => s.lines.some((l) => l.id === line.id)).sort((a, b) => order(a, line.id) - order(b, line.id));
+      if (stops.length < 2) continue;
+      const grid = el('div', 'stops');
+      for (const st of stops) {
+        const { cost, sec } = city.fare(from, st);
+        const b = add(el('button', '', null, { type: 'button' }), el('strong', '', st.name), el('small', '', st === from ? '你在這裡' : `${cash(cost)}　${sec} 秒`));
+        b.disabled = st === from || city.money < cost;
+        b.addEventListener('click', () => ride(st).catch((err) => { if (!dead) fail(err); }));
+        add(grid, b);
+      }
+      add(list, add(el('section', '', null, { style: `--c:${line.color}` }), el('h2', '', line.name), grid));
+    }
+    add(box, add(el('header'), add(el('div'), el('strong', '', from.title), codes(from)), close), list);
+    add(root, box);
+    big = { box, draw() {} };
+    show('map');
+    close.focus?.({ preventScroll: true });
+  }
+  const order = (st, id) => Number(st.lines.find((l) => l.id === id).code.replace(/\D/g, ''));
+
+  /** 搭到指定車站：先把那一帶的街景準備好再出站 */
+  async function ride(st) {
+    closeMap();
+    if (!city.travel(st.id)) return;
+    show('load');
+    await stage(`列車開往${st.name}`, 0.1);
+    await scene.preload(city, (p) => progress(`列車開往${st.name}`, 0.1 + p * 0.9));
+    if (dead) return;
+    show('play');
+  }
+
   // ==================== 事件 ====================
   function onEvent(kind, d) {
     switch (kind) {
@@ -320,6 +367,17 @@ export function createTaipeiStreetGame(context) {
       case 'ticketed':
         hud.toast(d.cost ? `開單 ${cash(d.cost)}，下次注意` : '警察口頭勸導後放行', 'good', 3.2);
         audio.play('ticket');
+        break;
+      case 'metro':
+        hud.toast(`${d.to.title}到了`, 'big', 2.6);
+        hud.toast(`車資 ${cash(d.cost)}，花了 ${d.sec} 秒`, '', 3);
+        audio.play('gate');
+        break;
+      case 'no-entry':
+        hud.toast('警察在找你，先甩掉再進站', 'bad');
+        break;
+      case 'no-fare':
+        hud.toast(`車資要 ${cash(d.cost)}，錢不夠`, 'bad');
         break;
       case 'burst':
         hud.toast('壓到釘刺帶，爆胎了！', 'bad big', 3);
@@ -572,7 +630,12 @@ export function createTaipeiStreetGame(context) {
   };
   function talkKey() {
     if (!city || mode !== 'play') return;
-    if (city.chat) city.endTalk('leave');
+    if (city.chat) {
+      city.endTalk('leave');
+      return;
+    }
+    const gate = !city.reachable() && city.gate();
+    if (gate) openMetro(gate.st);
     else city.talk(container.clientHeight > container.clientWidth ? 0.42 : 0.05); // 直向時對話框較高，鏡頭要壓得更低
   }
   window.addEventListener('keydown', onKey);
@@ -644,16 +707,17 @@ export function createTaipeiStreetGame(context) {
   }
   /** 只留用得到的按鈕：上車、交談走近才出現，對話時全部收起 */
   function fitPad() {
-    const next = city?.chat ? 'chat' : city?.player.car ? 'drive' : hud?.near ? 'enter' : hud?.talkable ? 'talk' : 'walk';
+    const next = city?.chat ? 'chat' : city?.player.car ? 'drive' : hud?.near ? 'enter' : hud?.gate ? 'metro' : hud?.talkable ? 'talk' : 'walk';
     if (next === padMode) return;
     padMode = next;
-    const on = { drive: [gas, brake, horn, enterKey, drift], enter: [jump, punchPad, tossPad, enterKey], talk: [jump, punchPad, tossPad, talkPad], walk: [jump, punchPad, tossPad], chat: [] }[next];
+    const on = { drive: [gas, brake, horn, enterKey, drift], enter: [jump, punchPad, tossPad, enterKey], talk: [jump, punchPad, tossPad, talkPad], metro: [jump, punchPad, tossPad, talkPad], walk: [jump, punchPad, tossPad], chat: [] }[next];
     for (const b of [gas, brake, jump, enterKey, horn, talkPad, punchPad, tossPad, drift]) {
       b.hidden = !on.includes(b);
       if (b.hidden) b.classList?.remove('on');
     }
     stickBox.hidden = next === 'chat';
     enterKey.textContent = next === 'drive' ? '下車' : '上車';
+    talkPad.textContent = next === 'metro' ? '捷運' : '交談';
   }
   syncPad();
   const mapKey = add(el('button', '', '', { type: 'button', 'aria-label': '開大地圖' }), el('span', '', touch ? '地圖' : '地圖 M'));

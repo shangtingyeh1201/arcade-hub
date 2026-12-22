@@ -70,8 +70,8 @@ export class SignSheet {
     const [W, H] = WIDE;
     for (const { q, i } of this.boards.values()) {
       const [x, y] = this.boardAt(i);
-      const [bg, fg] = colors(q.name);
-      const { note } = CATEGORIES[q.cat];
+      const [bg, fg] = q.tone || colors(q.name);
+      const note = q.note ?? CATEGORIES[q.cat].note;
       g.fillStyle = bg;
       g.fillRect(x, y, W, H);
       g.fillStyle = 'rgba(0,0,0,.16)';

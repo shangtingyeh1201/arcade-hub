@@ -25,6 +25,13 @@ export class StreetAudio extends CommuteAudio {
     const src = ac.createBufferSource();
     src.buffer = this.noise;
     src.loop = true;
+    // 頭頂駛過的列車：低頻雜音
+    this.train = ac.createGain();
+    this.train.gain.value = 0;
+    const low = ac.createBiquadFilter();
+    low.type = 'lowpass';
+    low.frequency.value = 260;
+    src.connect(low).connect(this.train).connect(this.master);
     this.squeal = ac.createBiquadFilter();
     this.squeal.type = 'bandpass';
     this.squeal.frequency.value = 1100;
@@ -39,6 +46,7 @@ export class StreetAudio extends CommuteAudio {
     super.quiet();
     this.siren?.gain.setTargetAtTime(0, this.ac.currentTime, 0.15);
     this.tyres?.gain.setTargetAtTime(0, this.ac.currentTime, 0.05);
+    this.train?.gain.setTargetAtTime(0, this.ac.currentTime, 0.1);
   }
 
   play(name, force = 5) {
@@ -46,6 +54,10 @@ export class StreetAudio extends CommuteAudio {
       case 'cash':
         this.beep(988, 0.08, { type: 'square', vol: 0.06 });
         this.beep(1319, 0.35, { type: 'square', vol: 0.06, at: 0.08 });
+        break;
+      case 'gate':
+        this.beep(1320, 0.09, { vol: 0.09 });
+        this.beep(1760, 0.16, { vol: 0.09, at: 0.11 });
         break;
       case 'star':
         this.beep(620, 0.16, { type: 'sawtooth', vol: 0.07, to: 930 });
@@ -127,6 +139,13 @@ export class StreetAudio extends CommuteAudio {
     const cop = city.police.cars.filter((q) => q.siren).map((q) => Math.hypot(q.x - p.x, q.y - p.y)).sort((a, b) => a - b)[0];
     set(this.siren.gain, cop == null ? 0 : 0.05 / (1 + (cop / 35) ** 2), 0.15);
     set(this.sirenOsc.frequency, cop < 45 && city.police.state === 'chase' ? 700 + 420 * Math.abs(((city.time * 3.2) % 2) - 1) : city.time % 1.1 < 0.55 ? 720 : 960, 0.02);
+
+    this.trainT = (this.trainT || 0) - dt;
+    if (this.trainT <= 0 && city.blocks.trains) {
+      this.trainT = 0.2;
+      const hum = city.blocks.trains.near(city.time, p.x, p.y, 110).reduce((m, q) => Math.max(m, (q.v / 19) / (1 + (Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) / 24) ** 2)), 0);
+      set(this.train.gain, hum * 0.55, 0.25);
+    }
 
     if (!c && p.v > 0.6 && p.z - (p.ground?.z || 0) < 0.05) {
       const n = Math.floor(p.bob / (p.v > 4 ? 1.35 : 0.78));

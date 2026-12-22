@@ -10,6 +10,7 @@
     "snapshot:taipei": "node scripts/build-taipei-snapshot.mjs",
     "snapshot:shops": "node scripts/build-street-shops.mjs",
     "snapshot:south": "node scripts/build-street-south.mjs",
+    "snapshot:metro": "node scripts/build-street-metro.mjs",
     "build:people": "node scripts/build-street-people.mjs",
     "test:taipei": "node scripts/test-taipei-commute.mjs",
     "test:street": "node scripts/test-taipei-street.mjs"
