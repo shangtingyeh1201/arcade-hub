@@ -72,16 +72,16 @@ function rod(m, a, b, r, color, seg = 8) {
   m.add(new THREE.CylinderGeometry(r, r, d.length(), seg), color, new THREE.Matrix4().compose(A.add(B).multiplyScalar(0.5), q, ONE), SMOOTH);
 }
 
-/** 輪胎＋五爪輪圈，軸心朝 z */
-export function tyre(m, x, y, z, r, w, rim = CHROME) {
+/** 輪胎＋五爪輪圈＋煞車碟盤與卡鉗，軸心朝 z */
+export function tyre(m, x, y, z, r, w, rim = CHROME, caliper = '#5b6168') {
   const t = Math.min(w / 2, r * 0.3);
-  m.add(new THREE.TorusGeometry(r - t, t, 6, 18), '#17181a', new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion(), V(1, 1, w / (2 * t))), SMOOTH);
+  m.add(new THREE.TorusGeometry(r - t, t, 8, 20), '#17181a', new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion(), V(1, 1, w / (2 * t))), SMOOTH);
   const rr = r - t * 1.15;
   const flat = (geo, color, zz) => m.add(geo, color, new THREE.Matrix4().makeRotationX(Math.PI / 2).setPosition(x, y, zz));
   flat(new THREE.CylinderGeometry(rr, rr, w * 0.7, 16, 1, true), rim, z);
   flat(new THREE.CircleGeometry(rr, 16).rotateX(-Math.PI / 2), rim, z + w * 0.35);
   flat(new THREE.CircleGeometry(rr, 16).rotateX(Math.PI / 2), rim, z - w * 0.35);
-  // 鋁圈：銀色盤面上五個深色鏤空，中間輪轂蓋
+  // 鋁圈：銀色盤面上五個深色鏤空、內層煞車碟盤與卡鉗、中間輪轂蓋
   for (const s of [1, -1]) {
     const fz = z + s * (w * 0.35 + 0.002);
     const face = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), s > 0 ? 0 : Math.PI);
@@ -89,8 +89,10 @@ export function tyre(m, x, y, z, r, w, rim = CHROME) {
       const a = (k * 2 * Math.PI) / 5 + 0.3;
       m.add(new THREE.CircleGeometry(rr * 0.27, 7), '#1c1e21', new THREE.Matrix4().compose(V(x + Math.cos(a) * rr * 0.56, y + Math.sin(a) * rr * 0.56, fz), face, V(0.8, 1.15, 1).applyAxisAngle(Z, 0)).multiply(new THREE.Matrix4().makeRotationZ(a)));
     }
+    // 煞車卡鉗點綴（前側微露）
+    m.box(x + rr * 0.42, y + rr * 0.14, fz - s * 0.008, rr * 0.24, rr * 0.34, 0.018, caliper);
     m.add(new THREE.CircleGeometry(rr * 0.2, 8), '#6f757b', new THREE.Matrix4().compose(V(x, y, fz + s * 0.002), face, ONE));
-    m.add(new THREE.TorusGeometry(rr, 0.014, 3, 16), '#dfe3e6', new THREE.Matrix4().makeTranslation(x, y, fz));
+    m.add(new THREE.TorusGeometry(rr, 0.014, 4, 18), '#dfe3e6', new THREE.Matrix4().makeTranslation(x, y, fz));
   }
 }
 
@@ -148,18 +150,40 @@ export function carHi(kind = 'sedan', o = {}) {
   shield(fx, belt + 0.03, top - 0.05, [0.55, 0.84, 0], 0.006);
   shield(rx, belt + 0.03, top - 0.03, [-0.6, 0.8, 0], -0.006);
 
-  // 頭燈、水箱罩、保桿開口與車牌
+  // 前擋風玻璃雙雨刷 & 車頂鯊魚鰭天線
+  const wy0 = belt + 0.045;
+  const wy1 = belt + 0.11;
+  rod(trim, [fx(wy0) + 0.012, wy0, -0.56], [fx(wy1) + 0.012, wy1, -0.04], 0.01, BLACK, 5);
+  rod(trim, [fx(wy0) + 0.012, wy0, 0.04], [fx(wy1) + 0.012, wy1, 0.54], 0.01, BLACK, 5);
+  if (!b.low) {
+    slab(paint, [[r1 + 0.16, top], [r1 + 0.34, top], [r1 + 0.2, top + 0.075], [r1 + 0.14, top + 0.06]], 0.032, 0.006, WHITE);
+  }
+
+  // 頭燈、LED 日行燈眉、水箱罩橫柵、保桿開口與車牌
   const h = b.lamp;
   const thin = b.low ? 0.09 : b.clean ? 0.1 : 0.13;
   for (const s of [1, -1]) {
     slab(trim, [[nose - 0.05, h], [nose + 0.1, h], [nose + 0.05, h + thin], [nose - 0.11, h + thin + 0.05]], 0.4, 0.015, LENS, { z: s * (half - 0.33) });
+    // LED 日行燈亮邊 + 下保桿霧燈飾框
+    trim.box(nose + 0.075, h + thin + 0.008, s * (half - 0.34), 0.03, 0.018, 0.34, '#f8fbff');
+    if (!b.low) trim.box(nose + 0.08, y0 + 0.16, s * (half - 0.24), 0.04, 0.06, 0.16, DARK);
     if (b.low) slab(trim, [[nose - 0.02, y0 + 0.08], [nose + 0.09, y0 + 0.08], [nose + 0.08, y0 + 0.22], [nose - 0.02, y0 + 0.2]], 0.42, 0.015, BLACK, { z: s * 0.6 });
   }
-  if (!b.clean && !b.low) slab(trim, [[nose, h + 0.01], [nose + 0.09, h + 0.01], [nose + 0.04, h + 0.11], [nose - 0.05, h + 0.12]], half * 2 - 1.18, 0.015, BLACK);
+  if (!b.clean && !b.low) {
+    slab(trim, [[nose, h + 0.01], [nose + 0.09, h + 0.01], [nose + 0.04, h + 0.11], [nose - 0.05, h + 0.12]], half * 2 - 1.18, 0.015, BLACK);
+    // 水箱護罩橫向鍍鉻條與中央徽章
+    trim.box(nose + 0.078, h + 0.062, 0, 0.02, 0.014, half * 2 - 1.24, CHROME);
+    trim.box(nose + 0.092, h + 0.062, 0, 0.016, 0.055, 0.08, CHROME);
+  }
   if (!b.low) slab(trim, [[nose + 0.03, y0 + 0.08], [nose + 0.11, y0 + 0.08], [nose + 0.11, h - 0.06], [nose + 0.03, h - 0.04]], b.clean ? 1.2 : 0.9, 0.02, BLACK);
   // 尾燈：電動車與跑車是貫穿式
   if (b.clean || b.low) slab(trim, [[tail - 0.09, b.tl], [tail + 0.02, b.tl], [tail + 0.02, b.tl + 0.07], [tail - 0.07, b.tl + 0.07]], W - 0.3, 0.012, RED);
   else for (const s of [1, -1]) slab(trim, [[tail - 0.15, b.tl], [tail + 0.01, b.tl + 0.02], [tail + 0.05, b.tl + 0.16], [tail - 0.09, b.tl + 0.16]], 0.46, 0.015, RED, { z: s * (half - 0.34) });
+  // 後保桿反光片 & 排氣尾管（非電動車）
+  for (const s of [1, -1]) trim.box(tail - 0.095, y0 + 0.14, s * (half - 0.28), 0.02, 0.032, 0.2, '#b91c1c');
+  if (!b.clean && !b.wing) {
+    rod(trim, [tail - 0.11, y0 + 0.05, 0.48], [tail + 0.02, y0 + 0.05, 0.48], 0.036, CHROME, 10);
+  }
   const py = y0 + 0.2;
   trim.box(nose + 0.125, py - 0.02, 0, 0.02, 0.13, 0.4, PLATE);
   trim.box(nose + 0.137, py - 0.02, 0, 0.006, 0.06, 0.3, '#24272b');
@@ -185,7 +209,7 @@ export function carHi(kind = 'sedan', o = {}) {
       rod(trim, [r1 + 0.1, top + 0.06, s * 0.52], [f1 - 0.1, top + 0.06, s * 0.52], 0.018, CHROME, 6);
     }
     if (b.low) slab(trim, [[-0.98, 0.44], [-0.66, 0.42], [-0.72, 0.62], [-0.98, 0.66]], 0.02, 0, BLACK, { z: s * (half + 0.006) }); // 側進氣口
-    for (const x of [b.fw, b.rw]) tyre(trim, x, b.tr, s * (half - 0.13), b.tr, b.low ? 0.28 : 0.22, b.low || b.clad ? '#4a4e54' : CHROME);
+    for (const x of [b.fw, b.rw]) tyre(trim, x, b.tr, s * (half - 0.13), b.tr, b.low ? 0.28 : 0.22, b.low || b.clad ? '#4a4e54' : CHROME, b.low ? '#d92626' : '#5b6168');
   }
   for (const x of [b.fw, b.rw]) trim.box(x, y0 + 0.2, 0, b.tr * 2 + 0.18, 0.36, W - 0.24, '#0e0f11');
   trim.box(0, y0 - 0.05, 0, 3.7, 0.08, 1.5, DARK);
@@ -203,7 +227,10 @@ export function carHi(kind = 'sedan', o = {}) {
     trim.box(-0.35, 1.47, 0, 0.3, 0.04, 0.68, DARK);
   }
   if (o.police) {
-    trim.box(-0.35, 1.48, 0, 0.3, 0.06, 1.1, DARK);
+    trim.box(-0.35, 1.48, 0, 0.3, 0.06, 1.12, DARK);
+    trim.box(-0.35, 1.545, -0.32, 0.24, 0.09, 0.42, '#dc2626');
+    trim.box(-0.35, 1.545, 0.32, 0.24, 0.09, 0.42, '#2563eb');
+    trim.box(-0.35, 1.545, 0, 0.24, 0.09, 0.18, '#f1f5f9');
     for (const s of [1, -1]) {
       trim.box(0.1, 0.64, s * 0.904, 2.9, 0.18, 0.004, '#1456b8');
       trim.box(0.1, 0.52, s * 0.904, 2.9, 0.04, 0.004, '#d42a2a');
@@ -285,10 +312,13 @@ export function scooterHi() {
   rod(trim, [-0.34, 0.34, 0.17], [-0.82, 0.34, 0.17], 0.058, '#2b2d30', 12);
   rod(trim, [-0.46, 0.355, 0.188], [-0.72, 0.355, 0.188], 0.05, CHROME, 12);
   rod(trim, [-0.82, 0.335, 0.17], [-0.88, 0.335, 0.17], 0.024, '#0c0d0e');
-  // 前輪、前叉與前土除
+  // 前輪、前叉、前煞車碟盤、後避震與前土除
   slab(paint, [[0.44, 0.44], ['q', 0.64, 0.6, 0.86, 0.44], [0.84, 0.41], ['q', 0.64, 0.55, 0.46, 0.41]], 0.14, 0.015, WHITE);
-  for (const s of [1, -1]) rod(trim, [0.5, 0.92, s * 0.075], [0.64, 0.24, s * 0.075], 0.022, '#9aa0a6');
-  tyre(trim, 0.64, 0.24, 0, 0.24, 0.1, '#aeb4ba');
+  for (const s of [1, -1]) {
+    rod(trim, [0.5, 0.92, s * 0.075], [0.64, 0.24, s * 0.075], 0.022, '#9aa0a6');
+    rod(trim, [-0.56, 0.62, s * 0.145], [-0.62, 0.3, s * 0.145], 0.018, '#c8342a', 6);
+  }
+  tyre(trim, 0.64, 0.24, 0, 0.24, 0.1, '#aeb4ba', '#b83227');
   tyre(trim, -0.6, 0.24, 0, 0.24, 0.12, '#aeb4ba');
   // 龍頭：車頭蓋、大燈、儀表、把手與後照鏡
   slab(paint, [[0.3, 1.0], [0.52, 1.0], ['q', 0.62, 1.04, 0.56, 1.12], [0.34, 1.16], ['q', 0.26, 1.12, 0.29, 1.02]], 0.36, 0.04, WHITE);
@@ -301,5 +331,57 @@ export function scooterHi() {
     rod(trim, [0.4, 1.14, s * 0.2], [0.37, 1.28, s * 0.26], 0.006, DARK, 6);
     trim.add(new THREE.SphereGeometry(0.06, 12, 8), DARK, new THREE.Matrix4().compose(V(0.37, 1.3, s * 0.27), new THREE.Quaternion(), V(0.3, 0.5, 0.85)), SMOOTH);
   }
+  return { paint, trim };
+}
+
+// ==================== 台北低底盤公車（精細版） ====================
+export function busHi() {
+  const paint = new Mesher();
+  const trim = new Mesher();
+  // 圓角流線公車車體（下裙板與車頂）
+  slab(paint, [
+    [-5.6, 0.36], [5.52, 0.36], ['q', 5.66, 0.38, 5.68, 0.56], [5.68, 1.2],
+    [5.54, 2.86], ['q', 5.46, 3.04, 5.2, 3.04], [-5.44, 3.04], ['q', -5.62, 3.02, -5.64, 2.84], [-5.64, 0.52]
+  ], 2.48, 0.07, WHITE, { seg: 3, curve: 8 });
+
+  // 前後擋風玻璃與車側大片深色車窗帶
+  panel(trim, [[5.7, 1.18, -1.14], [5.7, 1.18, 1.14], [5.58, 2.52, 1.12], [5.58, 2.52, -1.12]], GLASS, [0.98, 0.18, 0]);
+  panel(trim, [[-5.66, 1.45, -1.08], [-5.66, 1.45, 1.08], [-5.66, 2.58, 1.08], [-5.66, 2.58, -1.08]], GLASS, [-1, 0, 0]);
+  for (const s of [1, -1]) {
+    panel(trim, [[-5.35, 1.26, s * 1.252], [5.38, 1.26, s * 1.252], [5.38, 2.56, s * 1.252], [-5.35, 2.56, s * 1.252]], GLASS, [0, 0, s]);
+    for (let i = -4; i <= 4; i++) trim.box(i * 1.18, 1.91, s * 1.258, 0.065, 1.32, 0.012, BLACK);
+    // 車側防撞橡膠條與反光側燈
+    trim.box(0, 0.94, s * 1.255, 10.9, 0.065, 0.02, DARK);
+    for (const x of [-4.1, 0.2, 4.1]) trim.box(x, 0.62, s * 1.256, 0.14, 0.045, 0.012, AMBER);
+    // 頭燈、方向燈、霧燈與尾燈組
+    slab(trim, [[5.62, 0.68], [5.72, 0.68], [5.72, 0.88], [5.62, 0.88]], 0.36, 0.015, LENS, { z: s * 0.92 });
+    trim.box(5.71, 0.92, s * 0.92, 0.025, 0.045, 0.32, AMBER);
+    trim.box(-5.67, 0.96, s * 1.06, 0.04, 0.44, 0.18, RED);
+    trim.box(-5.67, 1.24, s * 1.06, 0.04, 0.12, 0.18, AMBER);
+    // 公車大型兔子耳後照鏡與支架
+    rod(trim, [5.52, 2.26, s * 1.18], [5.74, 2.32, s * 1.38], 0.018, DARK, 6);
+    rod(trim, [5.52, 1.88, s * 1.18], [5.74, 1.92, s * 1.38], 0.018, DARK, 6);
+    slab(trim, [[5.68, 1.82], [5.8, 1.82], [5.8, 2.38], [5.68, 2.38]], 0.2, 0.02, DARK, { z: s * 1.38 });
+    // 四顆大輪胎與五爪輪圈
+    for (const x of [3.55, -3.2]) tyre(trim, x, 0.48, s * 1.06, 0.48, 0.3, '#c8ced4');
+  }
+  // 前擋雙雨刷
+  rod(trim, [5.72, 1.24, -0.92], [5.7, 1.38, -0.08], 0.014, BLACK, 6);
+  rod(trim, [5.72, 1.24, 0.08], [5.7, 1.38, 0.92], 0.014, BLACK, 6);
+  // 車頭 LED 路線顯示屏（深黑箱體 + 暖橘 LED 字幕光條）
+  trim.box(5.6, 2.74, 0, 0.06, 0.34, 1.96, '#0d1014');
+  trim.box(5.64, 2.74, 0, 0.015, 0.16, 1.56, '#f59e0b');
+  // 右側前後雙開折疊門與鍍鉻門縫
+  for (const x of [4.62, -0.35]) {
+    trim.box(x, 1.48, 1.26, 1.16, 2.22, 0.02, '#1b242c');
+    trim.box(x, 1.48, 1.272, 0.04, 2.22, 0.015, CHROME);
+  }
+  // 前後保桿、車牌與車頂雙空調機組
+  trim.box(5.66, 0.46, 0, 0.1, 0.26, 2.38, DARK);
+  trim.box(5.72, 0.56, 0, 0.02, 0.16, 0.48, PLATE);
+  trim.box(-5.67, 0.58, 0, 0.02, 0.16, 0.48, PLATE);
+  trim.box(0, 0.3, 0, 10.6, 0.12, 2.1, DARK);
+  slab(trim, [[-3.1, 3.04], [1.6, 3.04], [1.2, 3.34], [-2.7, 3.34]], 1.72, 0.04, '#d3d7da');
+  trim.box(-0.75, 3.35, 0, 3.2, 0.03, 1.2, '#8b9298');
   return { paint, trim };
 }

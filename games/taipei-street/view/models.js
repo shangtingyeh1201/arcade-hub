@@ -1,6 +1,6 @@
 import * as THREE from '../../../vendor/three.module.min.js';
 import { Mesher } from './mesher.js';
-import { BODIES, carHi, carLo, vanHi, scooterHi, slabX } from './rides.js';
+import { BODIES, carHi, carLo, vanHi, scooterHi, busHi, slabX } from './rides.js';
 import { racer } from './cockpit.js';
 
 /**
@@ -158,7 +158,7 @@ export function vehicleGeometries() {
   }
   // 近距離的精細版本
   out.hi = {};
-  for (const [k, m] of Object.entries({ ...each(carHi), taxi: carHi('sedan', { taxi: true }), police: carHi('sedan', { police: true }), van: vanHi(), scooter: scooterHi() })) {
+  for (const [k, m] of Object.entries({ ...each(carHi), taxi: carHi('sedan', { taxi: true }), police: carHi('sedan', { police: true }), van: vanHi(), bus: busHi(), scooter: scooterHi() })) {
     out.hi[k] = { paint: m.paint.build(), trim: m.trim.build() };
   }
   return out;

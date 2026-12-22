@@ -36,16 +36,16 @@ export const BAYS = 4;
 export const FACADES = 7;
 const CELL = 256;
 
-/** 回傳各種外牆的 { map, glow }；glow 是夜間亮燈的窗戶 */
+/** 回傳各種外牆的 { map, glow, bumpMap, roughnessMap }；glow 是夜間亮燈的窗戶 */
 export function facades() {
   const styles = [
-    { wall: '#d9cbb4', line: 'rgba(120,96,70,.35)', tile: [16, 6], window: 'grille' },
-    { wall: '#b9b6ae', line: 'rgba(80,80,80,.12)', tile: [64, 64], window: 'grille' },
-    { wall: '#5f7f95', line: 'rgba(20,30,40,.4)', tile: null, window: 'curtain' },
-    { wall: '#cfc8bb', line: 'rgba(90,84,72,.35)', tile: [64, 42], window: 'office' },
-    { wall: '#e6e6e0', line: 'rgba(110,120,130,.3)', tile: [12, 12], window: 'balcony' },
-    { wall: '#e9e6df', line: 'rgba(90,90,90,.14)', tile: [64, 32], window: 'ribbon' },
-    { wall: '#eef3f2', line: 'rgba(30,60,60,.2)', tile: null, window: 'glass' }
+    { wall: '#d9cbb4', line: 'rgba(110,86,60,.42)', tile: [16, 6], window: 'grille', rough: 220 },
+    { wall: '#b9b6ae', line: 'rgba(72,72,72,.2)', tile: [64, 64], window: 'grille', rough: 230 },
+    { wall: '#5b7d96', line: 'rgba(18,28,38,.45)', tile: null, window: 'curtain', rough: 72 },
+    { wall: '#cfc8bb', line: 'rgba(84,78,66,.4)', tile: [64, 42], window: 'office', rough: 205 },
+    { wall: '#e6e5de', line: 'rgba(105,115,125,.35)', tile: [12, 12], window: 'balcony', rough: 215 },
+    { wall: '#e9e6df', line: 'rgba(85,85,85,.2)', tile: [64, 32], window: 'ribbon', rough: 195 },
+    { wall: '#eaf1f2', line: 'rgba(28,58,62,.25)', tile: null, window: 'glass', rough: 58 }
   ];
   return styles.map((s, k) => {
     const rng = makeRng(90 + k);
@@ -54,41 +54,127 @@ export function facades() {
       g.fillStyle = '#000';
       g.fillRect(0, 0, size, size);
     });
+    const bump = canvas(size, size, (g) => {
+      g.fillStyle = '#909090';
+      g.fillRect(0, 0, size, size);
+    });
+    const rough = canvas(size, size, (g) => {
+      const v = s.rough;
+      g.fillStyle = `rgb(${v},${v},${v})`;
+      g.fillRect(0, 0, size, size);
+    });
     const gg = glow.getContext('2d', SOFT);
+    const bg = bump.getContext('2d', SOFT);
+    const rg = rough.getContext('2d', SOFT);
     const map = canvas(size, size, (g) => {
       g.fillStyle = s.wall;
       g.fillRect(0, 0, size, size);
       if (s.tile) {
         g.fillStyle = s.line;
-        for (let x = 0; x < size; x += s.tile[0]) g.fillRect(x, 0, 1, size);
-        for (let y = 0; y < size; y += s.tile[1]) g.fillRect(0, y, size, 1);
+        bg.fillStyle = '#525252';
+        for (let x = 0; x < size; x += s.tile[0]) {
+          g.fillRect(x, 0, 1, size);
+          bg.fillRect(x, 0, 1, size);
+        }
+        for (let y = 0; y < size; y += s.tile[1]) {
+          g.fillRect(0, y, size, 1);
+          bg.fillRect(0, y, size, 1);
+        }
+        // 微小磁磚色差讓外牆更立體不呆板
+        if (s.tile[0] <= 32) {
+          for (let i = 0; i < 420; i++) {
+            const tx = Math.floor((rng() * size) / s.tile[0]) * s.tile[0];
+            const ty = Math.floor((rng() * size) / s.tile[1]) * s.tile[1];
+            g.fillStyle = rng() < 0.5 ? 'rgba(0,0,0,.045)' : 'rgba(255,255,255,.045)';
+            g.fillRect(tx + 1, ty + 1, s.tile[0] - 1, s.tile[1] - 1);
+          }
+        }
       }
-      // 雨水痕
-      for (let i = 0; i < 60; i++) {
-        g.fillStyle = `rgba(50,46,40,${0.03 + rng() * 0.07})`;
-        g.fillRect(rng() * size, rng() * size, 3 + rng() * 14, 60 + rng() * 260);
+      // 樓層交接水平陰影帶（模擬台灣建築層間收邊與滴水線）
+      for (let j = 0; j < BAYS; j++) {
+        const ly = j * CELL;
+        const ledge = g.createLinearGradient(0, ly, 0, ly + 18);
+        ledge.addColorStop(0, 'rgba(30,28,24,.18)');
+        ledge.addColorStop(1, 'rgba(30,28,24,0)');
+        g.fillStyle = ledge;
+        g.fillRect(0, ly, size, 18);
+        bg.fillStyle = '#c8c8c8';
+        bg.fillRect(0, ly, size, 4);
       }
-      for (let i = 0; i < BAYS; i++) for (let j = 0; j < BAYS; j++) bay(g, gg, i * CELL, j * CELL, s.window, rng);
-      speckle(g, size, size, rng, 5000, 0.06);
+      // 台北潮濕氣候雨水痕（由窗台與接縫往下流）
+      for (let i = 0; i < 75; i++) {
+        const sx = rng() * size;
+        const sy = rng() * size;
+        const sw = 3 + rng() * 14;
+        const sh = 60 + rng() * 240;
+        const sg = g.createLinearGradient(sx, sy, sx, sy + sh);
+        sg.addColorStop(0, `rgba(42,38,32,${0.05 + rng() * 0.08})`);
+        sg.addColorStop(1, 'rgba(42,38,32,0)');
+        g.fillStyle = sg;
+        g.fillRect(sx, sy, sw, sh);
+      }
+      for (let i = 0; i < BAYS; i++) {
+        for (let j = 0; j < BAYS; j++) bay(g, gg, bg, rg, i * CELL, j * CELL, s.window, rng);
+      }
+      speckle(g, size, size, rng, 6500, 0.065);
+      speckle(bg, size, size, rng, 3500, 0.09);
     });
-    return { map: texture(map), glow: texture(glow) };
+    return {
+      map: texture(map),
+      glow: texture(glow),
+      bumpMap: texture(bump, { color: false }),
+      roughnessMap: texture(rough, { color: false })
+    };
   });
 }
 
-function bay(g, gg, x, y, kind, rng) {
-  const lit = rng() < (kind === 'curtain' || kind === 'office' ? 0.5 : 0.42);
+function bay(g, gg, bg, rg, x, y, kind, rng) {
+  const lit = rng() < (kind === 'curtain' || kind === 'office' ? 0.52 : 0.44);
   const warm = ['#ffdf9e', '#fff1cf', '#e9f3ff', '#ffc873'][Math.floor(rng() * 4)];
   const pane = (px, py, w, h) => {
-    const grad = g.createLinearGradient(px, py, px + w * 0.4, py + h);
-    grad.addColorStop(0, '#8fa9b8');
-    grad.addColorStop(0.5, '#3e5260');
-    grad.addColorStop(1, '#26343e');
+    // 玻璃窗：上方天空反射、中下室內深邃感 + 斜向玻璃反光條
+    const grad = g.createLinearGradient(px, py, px + w * 0.35, py + h);
+    grad.addColorStop(0, '#a4c2d4');
+    grad.addColorStop(0.32, '#5c788b');
+    grad.addColorStop(0.68, '#2d3e4b');
+    grad.addColorStop(1, '#1b2730');
     g.fillStyle = grad;
     g.fillRect(px, py, w, h);
-    if (rng() < 0.5) { // 窗簾
-      g.fillStyle = ['rgba(226,216,196,.75)', 'rgba(150,170,180,.6)', 'rgba(190,150,120,.55)'][Math.floor(rng() * 3)];
-      g.fillRect(px, py, w * (0.25 + rng() * 0.5), h);
+
+    // 室內天花板燈管 / 層板微光輪廓（增加深度感）
+    g.fillStyle = 'rgba(215,228,238,.12)';
+    g.fillRect(px + w * 0.14, py + h * 0.12, w * 0.72, 4);
+    if (rng() < 0.55) { // 窗簾或百葉窗
+      const curtainW = w * (0.22 + rng() * 0.48);
+      g.fillStyle = ['rgba(232,222,202,.76)', 'rgba(154,174,186,.62)', 'rgba(196,158,128,.56)'][Math.floor(rng() * 3)];
+      g.fillRect(px, py, curtainW, h);
+      g.fillStyle = 'rgba(0,0,0,.1)';
+      for (let f = 6; f < curtainW; f += 9) g.fillRect(px + f, py, 2, h);
     }
+    // 斜向天空高光反射帶
+    g.save();
+    g.beginPath();
+    g.rect(px, py, w, h);
+    g.clip();
+    const sheen = g.createLinearGradient(px, py, px + w, py + h);
+    sheen.addColorStop(0.18, 'rgba(255,255,255,0)');
+    sheen.addColorStop(0.32, 'rgba(225,242,255,.22)');
+    sheen.addColorStop(0.42, 'rgba(255,255,255,0)');
+    g.fillStyle = sheen;
+    g.fillRect(px, py, w, h);
+    g.restore();
+
+    // 窗框內凹陰影
+    g.fillStyle = 'rgba(0,0,0,.32)';
+    g.fillRect(px, py, w, 5);
+    g.fillRect(px, py, 4, h);
+
+    // 粗糙度與凹凸：玻璃光滑反光、凹陷於牆面內
+    rg.fillStyle = '#242424';
+    rg.fillRect(px, py, w, h);
+    bg.fillStyle = '#3c3c3c';
+    bg.fillRect(px, py, w, h);
+
     if (lit) {
       gg.fillStyle = warm;
       gg.globalAlpha = 0.55 + rng() * 0.45;
@@ -373,41 +459,142 @@ function interior(g, x, y, look, bg, rng) {
 // ==================== 地面 ====================
 export function asphalt() {
   const rng = makeRng(3);
-  return texture(canvas(512, 512, (g, w, h) => {
-    g.fillStyle = '#6a6c70';
+  const bump = canvas(512, 512, (g, w, h) => {
+    g.fillStyle = '#808080';
     g.fillRect(0, 0, w, h);
-    speckle(g, w, h, rng, 16000, 0.16);
-    for (let i = 0; i < 5; i++) { // 補丁
-      g.fillStyle = `rgba(30,32,36,${0.08 + rng() * 0.12})`;
-      g.fillRect(rng() * w, rng() * h, 40 + rng() * 120, 30 + rng() * 90);
+    speckle(g, w, h, rng, 20000, 0.28);
+  });
+  const rough = canvas(512, 512, (g, w, h) => {
+    g.fillStyle = '#d4d4d4';
+    g.fillRect(0, 0, w, h);
+    // 車道雙輪胎磨耗平滑帶（略微反光）
+    for (const tx of [128, 384]) {
+      const tg = g.createLinearGradient(tx - 64, 0, tx + 64, 0);
+      tg.addColorStop(0, 'rgba(120,120,120,0)');
+      tg.addColorStop(0.5, 'rgba(105,105,105,.55)');
+      tg.addColorStop(1, 'rgba(120,120,120,0)');
+      g.fillStyle = tg;
+      g.fillRect(tx - 64, 0, 128, h);
     }
-    g.strokeStyle = 'rgba(20,20,22,.35)';
-    for (let i = 0; i < 7; i++) {
+    speckle(g, w, h, rng, 9000, 0.14);
+  });
+  const bg = bump.getContext('2d', SOFT);
+  const rg = rough.getContext('2d', SOFT);
+
+  const map = canvas(512, 512, (g, w, h) => {
+    g.fillStyle = '#5c6066';
+    g.fillRect(0, 0, w, h);
+    // 細顆粒瀝青骨材（黑白灰多層次）
+    for (let i = 0; i < 24000; i++) {
+      const tone = rng() < 0.55 ? 25 + Math.floor(rng() * 30) : 135 + Math.floor(rng() * 60);
+      g.fillStyle = `rgba(${tone},${tone},${tone + 4},${0.06 + rng() * 0.16})`;
+      g.fillRect(rng() * w, rng() * h, 1 + rng() * 2.2, 1 + rng() * 2.2);
+    }
+    // 胎痕暗帶（模擬台北車流磨耗）
+    for (const tx of [128, 384]) {
+      const tg = g.createLinearGradient(tx - 58, 0, tx + 58, 0);
+      tg.addColorStop(0, 'rgba(22,24,28,0)');
+      tg.addColorStop(0.5, 'rgba(22,24,28,.16)');
+      tg.addColorStop(1, 'rgba(22,24,28,0)');
+      g.fillStyle = tg;
+      g.fillRect(tx - 58, 0, 116, h);
+    }
+    // 道路修補柏油塊（深色較新瀝青 + 邊緣接縫）
+    for (let i = 0; i < 5; i++) {
+      const px = rng() * (w - 100);
+      const py = rng() * (h - 90);
+      const pw = 48 + rng() * 115;
+      const ph = 34 + rng() * 88;
+      g.fillStyle = `rgba(26,28,33,${0.12 + rng() * 0.14})`;
+      g.fillRect(px, py, pw, ph);
+      g.strokeStyle = 'rgba(14,15,18,.32)';
+      g.lineWidth = 2;
+      g.strokeRect(px, py, pw, ph);
+      rg.fillStyle = 'rgba(130,130,130,.38)';
+      rg.fillRect(px, py, pw, ph);
+      bg.strokeStyle = '#383838';
+      bg.lineWidth = 2;
+      bg.strokeRect(px, py, pw, ph);
+    }
+    // 瀝青裂縫與填縫膠
+    g.strokeStyle = 'rgba(16,17,20,.44)';
+    bg.strokeStyle = '#2a2a2a';
+    for (let i = 0; i < 8; i++) {
       let x = rng() * w;
       let y = rng() * h;
+      g.lineWidth = 1 + rng() * 1.3;
+      bg.lineWidth = 2;
       g.beginPath();
+      bg.beginPath();
       g.moveTo(x, y);
-      for (let k = 0; k < 9; k++) g.lineTo((x += (rng() - 0.5) * 60), (y += rng() * 34));
+      bg.moveTo(x, y);
+      for (let k = 0; k < 9; k++) {
+        x += (rng() - 0.5) * 56;
+        y += rng() * 34;
+        g.lineTo(x, y);
+        bg.lineTo(x, y);
+      }
       g.stroke();
+      bg.stroke();
     }
-  }));
+  });
+  return {
+    map: texture(map),
+    bumpMap: texture(bump, { color: false }),
+    roughnessMap: texture(rough, { color: false })
+  };
 }
 
 export function pavement() {
   const rng = makeRng(5);
-  return texture(canvas(256, 256, (g, w, h) => {
-    g.fillStyle = '#b5aea3';
+  const bump = canvas(256, 256, (g, w, h) => {
+    g.fillStyle = '#3a3a3a';
     g.fillRect(0, 0, w, h);
     for (let i = 0; i < 8; i++) {
       for (let j = 0; j < 16; j++) {
-        const k = 168 + rng() * 26;
-        g.fillStyle = `rgb(${k + 6},${k},${k - 10})`;
-        g.fillRect(i * 32 + (j % 2) * 16 - 16, j * 16, 30.5, 14.5);
-        if (i === 0) g.fillRect(256 - 16 + (j % 2) * 16, j * 16, 30.5, 14.5);
+        const bx = i * 32 + (j % 2) * 16 - 16;
+        const by = j * 16;
+        g.fillStyle = '#c8c8c8';
+        g.fillRect(bx + 1, by + 1, 29.5, 13.5);
+        if (i === 0) g.fillRect(256 - 16 + (j % 2) * 16 + 1, by + 1, 29.5, 13.5);
       }
     }
-    speckle(g, w, h, rng, 2500, 0.1);
-  }));
+    speckle(g, w, h, rng, 2000, 0.16);
+  });
+
+  const map = canvas(256, 256, (g, w, h) => {
+    g.fillStyle = '#7e7870';
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 8; i++) {
+      for (let j = 0; j < 16; j++) {
+        const k = 162 + rng() * 30;
+        const warm = rng() * 10;
+        const drawTile = (tx, ty) => {
+          g.fillStyle = `rgb(${k + 8 + warm * 0.4},${k + warm * 0.2},${k - 9})`;
+          g.fillRect(tx + 0.8, ty + 0.8, 30, 14);
+          // 磚塊上緣微亮、下緣微暗，立體感更真實
+          g.fillStyle = 'rgba(255,255,255,.11)';
+          g.fillRect(tx + 0.8, ty + 0.8, 30, 1.5);
+          g.fillStyle = 'rgba(0,0,0,.14)';
+          g.fillRect(tx + 0.8, ty + 13.2, 30, 1.6);
+        };
+        drawTile(i * 32 + (j % 2) * 16 - 16, j * 16);
+        if (i === 0) drawTile(256 - 16 + (j % 2) * 16, j * 16);
+      }
+    }
+    // 些許台灣人行道自然微漬
+    for (let i = 0; i < 10; i++) {
+      g.fillStyle = `rgba(45,42,36,${0.04 + rng() * 0.06})`;
+      g.beginPath();
+      g.arc(rng() * w, rng() * h, 10 + rng() * 24, 0, 7);
+      g.fill();
+    }
+    speckle(g, w, h, rng, 3200, 0.11);
+  });
+  return {
+    map: texture(map),
+    bumpMap: texture(bump, { color: false })
+  };
 }
 
 /** 中央亮、邊緣透明的光暈 */

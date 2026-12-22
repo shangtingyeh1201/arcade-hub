@@ -47,10 +47,13 @@ export class Scene {
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.shadowMap.enabled = !lite;
+    r.shadowMap.type = THREE.PCFSoftShadowMap;
     r.shadowMap.autoUpdate = false; // 隔一格重畫一次，見 render
     this.ratio = Math.min(window.devicePixelRatio || 1, lite ? 1.25 : 1.5);
     this.view = lite ? 1 : 2; // 可視區塊半徑
     this.scene = new THREE.Scene();
+    this.envMap = this.makeEnvMap(r);
+    this.scene.environment = this.envMap;
     this.scene.fog = new THREE.Fog('#b9cbd8', 60, lite ? 210 : 330);
     this.cam = new THREE.PerspectiveCamera(70, 1, 0.12, 6000);
     this.cam.rotation.order = 'YXZ';
@@ -66,23 +69,107 @@ export class Scene {
     this.makeMovers();
   }
 
+  /** 現場生成台北天空與城市地平線環境反射貼圖（零外部圖片，供車漆烤漆、玻璃帷幕與雨天路面反光） */
+  makeEnvMap(renderer) {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    pmrem.compileEquirectangularShader();
+    const envScene = new THREE.Scene();
+    const dome = new THREE.Mesh(
+      new THREE.SphereGeometry(20, 24, 16),
+      new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        vertexShader: 'varying vec3 vPos; void main(){ vPos = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+        fragmentShader: `
+          varying vec3 vPos;
+          void main() {
+            float y = vPos.y;
+            vec3 sky = mix(vec3(0.84, 0.9, 0.96), vec3(0.24, 0.52, 0.85), pow(clamp(y, 0.0, 1.0), 0.55));
+            vec3 ground = mix(vec3(0.38, 0.37, 0.35), vec3(0.14, 0.15, 0.17), clamp(-y * 2.2, 0.0, 1.0));
+            vec3 col = y >= 0.0 ? sky : ground;
+            // 地平線城市建築反光亮帶與暖色太陽高光點
+            float horizon = exp(-abs(y) * 14.0);
+            col += vec3(0.28, 0.27, 0.25) * horizon;
+            vec3 sunDir = normalize(vec3(0.55, 0.62, 0.45));
+            float sunDot = max(dot(vPos, sunDir), 0.0);
+            col += vec3(1.0, 0.93, 0.8) * (pow(sunDot, 42.0) * 2.4 + pow(sunDot, 6.0) * 0.22);
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `
+      })
+    );
+    envScene.add(dome);
+    const rt = pmrem.fromScene(envScene, 0.04);
+    dome.geometry.dispose();
+    dome.material.dispose();
+    pmrem.dispose();
+    return rt.texture;
+  }
+
   makeMaterials() {
     const tex = { road: asphalt(), pave: pavement(), sign: signAtlas(), halo: halo() };
     const lam = (o) => new THREE.MeshLambertMaterial({ vertexColors: true, ...o });
+    const std = (o) => new THREE.MeshStandardMaterial({ vertexColors: true, ...o });
+    const bumpK = this.lite ? 0 : 1;
     this.halo = tex.halo;
     this.mats = {
       ground: lam({ color: '#8d8b84', vertexColors: false, depthWrite: false }),
       area: lam({ depthWrite: false }),
-      road: lam({ map: tex.road, depthWrite: false }),
+      road: std({
+        map: tex.road.map,
+        bumpMap: tex.road.bumpMap,
+        bumpScale: 0.028 * bumpK,
+        roughnessMap: tex.road.roughnessMap,
+        roughness: 0.9,
+        metalness: 0.05,
+        envMapIntensity: 0.45,
+        depthWrite: false
+      }),
       mark: lam({ depthWrite: false }),
-      deck: lam({ map: tex.road }),
-      pave: lam({ map: tex.pave }),
+      deck: std({
+        map: tex.road.map,
+        bumpMap: tex.road.bumpMap,
+        bumpScale: 0.024 * bumpK,
+        roughnessMap: tex.road.roughnessMap,
+        roughness: 0.9,
+        metalness: 0.05,
+        envMapIntensity: 0.45
+      }),
+      pave: std({
+        map: tex.pave.map,
+        bumpMap: tex.pave.bumpMap,
+        bumpScale: 0.02 * bumpK,
+        roughness: 0.92,
+        metalness: 0.02,
+        envMapIntensity: 0.35
+      }),
       plain: lam({}),
       lit: lam({ emissive: '#fff1d8', emissiveIntensity: 0 }), // 車站：晚上開燈
       sign: lam({ map: tex.sign.map, emissiveMap: tex.sign.glow, emissive: '#ffffff' }),
-      walls: facades().map((f) => lam({ map: f.map, emissiveMap: f.glow, emissive: '#ffffff' })),
-      paint: wreckable(new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 70, specular: '#555555' })),
-      trim: wreckable(new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 90, specular: '#777777' })),
+      walls: facades().map((f) => std({
+        map: f.map,
+        emissiveMap: f.glow,
+        emissive: '#ffffff',
+        bumpMap: f.bumpMap,
+        bumpScale: 0.032 * bumpK,
+        roughnessMap: f.roughnessMap,
+        roughness: 1.0,
+        metalness: 0.16,
+        envMapIntensity: 0.88
+      })),
+      paint: wreckable(new THREE.MeshPhysicalMaterial({
+        vertexColors: true,
+        metalness: 0.36,
+        roughness: 0.22,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.08,
+        envMapIntensity: 1.32
+      })),
+      trim: wreckable(new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        metalness: 0.42,
+        roughness: 0.26,
+        envMapIntensity: 1.15
+      })),
       needle: new THREE.MeshBasicMaterial({ color: '#ff4a2e' }),
       cabin: new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 38, specular: '#3a3d42' }),
       mirror: new THREE.MeshBasicMaterial({ color: '#53636f', fog: false }),
@@ -126,19 +213,41 @@ export class Scene {
 
     // 行道樹、路燈、號誌：依玩家位置重填的 instance
     const tree = new Mesher();
-    tree.add(new THREE.CylinderGeometry(0.11, 0.17, 2.8, 7), '#5f5044', new THREE.Matrix4().makeTranslation(0, 1.4, 0));
-    for (const [x, y, z, s, c] of [[0, 4, 0, 1.45, '#4a7233'], [0.8, 3.5, 0.5, 1, '#557f3a'], [-0.7, 3.6, -0.6, 1.05, '#3f662d'], [-0.2, 4.9, 0.3, 0.95, '#5c8a41'], [0.3, 3.3, -0.9, 0.85, '#48702f']]) {
+    // 台灣人行道樹穴紅磚圍框 + 泥土
+    tree.box(0, 0.08, 0, 1.25, 0.14, 1.25, '#7e6656');
+    tree.box(0, 0.12, 0, 1.05, 0.08, 1.05, '#4b3f35');
+    // 主幹與兩支分枝
+    tree.add(new THREE.CylinderGeometry(0.11, 0.19, 3.0, 8), '#5b4b3e', new THREE.Matrix4().makeTranslation(0, 1.5, 0));
+    tree.add(new THREE.CylinderGeometry(0.06, 0.09, 1.3, 6), '#5b4b3e', new THREE.Matrix4().makeRotationZ(-0.48).setPosition(0.32, 2.75, 0.18));
+    tree.add(new THREE.CylinderGeometry(0.055, 0.085, 1.2, 6), '#5b4b3e', new THREE.Matrix4().makeRotationZ(0.52).setPosition(-0.3, 2.68, -0.2));
+    // 多層次深淺綠樹冠葉叢
+    for (const [x, y, z, s, c] of [
+      [0, 4.15, 0, 1.52, '#446d30'],
+      [0.92, 3.62, 0.55, 1.06, '#56843a'],
+      [-0.82, 3.72, -0.62, 1.12, '#3a6029'],
+      [-0.22, 5.15, 0.28, 1.0, '#629443'],
+      [0.35, 3.45, -0.95, 0.92, '#487330'],
+      [-0.78, 4.45, 0.68, 0.88, '#538038'],
+      [0.65, 4.55, -0.45, 0.85, '#3e692c']
+    ]) {
       tree.add(new THREE.IcosahedronGeometry(s, 1), c, new THREE.Matrix4().makeTranslation(x, y, z));
     }
     const lamp = new Mesher();
-    lamp.add(new THREE.CylinderGeometry(0.06, 0.1, 7, 8), '#6d7478', new THREE.Matrix4().makeTranslation(0, 3.5, 0));
-    lamp.box(0.9, 7, 0, 1.9, 0.08, 0.08, '#6d7478');
-    lamp.box(1.8, 6.95, 0, 0.6, 0.1, 0.24, '#dfe4e6');
+    lamp.add(new THREE.CylinderGeometry(0.16, 0.2, 0.42, 8), '#545b60', new THREE.Matrix4().makeTranslation(0, 0.21, 0));
+    lamp.add(new THREE.CylinderGeometry(0.06, 0.105, 7, 8), '#6d7478', new THREE.Matrix4().makeTranslation(0, 3.5, 0));
+    lamp.box(0.85, 7.02, 0, 1.85, 0.08, 0.08, '#6d7478');
+    lamp.box(1.82, 6.96, 0, 0.66, 0.11, 0.28, '#545b60');
+    lamp.box(1.82, 6.9, 0, 0.54, 0.04, 0.22, '#e2e8ec');
     const pole = new Mesher();
-    pole.add(new THREE.CylinderGeometry(0.1, 0.14, 6.1, 8), '#5b6a5f', new THREE.Matrix4().makeTranslation(0, 3.05, 0));
+    pole.add(new THREE.CylinderGeometry(0.18, 0.22, 0.45, 8), '#4d5b52', new THREE.Matrix4().makeTranslation(0, 0.22, 0));
+    pole.add(new THREE.CylinderGeometry(0.1, 0.145, 6.1, 8), '#5b6a5f', new THREE.Matrix4().makeTranslation(0, 3.05, 0));
     pole.box(0, 5.9, -2.4, 0.1, 0.1, 4.8, '#5b6a5f');
-    pole.box(0, 5.9, -4.1, 0.16, 0.46, 1.3, '#17191b');
-    pole.box(-0.16, 6.16, -4.1, 0.3, 0.04, 1.3, '#17191b');
+    pole.box(0, 5.9, -4.1, 0.18, 0.5, 1.36, '#17191b');
+    pole.box(-0.18, 6.17, -4.1, 0.34, 0.045, 1.36, '#17191b');
+    // 三燈罩獨立遮光檐（台灣橫式紅綠燈經典外觀）
+    for (const dz of [-0.42, 0, 0.42]) {
+      pole.box(-0.18, 6.08, -4.1 + dz, 0.24, 0.03, 0.34, '#111315');
+    }
     this.trees = this.inst(tree.build(), mats.plain, 260, true);
     this.lamps = this.inst(lamp.build(), mats.plain, 160, true);
     this.poles = this.inst(pole.build(), mats.plain, 120, true);
@@ -270,8 +379,8 @@ export class Scene {
     this.cars = Object.fromEntries(KINDS.map((k) => [k, set(k, k === 'police' ? 12 : 60)]));
     this.still = Object.fromEntries(KINDS.filter((k) => k !== 'bus').map((k) => [k, set(k, k === 'scooter' ? 900 : k === 'police' ? 4 : 160)]));
     const hi = (k, n) => ({ paint: this.inst(geo.hi[k].paint, this.mats.paint, n, true), trim: this.inst(geo.hi[k].trim, this.mats.trim, n, true) });
-    this.carsHi = Object.fromEntries(Object.keys(geo.hi).map((k) => [k, hi(k, k === 'police' ? 12 : this.lite ? 24 : 40)]));
-    this.stillHi = Object.fromEntries(Object.keys(geo.hi).map((k) => [k, hi(k, k === 'scooter' ? (this.lite ? 50 : 110) : k === 'police' ? 4 : this.lite ? 20 : 44)]));
+    this.carsHi = Object.fromEntries(Object.keys(geo.hi).map((k) => [k, hi(k, k === 'police' ? 12 : k === 'bus' ? (this.lite ? 8 : 16) : this.lite ? 24 : 40)]));
+    this.stillHi = Object.fromEntries(Object.keys(geo.hi).filter((k) => k !== 'bus').map((k) => [k, hi(k, k === 'scooter' ? (this.lite ? 50 : 110) : k === 'police' ? 4 : this.lite ? 20 : 44)]));
     for (const group of [this.cars, this.still, this.carsHi, this.stillHi]) for (const s of Object.values(group)) dentable(s);
     this.mats.cabin.onBeforeCompile = (s) => { // 背光依各部位本色與朝向反射，看得出立體感
       s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= vColor.rgb * (.55 + .45 * normal.y + .25 * normal.x);');
@@ -599,9 +708,21 @@ export class Scene {
     for (const c of this.chunks.values()) if (c.board) c.board.emissiveIntensity = this.mats.sign.emissiveIntensity;
     this.mats.lit.emissiveIntensity = glow * 0.42;
     for (const w of this.mats.walls) w.emissiveIntensity = glow * 1.05;
-    const wet = 1 - rain * 0.38;
+    const wet = 1 - rain * 0.4;
     this.mats.road.color.setScalar(wet);
-    this.mats.pave.color.setScalar(1 - rain * 0.25);
+    this.mats.deck.color.setScalar(wet);
+    this.mats.pave.color.setScalar(1 - rain * 0.28);
+    // 雨天柏油路面變得濕滑反光，夜晚調降環境反射避免死亮
+    const envDay = lerp(0.28, 1.0, day);
+    this.mats.road.roughness = lerp(0.92, 0.24, rain);
+    this.mats.deck.roughness = lerp(0.92, 0.24, rain);
+    this.mats.pave.roughness = lerp(0.92, 0.42, rain);
+    this.mats.road.envMapIntensity = lerp(0.42, 1.35, rain) * envDay;
+    this.mats.deck.envMapIntensity = lerp(0.42, 1.35, rain) * envDay;
+    this.mats.pave.envMapIntensity = lerp(0.32, 0.95, rain) * envDay;
+    this.mats.paint.envMapIntensity = lerp(1.32, 1.55, rain) * lerp(0.42, 1.0, day);
+    this.mats.trim.envMapIntensity = lerp(1.15, 1.35, rain) * lerp(0.4, 1.0, day);
+    for (const w of this.mats.walls) w.envMapIntensity = 0.88 * envDay;
     this.mats.pool.opacity = glow * 0.55;
     if (this.headLit !== glow > 0.3) {
       this.headLit = glow > 0.3;

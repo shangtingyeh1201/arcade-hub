@@ -19,22 +19,34 @@ export function makeSky() {
       float fbm(vec2 p){ float a = 0., w = .5; for (int i = 0; i < 4; i++) { a += w * n(p); p = p * 2.1 + 7.; w *= .5; } return a; }
       void main(){
         vec3 v = normalize(d);
-        vec3 c = mix(low, top, pow(clamp(v.y * 1.35, 0., 1.), .62));
+        vec3 c = mix(low, top, pow(clamp(v.y * 1.35, 0., 1.), .58));
         float s = max(dot(v, sun), 0.);
-        c += glow * (pow(s, 900.) * 5. + pow(s, 10.) * .28) * (1. - rain);
-        if (v.y > .02) {
-          vec2 q = v.xz / (v.y + .12);
-          float k = smoothstep(.5 - rain * .35, .86 - rain * .3, fbm(q * 1.1 + time * .004));
-          vec3 cloud = mix(vec3(.05, .06, .09), mix(vec3(1.), vec3(.55, .58, .6), rain), day) + glow * .25 * (1. - rain);
-          c = mix(c, cloud, k * .8 * smoothstep(.02, .22, v.y));
+        // 太陽瑞利/米氏大氣散射光暈
+        c += glow * (pow(s, 950.) * 5.2 + pow(s, 36.) * .42 + pow(s, 6.) * .16) * (1. - rain);
+        if (v.y > .018) {
+          vec2 q = v.xz / (v.y + .14);
+          float baseN = fbm(q * 1.05 + time * .0038);
+          float detailN = fbm(q * 2.4 - time * .0022);
+          float k = smoothstep(.48 - rain * .34, .84 - rain * .28, baseN * .78 + detailN * .22);
+          // 雲層底部柔和陰影 + 迎向太陽的亮銀邊 (silver lining)
+          vec3 cloudShadow = mix(vec3(.04, .05, .08), mix(vec3(.76, .81, .86), vec3(.45, .49, .53), rain), day);
+          vec3 cloudLit = mix(vec3(.08, .1, .14), mix(vec3(1., .99, .97), vec3(.6, .63, .66), rain), day) + glow * (.28 + pow(s, 10.) * .45) * (1. - rain);
+          vec3 cloud = mix(cloudShadow, cloudLit, smoothstep(.28, .78, detailN) * .7 + .3);
+          c = mix(c, cloud, k * .84 * smoothstep(.018, .22, v.y));
           float star = step(.9975, h(floor(v.xz / (v.y + .3) * 190.)));
-          c += star * (1. - day) * (1. - k) * (1. - rain) * .55;
+          c += star * (1. - day) * (1. - k) * (1. - rain) * .6;
         }
-        // 北邊是陽明山，東南是四獸山，西邊較平
+        // 雙層台北盆地遠山：遠處陽明山脈（較淡空氣透視）+ 近景四獸山/仙跡岩稜線
         float a = atan(v.z, v.x);
-        float tall = .035 + .055 * smoothstep(-.1, 1., -sin(a)) + .04 * smoothstep(.3, 1., cos(a - .6));
-        float ridge = tall * (.55 + .9 * fbm(vec2(cos(a), sin(a)) * 3.2 + 4.));
-        c = mix(c, mix(low, low * vec3(.62, .74, .74), .62 - rain * .35), smoothstep(.004, -.002, v.y - ridge));
+        float tallFar = .04 + .062 * smoothstep(-.15, 1., -sin(a)) + .044 * smoothstep(.25, 1., cos(a - .55));
+        float ridgeFar = tallFar * (.58 + .88 * fbm(vec2(cos(a), sin(a)) * 3.1 + 4.));
+        vec3 farCol = mix(low, low * vec3(.68, .78, .82), .48 - rain * .28);
+        c = mix(c, farCol, smoothstep(.005, -.002, v.y - ridgeFar));
+
+        float tallNear = .022 + .034 * smoothstep(0., 1., -sin(a + .35)) + .03 * smoothstep(.2, 1., cos(a - .8));
+        float ridgeNear = tallNear * (.55 + .85 * fbm(vec2(cos(a), sin(a)) * 5.2 + 11.3));
+        vec3 nearCol = mix(low, low * vec3(.54, .66, .64), .68 - rain * .38);
+        c = mix(c, nearCol, smoothstep(.0035, -.002, v.y - ridgeNear));
         gl_FragColor = vec4(c, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
