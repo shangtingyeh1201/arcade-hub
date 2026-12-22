@@ -1,6 +1,8 @@
 import * as THREE from '../../../vendor/three.module.min.js';
 import { cellOf } from '../city/blocks.js';
 import { BOX, HALL } from '../city/metro.js';
+import { feet } from '../city/piers.js';
+import { fuxing, flare, PLATE } from './fuxing.js';
 import { Mesher, tint } from './mesher.js';
 
 const CONCRETE = '#b4b3ad';
@@ -16,6 +18,10 @@ const YELLOW = '#e9b92e';
 
 /** 站名牌：站名加上車站編號，底色取第一條路線的顏色 */
 export const stationSign = (st) => ({ name: st.title, note: st.codes.join(' '), tone: ['#17324f', '#ffffff'] });
+
+/** 街廓需要的站牌貼圖：一般站名，加上實景車站的月台橫樑與出口編號 */
+export const stationSigns = (st) => [stationSign(st), ...(st.look ? [PLATE] : []), ...(st.exits || []).map((e) => exitSign(st, e.no))];
+const exitSign = (st, no) => ({ name: `${st.name}站 ${no}`, note: '', tone: [st.lines[0].color === '#c48c31' ? '#8a4a24' : st.lines[0].color, '#ffffff'] });
 
 /** 把高架軌道、車站與出入口放進街廓網格，跟著街廓一起載入與釋放 */
 export class MetroView {
@@ -51,13 +57,95 @@ export class MetroView {
       this.track(b, m, this.metro.runs[r], i);
       if (++n % 10 === 0) yield;
     }
-    for (const p of piers) b.pier(m.plain, p, p.z - 0.35, p.gap / 2 + 1.9, 2);
+    for (const p of piers) {
+      if (p.site && p.a == null) flare(b, m.plain, p, 5.2);
+      else if (p.site) for (const f of feet(p)) b.column(m.plain, f, 7.8, 0.6, '#7d7d79');
+      else if (p.line === 'BR' && p.a == null) this.hammer(b, m.plain, p);
+      else b.pier(m.plain, p, p.z - 0.35, p.gap / 2 + 1.9, 2);
+    }
     yield;
     for (const st of stations) {
       if (!st.run) continue;
-      yield* this.station(b, m, st);
+      if (st.look) {
+        this.access(b, m, st);
+        yield* fuxing(this, b, m, st);
+      } else yield* this.station(b, m, st);
     }
-    for (const g of gates) this.entrance(b, m, g);
+    for (const g of gates) {
+      if (g.door) this.doorway(b, m, g);
+      else if (g.big) this.canopy(b, m, g);
+      else this.entrance(b, m, g);
+    }
+  }
+
+  /** 復興南北路的橋墩：圓柱加上矩形的錘頭帽梁 */
+  hammer(b, m, p) {
+    const top = p.z - 2.25;
+    b.column(m, p, top - 1.2, 0.8, '#a9aaa5');
+    const at = (f, l, z) => b.v(p.x + p.hx * f + p.hy * (l - p.l), p.y + p.hy * f - p.hx * (l - p.l), z);
+    const w = p.gap / 2 + 1.3;
+    const lo = 1.3;
+    for (const f of [1.05, -1.05]) {
+      const q = [at(f, -lo, top - 1.5), at(f, lo, top - 1.5), at(f, w, top - 0.75), at(f, w, top), at(f, -w, top), at(f, -w, top - 0.75)];
+      if (f > 0) q.reverse();
+      for (let i = 1; i < q.length - 1; i++) m.tri(q[0], q[i], q[i + 1], '#b5b6b1');
+    }
+    const under = [[-w, -0.75], [-lo, -1.5], [lo, -1.5], [w, -0.75]];
+    for (let i = 1; i < 4; i++) m.quad(at(-1.05, under[i - 1][0], top + under[i - 1][1]), at(1.05, under[i - 1][0], top + under[i - 1][1]), at(1.05, under[i][0], top + under[i][1]), at(-1.05, under[i][0], top + under[i][1]), UNDER);
+    m.quad(at(-1.05, w, top - 0.75), at(1.05, w, top - 0.75), at(1.05, w, top), at(-1.05, w, top), '#b5b6b1');
+    m.quad(at(1.05, -w, top - 0.75), at(-1.05, -w, top - 0.75), at(-1.05, -w, top), at(1.05, -w, top), '#b5b6b1');
+  }
+
+  /** 文湖線的高架橋：兩道並排的主梁、混凝土胸牆與方框欄杆；跨路口的一段是湖水綠鋼梁配米色與磚紅護欄 */
+  viaduct(b, m, p, at, run, i) {
+    const site = this.metro.stations.find((s) => s.look && s.run === run);
+    const d = site ? run.cum[i] + 5 - site.s : Infinity;
+    const steel = site && d > site.crossing[0] - 6 && d < site.crossing[1] + 4;
+    const w = (k) => p[k].w;
+    const q = (l0, z0, l1, z1, c) => m.quad(at(0, l0(0), z0), at(1, l0(1), z0), at(1, l1(1), z1), at(0, l1(0), z1), c);
+    const shade = tint('#8b97a5', 1.4);
+    const web = steel ? '#7fb4c4' : '#a09f99';
+    for (const s of [1, -1]) {
+      const f = s > 0 ? q : (l0, z0, l1, z1, c) => q(l1, z1, l0, z0, c);
+      const out = (k) => s * w(k);
+      const lip = (k) => s * (w(k) - 0.22);
+      if (steel) {
+        f(out, -0.75, out, 0, '#a5644a');
+        f(out, 0, out, 0.2, '#e3dcbf');
+        f(out, 0.2, out, 0.95, '#cfc7a2');
+        f(out, 0.95, lip, 0.95, '#e3dcbf');
+        f(lip, 0.95, lip, -0.35, SHADE);
+      } else {
+        f(out, -0.75, out, 0.45, i % 2 ? '#8f8e88' : '#96958f');
+        f(out, 0.45, lip, 0.45, '#a4a39d');
+        f(lip, 0.45, lip, -0.35, SHADE);
+      }
+      // 主梁：每軌一道
+      const c = (k) => (s * p[k].gap) / 2;
+      const a = (e) => (k) => c(k) + s * e;
+      f(a(0.85), -0.75, out, -0.75, shade);
+      f(a(0.85), -2.25, a(0.85), -0.75, web);
+      f(a(-0.85), -0.75, a(-0.85), -2.25, web);
+      f(a(-0.85), -2.25, a(0.85), -2.25, tint(steel ? '#7cb8d6' : '#9aa3ae', 1.5));
+    }
+    q((k) => -p[k].gap / 2 + 0.85, -0.75, (k) => p[k].gap / 2 - 0.85, -0.75, shade);
+    if (steel) return;
+    // 方框欄杆
+    for (const s of [1, -1]) {
+      for (const [t0, t1] of [[0.08, 0.42], [0.58, 0.92]]) {
+        const v = (t, z) => {
+          const [e, g] = [at(0, s * (w(0) - 0.11), z), at(1, s * (w(1) - 0.11), z)];
+          return e.map((n, k) => n + (g[k] - n) * t);
+        };
+        const bar = (t, u, z0, z1) => {
+          m.quad(v(t, z0), v(u, z0), v(u, z1), v(t, z1), '#c3c7c8');
+          m.quad(v(u, z0), v(t, z0), v(t, z1), v(u, z1), '#c3c7c8');
+        };
+        bar(t0, t1, 0.96, 1.02);
+        bar(t0, t0 + 0.008, 0.45, 0.96);
+        bar(t1 - 0.008, t1, 0.45, 0.96);
+      }
+    }
   }
 
   /** 一節軌道：箱型梁、胸牆、鋼軌 */
@@ -79,14 +167,16 @@ export class MetroView {
     const edge = (s, d = 0) => (k) => s * (p[k].w - d);
     const girder = (s) => (k) => s * p[k].w * 0.5;
     const low = p[0].z < 4.2;
+    const own = run.line.id === 'BR' && !low && !inside; // 文湖線有自己的橋梁樣式
+    if (own) this.viaduct(b, m, p, at, run, i);
     for (const s of [1, -1]) {
       const f = s > 0 ? face : (l0, z0, l1, z1, c) => face(l1, z1, l0, z0, c);
-      f(edge(s), low ? -9 : -0.8, edge(s), wall, i % 2 ? CONCRETE : '#b9b8b2');
-      if (!inside) {
+      if (!own) f(edge(s), low ? -9 : -0.8, edge(s), wall, i % 2 ? CONCRETE : '#b9b8b2');
+      if (!inside && !own) {
         f(edge(s), wall, edge(s, 0.22), wall, '#c4c3bd');
         f(edge(s, 0.22), wall, edge(s, 0.22), -0.35, SHADE);
       }
-      if (!low) {
+      if (!low && !own) {
         f(girder(s), -1.05, edge(s), -0.8, UNDER);
         f(girder(s), -2.25, girder(s), -1.05, '#a5a5a0');
       }
@@ -96,7 +186,7 @@ export class MetroView {
       strip(-1.15, 1.15, -0.2, '#8b8a84');
       for (const r of [-0.72, 0.72]) strip(r - 0.05, r + 0.05, 0, '#cfd3d6');
     }
-    if (!low) face(girder(-1), -2.25, girder(1), -2.25, tint('#a3a49f', 1.35));
+    if (!low && !own) face(girder(-1), -2.25, girder(1), -2.25, tint('#a3a49f', 1.35));
     m.quad(at(0, p[0].w - 0.2, -0.35), at(1, p[1].w - 0.2, -0.35), at(1, -p[1].w + 0.2, -0.35), at(0, -p[0].w + 0.2, -0.35), '#777872');
   }
 
@@ -283,7 +373,7 @@ export class MetroView {
       const q = metro[spot](st, s, l);
       return b.v(q.x, q.y, z);
     };
-    const n = street ? Math.round(st.hall / 0.3) : 22;
+    const n = street ? Math.round(st.deck / 0.3) : 22;
     const { l0, l1 } = f;
     const h = (s) => f.z0 + ((f.z1 - f.z0) * (s - f.s0)) / (f.s1 - f.s0);
     const up = f.z1 > f.z0;
@@ -316,7 +406,101 @@ export class MetroView {
     for (const s of [a + 0.4, (a + e) / 2, e - 0.3]) for (const l of [l0, l1]) b.box(m, metro.street(st, s, l), Math.max(0, h(s)), h(s) + r, 0.1, 0.1, STEEL);
   }
 
+  /** 實景車站的沿街樓梯與接到月台的短橋 */
+  access(b, m, st) {
+    for (const f of st.floors) {
+      if (f.kind === 'stair') this.steps(b, m.lit, st, f, true);
+      if (f.kind !== 'bridge') continue;
+      const at = (s, l, z) => {
+        const q = this.metro.street(st, s, l);
+        return b.v(q.x, q.y, z);
+      };
+      const two = (...q) => {
+        m.lit.quad(...q);
+        m.lit.quad(q[1], q[0], q[3], q[2], q[4]);
+      };
+      const z = f.z0;
+      const k = Math.sign(f.l0 + f.l1);
+      const stair = st.stairs.find((q) => q.side === k);
+      const far = k * Math.max(Math.abs(f.l0), Math.abs(f.l1));
+      const [open, shut] = stair.dir > 0 ? [f.s1, f.s0] : [f.s0, f.s1];
+      m.lit.quad(at(f.s0, f.l1, z), at(f.s1, f.l1, z), at(f.s1, f.l0, z), at(f.s0, f.l0, z), FLOOR);
+      m.plain.quad(at(f.s0, f.l0, z - 0.4), at(f.s1, f.l0, z - 0.4), at(f.s1, f.l1, z - 0.4), at(f.s0, f.l1, z - 0.4), UNDER);
+      two(at(f.s0, far, z - 0.4), at(f.s1, far, z - 0.4), at(f.s1, far, z + 1.1), at(f.s0, far, z + 1.1), '#a3d6d6');
+      two(at(shut, k * st.half, z - 0.4), at(shut, far, z - 0.4), at(shut, far, z + 1.1), at(shut, k * st.half, z + 1.1), '#a3d6d6');
+      two(at(open, k * st.half, z - 0.4), at(open, k * stair.l, z - 0.4), at(open, k * stair.l, z + 1.1), at(open, k * st.half, z + 1.1), '#a3d6d6');
+      two(at(f.s0 - 0.3, f.l0, z + 2.75), at(f.s1 + 0.3, f.l0, z + 2.75), at(f.s1 + 0.3, f.l1, z + 2.75), at(f.s0 - 0.3, f.l1, z + 2.75), '#a3d6d6');
+      if (stair.post) b.column(m.plain, stair.post, z - 0.4, 0.3, '#86c5c6');
+    }
+  }
+
   // ==================== 地下站出入口 ====================
+  /** 大型出口：斜向的金屬雨棚、V 形支柱、玻璃側牆，正面是站名與出口編號 */
+  canopy(b, m, g) {
+    const { box, st } = g;
+    const L = box.len / 2;
+    const W = box.wid / 2;
+    const at = (f, l, z) => b.v(box.x + box.hx * f + box.hy * l, box.y + box.hy * f - box.hx * l, z);
+    const two = (mesh, p, c) => {
+      mesh.quad(...p, c);
+      mesh.quad(p[1], p[0], p[3], p[2], c);
+    };
+    const metal = '#8f9699';
+    const roof = [[-L - 0.3, 1.25], [-L * 0.45, 3.75], [L + 0.9, 4.15]]; // 後段斜切到地面附近
+    const top = (f) => {
+      const [p, q] = f < roof[1][0] ? [roof[0], roof[1]] : [roof[1], roof[2]];
+      return p[1] + ((q[1] - p[1]) * (f - p[0])) / (q[0] - p[0]);
+    };
+    for (let i = 1; i < 3; i++) {
+      const [[a, za], [e, ze]] = [roof[i - 1], roof[i]];
+      const O = W + 0.45;
+      m.plain.quad(at(a, O, za + 0.22), at(e, O, ze + 0.22), at(e, -O, ze + 0.22), at(a, -O, za + 0.22), '#c9cecf');
+      m.lit.quad(at(a, -O, za), at(e, -O, ze), at(e, O, ze), at(a, O, za), tint('#b9bfc0', 1.3));
+      for (const s of [1, -1]) two(m.plain, [at(a, s * O, za), at(e, s * O, ze), at(e, s * O, ze + 0.22), at(a, s * O, za + 0.22)], '#dfe3e3');
+      if (i === 2) two(m.plain, [at(e, O, ze), at(e, -O, ze), at(e, -O, ze + 0.22), at(e, O, ze + 0.22)], '#dfe3e3');
+      else two(m.plain, [at(a, O, 0), at(a, -O, 0), at(a, -O, za + 0.2), at(a, O, za + 0.2)], metal);
+    }
+    for (let f = -L + 1; f < L; f += 1.6) m.lit.quad(at(f, -W, top(f) - 0.14), at(f + 0.14, -W, top(f) - 0.14), at(f + 0.14, W, top(f) - 0.14), at(f, W, top(f) - 0.14), metal);
+    for (const s of [1, -1]) {
+      two(m.plain, [at(-L, s * W, 0), at(L, s * W, 0), at(L, s * W, 0.95), at(-L, s * W, 0.95)], '#8b8f90');
+      two(m.lit, [at(-L, s * W, 0.95), at(L - 3, s * W, 0.95), at(L - 3, s * W, top(L - 3)), at(-L, s * W, Math.max(1, top(-L)))], GLASS);
+      for (let f = -L + 1.6; f <= L - 2.9; f += 1.7) b.box(m.plain, { x: box.x + box.hx * f + box.hy * s * W, y: box.y + box.hy * f - box.hx * s * W, hx: box.hx, hy: box.hy }, 0, top(f), 0.1, 0.1, '#dfe3e4');
+      // V 形支柱
+      for (const [f0, f1] of [[L - 2.4, L - 0.6], [L - 2.4, L - 4]]) {
+        const w = 0.13;
+        two(m.plain, [at(f0 - w, s * (W + 0.1), 0.95), at(f0 + w, s * (W + 0.1), 0.95), at(f1 + w, s * (W + 0.1), top(f1)), at(f1 - w, s * (W + 0.1), top(f1))], '#a9b0b2');
+      }
+    }
+    // 入口的幾級石階、往下的電扶梯
+    for (let i = 0; i < 3; i++) b.box(m.lit, { x: box.x + box.hx * (L - 0.5 - i * 0.35), y: box.y + box.hy * (L - 0.5 - i * 0.35), hx: box.hx, hy: box.hy }, 0.1, 0.22 + i * 0.12, 0.36, box.wid - 0.2, i % 2 ? '#8a6f66' : '#94796f');
+    const deck = 0.47;
+    m.lit.quad(at(L - 5, W - 0.05, deck), at(L - 1.3, W - 0.05, deck), at(L - 1.3, -W + 0.05, deck), at(L - 5, -W + 0.05, deck), '#8d8782');
+    m.lit.quad(at(-L + 0.3, W - 0.05, 0.3), at(L - 5, W - 0.05, deck), at(L - 5, -W + 0.05, deck), at(-L + 0.3, -W + 0.05, 0.3), '#1c2023');
+    for (const l of [-W * 0.55, 0, W * 0.55]) b.box(m.lit, { x: box.x + box.hx * (L - 6.4) + box.hy * l, y: box.y + box.hy * (L - 6.4) - box.hx * l, hx: box.hx, hy: box.hy }, 0.3, 1.35, 3.6, 0.16, '#30363a');
+    m.lit.quad(at(-L + 1, -0.1, 1.6), at(L - 0.6, -0.1, 3.7), at(L - 0.6, 0.1, 3.7), at(-L + 1, 0.1, 1.6), TUBE);
+    // 正面站名橫牌與出口編號
+    const uv = b.sheet.board(`${st.name}站 ${g.no}`);
+    const w = Math.min(W, 2.4);
+    const z = 3.2;
+    const h = w * 0.375;
+    m.board.quad(at(L + 0.8, w, z), at(L + 0.8, -w, z), at(L + 0.8, -w, z + h), at(L + 0.8, w, z + h), '#ffffff', uv);
+    m.plain.quad(at(L + 0.78, -w, z), at(L + 0.78, w, z), at(L + 0.78, w, z + h), at(L + 0.78, -w, z + h), metal);
+    for (const s of [1, -1]) {
+      const a = [at(1.9, s * (W + 0.5), 2.95), at(-1.9, s * (W + 0.5), 2.95), at(-1.9, s * (W + 0.5), 3.66), at(1.9, s * (W + 0.5), 3.66)];
+      m.board.quad(...(s > 0 ? [a[1], a[0], a[3], a[2]] : a), '#ffffff', uv);
+    }
+  }
+
+  /** 開在大樓裡的出口：挑高門廳與橫向站名 */
+  doorway(b, m, g) {
+    const { box, st } = g;
+    const at = (f, l, z) => b.v(box.x + box.hx * f + box.hy * l, box.y + box.hy * f - box.hx * l, z);
+    m.lit.quad(at(0.12, 3, 0.1), at(0.12, -3, 0.1), at(0.12, -3, 3.4), at(0.12, 3, 3.4), '#2a3033');
+    for (const l of [-3, -1, 1, 3]) b.box(m.lit, { x: box.x + box.hx * 0.2 + box.hy * l, y: box.y + box.hy * 0.2 - box.hx * l, hx: box.hx, hy: box.hy }, 0, 3.4, 0.24, 0.24, '#c9d2d2');
+    m.lit.quad(at(0.14, 2.8, 3), at(0.14, -2.8, 3), at(0.14, -2.8, 3.2), at(0.14, 2.8, 3.2), TUBE);
+    m.board.quad(at(0.4, 3, 3.5), at(0.4, -3, 3.5), at(0.4, -3, 4.62), at(0.4, 3, 4.62), '#ffffff', b.sheet.board(`${st.name}站 ${g.no}`));
+  }
+
   entrance(b, m, g) {
     const { st, box } = g;
     const L = BOX.len / 2;

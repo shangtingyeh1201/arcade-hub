@@ -25,11 +25,11 @@ function clear(roads, q, r, self, blocked) {
  * 橋墩：能立在橋下就用單柱 { x, y }，否則在馬路兩側立柱、上方架橫樑 { a, b }。
  * 都不行時沿橋前後挪一點再試，找不到回傳 null。
  */
-export function support(roads, at, s, hw, { r = 0.6, self = null, blocked = null } = {}) {
+export function support(roads, at, s, hw, { r = 0.6, self = null, blocked = null, step = 0.6 } = {}) {
   for (const d of [0, 4, -4, 8, -8]) {
     const p = at(s + d);
     if (!p) continue;
-    for (let l = 0; l <= hw * 0.45; l += 0.6) {
+    for (let l = 0; l <= hw * 0.45; l += step) {
       for (const k of l ? [l, -l] : [0]) {
         const q = beside(p, 0, k);
         if (clear(roads, q, r, self, blocked)) return { ...p, ...q, l: k };

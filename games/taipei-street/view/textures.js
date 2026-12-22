@@ -33,16 +33,19 @@ const speckle = (g, w, h, rng, n, alpha) => {
 // ==================== 建物外牆：一張 4×4 個開間 ====================
 export const BAY = 3.2;
 export const BAYS = 4;
+export const FACADES = 7;
 const CELL = 256;
 
-/** 回傳五種外牆的 { map, glow }；glow 是夜間亮燈的窗戶 */
+/** 回傳各種外牆的 { map, glow }；glow 是夜間亮燈的窗戶 */
 export function facades() {
   const styles = [
     { wall: '#d9cbb4', line: 'rgba(120,96,70,.35)', tile: [16, 6], window: 'grille' },
     { wall: '#b9b6ae', line: 'rgba(80,80,80,.12)', tile: [64, 64], window: 'grille' },
     { wall: '#5f7f95', line: 'rgba(20,30,40,.4)', tile: null, window: 'curtain' },
     { wall: '#cfc8bb', line: 'rgba(90,84,72,.35)', tile: [64, 42], window: 'office' },
-    { wall: '#e6e6e0', line: 'rgba(110,120,130,.3)', tile: [12, 12], window: 'balcony' }
+    { wall: '#e6e6e0', line: 'rgba(110,120,130,.3)', tile: [12, 12], window: 'balcony' },
+    { wall: '#e9e6df', line: 'rgba(90,90,90,.14)', tile: [64, 32], window: 'ribbon' },
+    { wall: '#eef3f2', line: 'rgba(30,60,60,.2)', tile: null, window: 'glass' }
   ];
   return styles.map((s, k) => {
     const rng = makeRng(90 + k);
@@ -100,6 +103,36 @@ function bay(g, gg, x, y, kind, rng) {
     g.fillStyle = 'rgba(255,255,255,.16)';
     g.fillRect(x, y, 256, 3);
     g.fillRect(x + 126, y, 4, 256);
+    return;
+  }
+  if (kind === 'ribbon') { // 連續的水平窗帶
+    pane(x, y + 58, 256, 112);
+    g.fillStyle = '#30383d';
+    for (let i = 0; i < 4; i++) g.fillRect(x + i * 64, y + 58, 5, 112);
+    g.fillRect(x, y + 54, 256, 5);
+    g.fillStyle = 'rgba(0,0,0,.28)';
+    g.fillRect(x, y + 170, 256, 7);
+    if (rng() < 0.3) {
+      g.fillStyle = '#d3d6d4';
+      g.fillRect(x + 20 + rng() * 150, y + 150, 50, 36);
+    }
+    return;
+  }
+  if (kind === 'glass') { // 淺色玻璃帷幕，顏色由外牆色決定
+    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) {
+      const v = 206 + Math.floor(rng() * 24);
+      const grad = g.createLinearGradient(x, y + j * 128, x + 60, y + j * 128 + 128);
+      grad.addColorStop(0, `rgb(${v + 20},${v + 26},${v + 26})`);
+      grad.addColorStop(1, `rgb(${v - 18},${v - 10},${v - 8})`);
+      g.fillStyle = grad;
+      g.fillRect(x + i * 128 + 3, y + j * 128 + 3, 122, 122);
+      if (lit && j === 0) {
+        gg.fillStyle = warm;
+        gg.globalAlpha = 0.3;
+        gg.fillRect(x + i * 128 + 3, y + 3, 122, 122);
+        gg.globalAlpha = 1;
+      }
+    }
     return;
   }
   if (kind === 'office') {

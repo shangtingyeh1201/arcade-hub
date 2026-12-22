@@ -59,12 +59,17 @@ export class Blocks {
       const m = along(s.pts, s.cum, s.length / 2);
       push(this.segsBy, m.x, m.y, s);
     }
-    for (const b of scenery.buildings) {
-      const poly = unpack(b, 1);
+    /** 實景街區：建物輪廓與樓層都是真實資料，大路旁不再補虛構的房子 */
+    this.real = scenery.real?.areas.map((a) => a.box) || [];
+    const rows = scenery.real?.buildings || [];
+    for (const [i, b] of [...scenery.buildings, ...rows].entries()) {
+      const real = i >= scenery.buildings.length;
+      const poly = unpack(b, real ? 5 : 1);
       if (poly.length < 3) continue;
       if (area(poly) < 0) poly.reverse();
       const bb = bounds(poly);
       const o = { id: this.osmBy.size * 7 + poly.length * 131 + Math.round(poly[0][0]), h: b[0], poly, bb, ok: null };
+      if (real) Object.assign(o, { real, base: b[1], kind: b[2], color: b[3], title: b[4] });
       this.osm.insert(o, ...bb);
       push(this.osmBy, (bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2, o);
     }
@@ -105,7 +110,7 @@ export class Blocks {
     for (let d = Math.max(1, q.seg.hw); d < Math.max(L, q.seg.hw) + 10; d += 1.5) {
       const x = q.px + ((q.x - q.px) * d) / L;
       const y = q.py + ((q.y - q.py) * d) / L;
-      for (const b of this.osm.query(x, y, 0)) if (inside(b, x, y) && this.osmOk(b)) return b;
+      for (const b of this.osm.query(x, y, 0)) if (!b.base && inside(b, x, y) && this.osmOk(b)) return b;
     }
     return null;
   }
@@ -131,6 +136,7 @@ export class Blocks {
   /** OSM 建物若壓到道路中心線（例如跨站大樓）就不蓋，避免擋住車流 */
   osmOk(o) {
     if (o.ok != null) return o.ok;
+    if (o.base > 5) return (o.ok = true); // 懸空的量體，底下可以通行
     const cx = (o.bb[0] + o.bb[2]) / 2;
     const cy = (o.bb[1] + o.bb[3]) / 2;
     const r = Math.max(o.bb[2] - o.bb[0], o.bb[3] - o.bb[1]) / 2;
@@ -186,8 +192,9 @@ export class Blocks {
     for (const o of this.osmBy.get(k) || []) {
       if (!this.osmOk(o)) continue;
       if (o.shops && !o.signs) dress(o, storeys(o));
+      if (o.real && !o.base) this.storefront(o);
       cell.osm.push(o);
-      this.solids.insert({ poly: o.poly }, ...o.bb);
+      if (!o.base) this.solids.insert({ poly: o.poly }, ...o.bb);
     }
     yield;
     for (const s of cell.segs) {
@@ -243,10 +250,53 @@ export class Blocks {
     }
   }
 
+  inReal(x, y) {
+    return this.real.some((b) => x > b[0] && x < b[2] && y > b[1] && y < b[3]);
+  }
+
+  /** 實景建物面向街道的牆：一樓補上店面；已經有真實店家的格子不動 */
+  storefront(o) {
+    if (o.fronts || o.h < 6) return; // 只算一次
+    o.fronts = [];
+    let wide = 0;
+    o.poly.forEach((a, i) => {
+      const b = o.poly[(i + 1) % o.poly.length];
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (L < 3.5) return;
+      const nx = (b[1] - a[1]) / L;
+      const ny = (a[0] - b[0]) / L;
+      const x = (a[0] + b[0]) / 2 + nx * 1.5;
+      const y = (a[1] + b[1]) / 2 + ny * 1.5;
+      for (const q of this.osm.query(x, y, 0.5)) if (q !== o && !q.base && this.osmOk(q) && inside(q, x, y)) return;
+      let rank = -1;
+      for (const s of this.roads.grid.query(x, y, 12)) {
+        if (!fronted(s)) continue;
+        const reach = s.hw + s.walk + 9;
+        if (dist2(s, x, y) < reach * reach && dist2(s, x + nx * 4, y + ny * 4) < dist2(s, x, y)) rank = Math.max(rank, s.rank);
+      }
+      const far = o.title && L > wide && [...this.roads.grid.query(x, y, 45)].some((s) => s.rank >= 3 && !s.elev && dist2(s, x, y) < 45 ** 2 && dist2(s, x + nx * 8, y + ny * 8) < (Math.sqrt(dist2(s, x, y)) - 6) ** 2);
+      if (far) { // 大樓名稱掛在正對大路、最寬的那面牆，前面有廣場也算
+        wide = L;
+        o.titleAt = i;
+      }
+      if (rank < 0) return;
+      const n = Math.max(1, Math.round(L / 7));
+      for (let k = 0; k < n; k++) {
+        if (hash(o.id + i * 17 + k) > (rank >= 2 ? 0.92 : 0.45)) continue;
+        if (o.signs?.some((s) => s.i === i && s.stack[0] && s.t0 < (k + 1) / n - 0.01 && s.t1 > k / n + 0.01)) continue;
+        o.fronts.push({ i, t0: k / n, t1: (k + 1) / n });
+      }
+    });
+  }
+
   /** row 0 是臨街店面，row 1 是後面的公寓 */
   frontage(cell, seg, side, row) {
     const main = seg.rank >= 2;
     const made = [];
+    const mid = along(seg.pts, seg.cum, seg.length / 2);
+    const real = this.inReal(mid.x, mid.y);
+    const near = real && [...new Set(this.roads.grid.query(mid.x, mid.y, seg.length / 2 + 30))].filter((q) => q.rank >= 2 && fronted(q));
+    if (real && (main || row)) return; // 實景街區的大路只蓋真實建物，巷子裡才補沒有資料的空缺
     let s = 1;
     let n = 0;
     while (s < seg.length - 5) {
@@ -261,7 +311,7 @@ export class Blocks {
         const front = seg.hw + seg.walk + (row ? 17.5 : 0);
         const p = beside(seg, s + w / 2, side * (front + d / 2));
         const t = { x: p.x, y: p.y, hx: p.hx * side, hy: p.hy * side, len: w, wid: d };
-        if (this.free(t)) {
+        if (!(near && near.some((q) => dist2(q, t.x, t.y) < (q.hw + q.walk + 16) ** 2)) && this.free(t)) {
           lot = t;
           break;
         }

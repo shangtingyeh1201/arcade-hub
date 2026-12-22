@@ -27,7 +27,7 @@ import { STARTS, DAY } from '../games/taipei-street/config.js';
 const read = (n) => JSON.parse(fs.readFileSync(new URL(`../games/taipei-commute/data/${n}`, import.meta.url)));
 const mine = (n) => JSON.parse(fs.readFileSync(new URL(`../games/taipei-street/data/${n}`, import.meta.url)));
 const { graph, scenery, shops, metro: rails } = joinCity(
-  { roads: read('taipei-roads.json'), scenery: read('taipei-scenery.json'), shops: mine('shops.json'), metro: mine('metro.json') },
+  { roads: read('taipei-roads.json'), scenery: read('taipei-scenery.json'), shops: mine('shops.json'), metro: mine('metro.json'), real: mine('real.json') },
   { roads: mine('south-roads.json'), scenery: mine('south-scenery.json'), shops: mine('south-shops.json') }
 );
 const roads = new Roads(graph);
@@ -257,7 +257,7 @@ ok('闖紅燈會被舉發，綠燈通過不會');
   const slots = [0, 7, 14].map((s) => ({ s, stack: [], room: 1 }));
   const left = assign(slots, [{ s: 1 }, { s: 0 }, { s: 7 }, { s: 13 }, { s: 200 }, { s: 6, up: true }]);
   assert(slots.every((q) => q.stack[0]) && left === 1 && slots[0].stack[0].s === 0 && slots[1].stack[1], JSON.stringify(slots));
-  const plain = new Blocks(roads, scenery).force(...cellOf(...toXY(STARTS[1].lon, STARTS[1].lat)));
+  const plain = new Blocks(roads, scenery).force(...cellOf(...toXY(STARTS[2].lon, STARTS[2].lat)));
   assert(plain.lots.length && plain.lots.every((l) => !l.signs));
   ok(`${shops.shops.length} 家真實店家，各起點附近都掛在對應路段的店面`);
 }
@@ -1039,6 +1039,42 @@ for (const st of STARTS) {
     }
   }
   ok(`${n} 座沿街樓梯都走得到月台，站內不會摔出去`);
+}
+
+{ // 實景車站：出口在實際位置附近、編號正確，可以從月台走到上方的穿堂
+  const c = make({ mode: 'free' });
+  const p = c.player;
+  const { metro } = blocks;
+  const st = metro.stations.find((s) => s.name === '忠孝復興');
+  assert.deepEqual(st.gates.map((g) => g.no), [1, 2, 3, 4, 5]);
+  assert(Math.hypot(st.x + 124, st.y + 1721) < 2 && st.hall > st.top, '月台位置或樓層不對');
+  for (const g of st.gates) {
+    const e = st.exits.find((q) => q.no === g.no);
+    assert(Math.hypot(g.box.x - e.x, g.box.y - e.y) < 15, `${g.no} 號出口離實際位置太遠`);
+    assert(!roads.onRoad(g.x, g.y), `${g.no} 號出口在馬路上`);
+    Object.assign(p, { x: g.x, y: g.y, z: g.z, car: null });
+    p.ground = c.footing(p.x, p.y, p.z);
+    assert.equal(c.gate()?.gate?.no, g.no);
+    assert(!blocks.resolve(g.x, g.y, 0.3), `${g.no} 號出口前面被擋住`);
+  }
+  for (const k of [1, -1]) {
+    const l = k * (st.p1 - 0.9);
+    const from = metro.spot(st, 18, l);
+    Object.assign(p, { x: from.x, y: from.y, z: st.top, vx: 0, vy: 0, vz: 0 });
+    p.ground = c.footing(p.x, p.y, p.z);
+    for (const [s, q] of [[14.6, l], [1, l], [0, 0], [0, -l], [1, -l]]) {
+      const to = metro.spot(st, s, q);
+      for (let i = 0; i < 600 && Math.hypot(to.x - p.x, to.y - p.y) > 0.4; i++) {
+        p.h = Math.atan2(to.y - p.y, to.x - p.x);
+        c.walk(DT, { fwd: 1 });
+      }
+      assert(Math.hypot(to.x - p.x, to.y - p.y) <= 0.4, '穿堂走不通');
+    }
+    assert(Math.abs(p.z - st.hall) < 0.1, '沒走到穿堂');
+  }
+  const real = [...blocks.osmBy.values()].flat().filter((o) => o.real);
+  assert(real.length > 700 && real.filter((o) => blocks.osmOk(o)).length / real.length > 0.98, '實景建物沒有蓋出來');
+  ok(`忠孝復興站 5 個出口都在實際位置附近，穿堂走得到，周邊有 ${real.length} 個真實建物量體`);
 }
 
 { // 搭車：扣票價與時間；被警察追、錢不夠都不能搭
