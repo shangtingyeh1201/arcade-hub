@@ -378,7 +378,7 @@ function storefront(g, x, y, look, bg, fg, rng) {
       g.fillStyle = 'rgba(60,44,30,.6)';
       g.fillRect(x + 14, y + 92 + r * 40, 484, 5);
       for (let k = 0; k < 26; k++) {
-        g.fillStyle = `hsl(${Math.floor(rng() * 360)},${40 + rng() * 40}%,${40 + rng() * 25}%)`;
+        g.fillStyle = `hsl(${Math.floor(rng() * 360)},${12 + rng() * 34}%,${30 + rng() * 34}%)`;
         const h = 14 + rng() * 18;
         g.fillRect(x + 18 + k * 18.4, y + 92 + r * 40 - h, 13, h);
       }
@@ -395,6 +395,30 @@ function storefront(g, x, y, look, bg, fg, rng) {
     for (const k of [0, 168, 336, 504]) g.fillRect(x + k, y + 34, 8, 222);
     g.fillStyle = 'rgba(190,225,240,.2)';
     g.fillRect(x + 176, y + 34, 160, 222);
+    // 玻璃上的街景反射：上半映著天空，下半壓暗，再貼幾張海報
+    const sky = g.createLinearGradient(x, y + 34, x, y + 256);
+    sky.addColorStop(0, 'rgba(178,196,206,.42)');
+    sky.addColorStop(0.4, 'rgba(52,62,68,.4)');
+    sky.addColorStop(1, 'rgba(20,24,28,.5)');
+    g.fillStyle = sky;
+    g.fillRect(x, y + 34, 512, 222);
+    g.fillStyle = 'rgba(225,236,240,.13)';
+    for (const k of [40, 210, 372]) {
+      g.beginPath();
+      g.moveTo(x + k + 50, y + 34);
+      g.lineTo(x + k + 96, y + 34);
+      g.lineTo(x + k + 20, y + 256);
+      g.lineTo(x + k - 26, y + 256);
+      g.fill();
+    }
+    for (let k = 0; k < 4; k++) {
+      const px = x + 14 + rng() * 440;
+      const py = y + 56 + rng() * 80;
+      g.fillStyle = ['#e9e4d6', '#c9483a', '#e2c14a', '#5b7f9c'][Math.floor(rng() * 4)];
+      g.fillRect(px, py, 30 + rng() * 18, 40 + rng() * 22);
+      g.fillStyle = 'rgba(30,30,30,.45)';
+      for (let j = 0; j < 3; j++) g.fillRect(px + 5, py + 8 + j * 9, 20, 3);
+    }
     g.fillStyle = '#d8dde0';
     g.fillRect(x + 250, y + 140, 5, 46);
   }
@@ -482,7 +506,7 @@ export function asphalt() {
   const rg = rough.getContext('2d', SOFT);
 
   const map = canvas(512, 512, (g, w, h) => {
-    g.fillStyle = '#5c6066';
+    g.fillStyle = '#5e6062';
     g.fillRect(0, 0, w, h);
     // 細顆粒瀝青骨材（黑白灰多層次）
     for (let i = 0; i < 24000; i++) {
@@ -505,9 +529,9 @@ export function asphalt() {
       const py = rng() * (h - 90);
       const pw = 48 + rng() * 115;
       const ph = 34 + rng() * 88;
-      g.fillStyle = `rgba(26,28,33,${0.12 + rng() * 0.14})`;
+      g.fillStyle = `rgba(26,28,33,${0.08 + rng() * 0.1})`;
       g.fillRect(px, py, pw, ph);
-      g.strokeStyle = 'rgba(14,15,18,.32)';
+      g.strokeStyle = 'rgba(14,15,18,.13)';
       g.lineWidth = 2;
       g.strokeRect(px, py, pw, ph);
       rg.fillStyle = 'rgba(130,130,130,.38)';
@@ -517,7 +541,7 @@ export function asphalt() {
       bg.strokeRect(px, py, pw, ph);
     }
     // 瀝青裂縫與填縫膠
-    g.strokeStyle = 'rgba(16,17,20,.44)';
+    g.strokeStyle = 'rgba(16,17,20,.26)';
     bg.strokeStyle = '#2a2a2a';
     for (let i = 0; i < 8; i++) {
       let x = rng() * w;
@@ -606,6 +630,16 @@ export function halo() {
     r.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = r;
     g.fillRect(0, 0, 128, 128);
+  }), { repeat: false });
+}
+
+/** 車底的柔邊影子：貼在路面上，手機沒有即時影子時也不會像浮著 */
+export function underShade() {
+  return texture(canvas(64, 128, (g) => {
+    const im = g.createImageData(64, 128);
+    const edge = (v, n) => { const t = Math.min(1, Math.min(v, n - 1 - v) / 16); return t * t * (3 - 2 * t); };
+    for (let y = 0; y < 128; y++) for (let x = 0; x < 64; x++) im.data[(y * 64 + x) * 4 + 3] = 255 * edge(x, 64) * edge(y, 128);
+    g.putImageData(im, 0, 0);
   }), { repeat: false });
 }
 

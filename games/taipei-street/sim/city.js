@@ -28,6 +28,7 @@ export class City {
     this.time = 0;
     this.over = false;
     this.rain = weather === 'rain' ? 1 : 0;
+    this.cloud = weather === 'cloudy' ? 1 : 0;
     this.money = 0;
     this.stats = { jobs: 0, tickets: 0, walked: 0, driven: 0, busted: 0, hurt: 0, kills: 0, ko: 0 };
     this.trafficMax = lite ? 26 : 44;
@@ -417,7 +418,7 @@ export class City {
     const light = v.kind === 'scooter';
     const driven = this.traffic.list.includes(v);
     const need = v.slide || force ? 0 : driven ? (light ? 1e3 : 2.4) : light ? 0.8 : 1.5; // 有人騎的機車要先把騎士撞下來
-    if (v.kind === 'bus' || sp < need || (!v.slide && !force && this.sliding.length > 24)) {
+    if (v.kind === 'bus' || v.kind === 'truck' || sp < need || (!v.slide && !force && this.sliding.length > 24)) {
       if (driven) v.hitT = 3.5;
       else this.stillRev++;
       return;

@@ -1,6 +1,6 @@
 import * as THREE from '../../../vendor/three.module.min.js';
 import { Mesher } from './mesher.js';
-import { BODIES, carHi, carLo, vanHi, scooterHi, busHi, slabX } from './rides.js';
+import { BODIES, carHi, carLo, vanHi, scooterHi, busHi, truckHi, slabX } from './rides.js';
 import { racer } from './cockpit.js';
 
 /**
@@ -153,12 +153,12 @@ const rider = () => {
 export function vehicleGeometries() {
   const out = {};
   const each = (f) => Object.fromEntries(Object.keys(BODIES).map((k) => [k, f(k)]));
-  for (const [k, m] of Object.entries({ ...each(carLo), taxi: sedan({ taxi: true }), police: sedan({ police: true }), van: van(), bus: bus(), scooter: scooter(), rider: rider() })) {
+  for (const [k, m] of Object.entries({ ...each(carLo), taxi: sedan({ taxi: true }), police: sedan({ police: true }), van: van(), bus: bus(), truck: truckHi(true), scooter: scooter(), rider: rider() })) {
     out[k] = { paint: m.paint.build(), trim: m.trim.build() };
   }
   // 近距離的精細版本
   out.hi = {};
-  for (const [k, m] of Object.entries({ ...each(carHi), taxi: carHi('sedan', { taxi: true }), police: carHi('sedan', { police: true }), van: vanHi(), bus: busHi(), scooter: scooterHi() })) {
+  for (const [k, m] of Object.entries({ ...each(carHi), taxi: carHi('sedan', { taxi: true }), police: carHi('sedan', { police: true }), van: vanHi(), bus: busHi(), truck: truckHi(), scooter: scooterHi() })) {
     out.hi[k] = { paint: m.paint.build(), trim: m.trim.build() };
   }
   return out;

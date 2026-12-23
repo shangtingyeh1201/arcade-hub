@@ -1,7 +1,7 @@
 import { createGameLoop } from '../_shared/loop.js';
 import { loadScenery } from '../taipei-commute/map/loader.js';
 import { clamp, wrap, lerp } from '../taipei-commute/map/geom.js';
-import { STARTS, MODES, WEATHERS, DAY } from './config.js';
+import { STARTS, MODES, WEATHERS, QUALITIES, DAY } from './config.js';
 import { Roads } from './city/roads.js';
 import { Blocks } from './city/blocks.js';
 import { loadCity } from './city/net.js';
@@ -30,7 +30,7 @@ const known = (list, id) => (list.some((x) => x.id === id) ? id : list[0].id);
 export function createTaipeiStreetGame(context) {
   const { container, onScore, onScoreSubmit } = context;
   const saved = readPrefs();
-  const pick = { start: known(STARTS, saved.start), mode: known(MODES, saved.mode), weather: known(WEATHERS, saved.weather) };
+  const pick = { start: known(STARTS, saved.start), mode: known(MODES, saved.mode), weather: known(WEATHERS, saved.weather), quality: known(QUALITIES, saved.quality) };
   const touch = Boolean(window.matchMedia?.('(pointer: coarse)').matches);
 
   let dead = false;
@@ -94,7 +94,7 @@ export function createTaipeiStreetGame(context) {
       await stage('正在準備車輛', 0.45);
       if (dead) return;
       try {
-        scene = new Scene(canvas, { ...net, lite: touch });
+        scene = new Scene(canvas, { ...net, lite: touch, hq: !touch && pick.quality === 'high' });
       } catch {
         throw new Error('這個瀏覽器無法啟用 WebGL，請更新瀏覽器或開啟硬體加速。');
       }
@@ -126,6 +126,7 @@ export function createTaipeiStreetGame(context) {
     show('load');
     await stage('正在蓋房子', 0.55);
     if (dead) return;
+    scene.quality(!touch && pick.quality === 'high');
     city = new City({
       ...net,
       start: STARTS.find((s) => s.id === pick.start),
@@ -191,7 +192,7 @@ export function createTaipeiStreetGame(context) {
     add(panel, add(
       el('div', 'ts-menu'),
       add(el('header'), el('h1', '', '台北街頭'), el('p', '', '路邊停的車都能開走，街上的光柱都是工作。從轎車、休旅到超跑都有，能過橋開到永和、中和，也能走進捷運站搭車。守規矩慢慢賺，或是試試警察追不追得上你。')),
-      group('從哪裡開始', STARTS, 'start'), group('玩法', MODES, 'mode'), group('天氣', WEATHERS, 'weather'),
+      group('從哪裡開始', STARTS, 'start'), group('玩法', MODES, 'mode'), group('天氣', WEATHERS, 'weather'), ...(touch ? [] : [group('畫質', QUALITIES, 'quality')]),
       go, help, el('footer', '', '道路、店家與部分建物 © OpenStreetMap contributors，其餘街景為程式生成。店家與捷運出入口的位置為近似值，與各品牌及捷運公司無合作關係。')
     ));
     show('menu');

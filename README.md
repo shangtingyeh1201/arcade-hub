@@ -70,6 +70,7 @@ npm run test:taipei
 
 - `city/`：高度、街廓生成與碰撞；`sim/`：步行、駕駛、行人、警察與任務（不碰 DOM）；`view/`：three.js 畫面與介面。
 - 3D 引擎為 `vendor/three.module.min.js`（three.js 0.187.0，MIT），以 esbuild 由 npm 官方套件打包成單一檔案，離線可用、不依賴 CDN。
+- `view/post.js`：電腦版「高畫質」的接觸陰影、光暈與調色，跑不動時會自動降級；`view/grime.js`：水痕與污漬；`view/trees.js`：行道樹。
 - `sim/makes.js`：車款規格（廠牌只用文字，不放商標）；`sim/drive.js`：四輪車抓地力、甩尾與變速箱；`view/cockpit.js`：駕駛艙。
 - `npm run test:street`：無畫面模擬測試。
 

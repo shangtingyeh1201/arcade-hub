@@ -7,7 +7,7 @@ import { Mesher, tint } from './mesher.js';
 
 const CONCRETE = '#b4b3ad';
 const SHADE = '#94958f';
-const UNDER = tint('#b9bab4', 1.5); // 朝下的面只吃得到地面反光，調亮才不會一片黑
+const UNDER = tint('#b9bab4', 1.2); // 朝下的面只吃得到地面反光，調亮才不會一片黑
 const TUBE = tint('#fff6e2', 2.6); // 燈管
 const CEIL = tint('#c9cbc8', 1.5);
 const STEEL = '#8f979c';
@@ -20,7 +20,7 @@ const YELLOW = '#e9b92e';
 export const stationSign = (st) => ({ name: st.title, note: st.codes.join(' '), tone: ['#17324f', '#ffffff'] });
 
 /** 街廓需要的站牌貼圖：一般站名，加上實景車站的月台橫樑與出口編號 */
-export const stationSigns = (st) => [stationSign(st), ...(st.look ? [PLATE] : []), ...(st.exits || []).map((e) => exitSign(st, e.no))];
+export const stationSigns = (st) => [stationSign(st), ...(st.look ? [PLATE] : []), ...(st.mast?.lines || []).map((name) => ({ name, note: '', tone: ['#0f5a3c', '#eef3ee'] })), ...(st.exits || []).map((e) => exitSign(st, e.no))];
 const exitSign = (st, no) => ({ name: `${st.name}站 ${no}`, note: '', tone: [st.lines[0].color === '#c48c31' ? '#8a4a24' : st.lines[0].color, '#ffffff'] });
 
 /** 把高架軌道、車站與出入口放進街廓網格，跟著街廓一起載入與釋放 */
@@ -68,6 +68,7 @@ export class MetroView {
       if (!st.run) continue;
       if (st.look) {
         this.access(b, m, st);
+        this.corner(b, m, st);
         yield* fuxing(this, b, m, st);
       } else yield* this.station(b, m, st);
     }
@@ -75,6 +76,52 @@ export class MetroView {
       if (g.door) this.doorway(b, m, g);
       else if (g.big) this.canopy(b, m, g);
       else this.entrance(b, m, g);
+    }
+  }
+
+  /** 路口的綠底路牌與禁止迴轉標誌；號誌桿本身在 scene.js 的 props */
+  corner(b, m, st) {
+    const { mast, ban } = st;
+    if (mast) {
+      const [hx, hy] = [Math.cos(mast.h), Math.sin(mast.h)];
+      const at = (f, l, z) => b.v(mast.x + hx * f + hy * l, mast.y + hy * f - hx * l, z);
+      const [a, e, w] = [-3.1, -0.7, 1.2];
+      const h = (w * 2 * 72) / 384;
+      mast.lines.forEach((t, i) => {
+        const z = 6.55 - h * (i + 1);
+        m.board.quad(at(-0.12, a, z), at(-0.12, e, z), at(-0.12, e, z + h), at(-0.12, a, z + h), '#ffffff', b.sheet.board(t));
+      });
+      const z = 6.55 - h * mast.lines.length;
+      m.plain.quad(at(-0.08, e, z), at(-0.08, a, z), at(-0.08, a, 6.55), at(-0.08, e, 6.55), '#767d80');
+      m.plain.quad(at(-0.119, a - 0.05, z - 0.05), at(-0.119, e + 0.05, z - 0.05), at(-0.119, e + 0.05, 6.6), at(-0.119, a - 0.05, 6.6), '#e8ece9');
+    }
+    if (ban) {
+      const q = this.metro.spot(st, ban.s, ban.l);
+      const [hx, hy] = [-q.hx, -q.hy]; // 往車站方向開的人看得到
+      const at = (f, l, z) => b.v(q.x + hx * f + hy * l, q.y + hy * f - hx * l, ban.z + z);
+      const disc = (r0, r1, a0, a1, f, c, x = 0, y = 0) => {
+        const n = Math.max(3, Math.round((a1 - a0) * 4));
+        for (let i = 0; i < n; i++) {
+          const [u, v] = [a0 + ((a1 - a0) * i) / n, a0 + ((a1 - a0) * (i + 1)) / n];
+          const p = (r, t) => at(f, x + Math.cos(t) * r, y + Math.sin(t) * r);
+          m.plain.quad(p(r0, u), p(r1, u), p(r1, v), p(r0, v), c);
+        }
+      };
+      const T = Math.PI * 2;
+      disc(0, 0.55, 0, T, -0.05, '#eceeea');
+      disc(0.44, 0.55, 0, T, -0.06, '#c3241d');
+      disc(0.1, 0.18, 0, Math.PI, -0.06, '#17191b', 0, 0.06);
+      const bar = (l0, z0, l1, z1, w, c, f) => {
+        const L = Math.hypot(l1 - l0, z1 - z0);
+        const [nl, nz] = [(-(z1 - z0) / L) * w, ((l1 - l0) / L) * w];
+        m.plain.quad(at(f, l0 - nl, z0 - nz), at(f, l1 - nl, z1 - nz), at(f, l1 + nl, z1 + nz), at(f, l0 + nl, z0 + nz), c);
+      };
+      bar(0.14, -0.26, 0.14, 0.07, 0.04, '#17191b', -0.06);
+      bar(-0.14, -0.08, -0.14, 0.07, 0.04, '#17191b', -0.06);
+      m.plain.tri(at(-0.06, -0.25, -0.07), at(-0.06, -0.14, -0.22), at(-0.06, -0.03, -0.07), '#17191b');
+      bar(-0.34, 0.34, 0.34, -0.34, 0.045, '#c3241d', -0.07);
+      m.plain.quad(at(0, 0.55, -0.55), at(0, -0.55, -0.55), at(0, -0.55, 0.55), at(0, 0.55, 0.55), '#6d7478');
+      b.box(m.plain, { ...q }, ban.z + 0.5, ban.z + 1.6, 0.08, 0.08, '#6d7478');
     }
   }
 
@@ -103,18 +150,17 @@ export class MetroView {
     const steel = site && d > site.crossing[0] - 6 && d < site.crossing[1] + 4;
     const w = (k) => p[k].w;
     const q = (l0, z0, l1, z1, c) => m.quad(at(0, l0(0), z0), at(1, l0(1), z0), at(1, l1(1), z1), at(0, l1(0), z1), c);
-    const shade = tint('#8b97a5', 1.4);
-    const web = steel ? '#7fb4c4' : '#a09f99';
+    const shade = tint('#8b97a5', 1.05);
+    const web = steel ? '#94a5a9' : '#a09f99';
     for (const s of [1, -1]) {
       const f = s > 0 ? q : (l0, z0, l1, z1, c) => q(l1, z1, l0, z0, c);
       const out = (k) => s * w(k);
       const lip = (k) => s * (w(k) - 0.22);
       if (steel) {
-        f(out, -0.75, out, 0, '#a5644a');
-        f(out, 0, out, 0.2, '#e3dcbf');
-        f(out, 0.2, out, 0.95, '#cfc7a2');
-        f(out, 0.95, lip, 0.95, '#e3dcbf');
-        f(lip, 0.95, lip, -0.35, SHADE);
+        f(out, -0.75, out, -0.5, '#4d4b47');
+        f(out, -0.5, out, 0.45, i % 2 ? '#615c56' : '#69645d'); // 長年吃灰的深色胸牆
+        f(out, 0.45, lip, 0.45, '#8b867d');
+        f(lip, 0.45, lip, -0.35, SHADE);
       } else {
         f(out, -0.75, out, 0.45, i % 2 ? '#8f8e88' : '#96958f');
         f(out, 0.45, lip, 0.45, '#a4a39d');
@@ -126,10 +172,23 @@ export class MetroView {
       f(a(0.85), -0.75, out, -0.75, shade);
       f(a(0.85), -2.25, a(0.85), -0.75, web);
       f(a(-0.85), -0.75, a(-0.85), -2.25, web);
-      f(a(-0.85), -2.25, a(0.85), -2.25, tint(steel ? '#7cb8d6' : '#9aa3ae', 1.5));
+      f(a(-0.85), -2.25, a(0.85), -2.25, tint(steel ? '#90a2a8' : '#9aa3ae', steel ? 0.95 : 1.05));
     }
     q((k) => -p[k].gap / 2 + 0.85, -0.75, (k) => p[k].gap / 2 - 0.85, -0.75, shade);
-    if (steel) return;
+    if (steel) { // 主梁側面的加勁板
+      for (const s of [1, -1]) {
+        const l = s * (p[0].gap / 2 + s * s * 0.85);
+        for (const t of [0.02, 0.35, 0.68]) {
+          const v = (d, z) => {
+            const [e, g] = [at(0, l + s * d, z), at(1, l + s * d, z)];
+            return e.map((n, k) => n + (g[k] - n) * t);
+          };
+          const r = [v(0, -1.25), v(0.1, -1.1), v(0.42, -0.76), v(0, -0.76)];
+          m.quad(...r, '#83959a');
+          m.quad(...r.reverse(), '#83959a');
+        }
+      }
+    }
     // 方框欄杆
     for (const s of [1, -1]) {
       for (const [t0, t1] of [[0.08, 0.42], [0.58, 0.92]]) {

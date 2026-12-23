@@ -4,7 +4,7 @@ import * as THREE from '../../../vendor/three.module.min.js';
 export function makeSky() {
   const u = {
     top: { value: new THREE.Color() }, low: { value: new THREE.Color() }, sun: { value: new THREE.Vector3(0, 1, 0) }, glow: { value: new THREE.Color() },
-    day: { value: 1 }, rain: { value: 0 }, time: { value: 0 }
+    day: { value: 1 }, rain: { value: 0 }, cloudy: { value: 0 }, time: { value: 0 }
   };
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(5000, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2 + 0.0002), new THREE.ShaderMaterial({
     side: THREE.BackSide,
@@ -12,7 +12,7 @@ export function makeSky() {
     uniforms: u,
     vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: `
-      varying vec3 d; uniform vec3 top, low, sun, glow; uniform float day, rain, time;
+      varying vec3 d; uniform vec3 top, low, sun, glow; uniform float day, rain, cloudy, time;
       float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
         return mix(mix(h(i), h(i + vec2(1., 0.)), f.x), mix(h(i + vec2(0., 1.)), h(i + vec2(1., 1.)), f.x), f.y); }
@@ -22,16 +22,17 @@ export function makeSky() {
         vec3 c = mix(low, top, pow(clamp(v.y * 1.35, 0., 1.), .58));
         float s = max(dot(v, sun), 0.);
         // 太陽瑞利/米氏大氣散射光暈
-        c += glow * (pow(s, 950.) * 5.2 + pow(s, 36.) * .42 + pow(s, 6.) * .16) * (1. - rain);
+        c += glow * (pow(s, 950.) * 5.2 * (1. - cloudy) + pow(s, 36.) * .42 + pow(s, 6.) * .16) * (1. - rain);
         if (v.y > .018) {
           vec2 q = v.xz / (v.y + .14);
           float baseN = fbm(q * 1.05 + time * .0038);
           float detailN = fbm(q * 2.4 - time * .0022);
-          float k = smoothstep(.48 - rain * .34, .84 - rain * .28, baseN * .78 + detailN * .22);
+          float k = smoothstep(.48 - rain * .34 - cloudy * .1, .84 - rain * .28 - cloudy * .2, baseN * .78 + detailN * .22);
           // 雲層底部柔和陰影 + 迎向太陽的亮銀邊 (silver lining)
           vec3 cloudShadow = mix(vec3(.04, .05, .08), mix(vec3(.76, .81, .86), vec3(.45, .49, .53), rain), day);
           vec3 cloudLit = mix(vec3(.08, .1, .14), mix(vec3(1., .99, .97), vec3(.6, .63, .66), rain), day) + glow * (.28 + pow(s, 10.) * .45) * (1. - rain);
           vec3 cloud = mix(cloudShadow, cloudLit, smoothstep(.28, .78, detailN) * .7 + .3);
+          cloud = mix(cloud, vec3(dot(cloud, vec3(.33))) * vec3(2.5, 2.6, 2.72), cloudy * day);
           c = mix(c, cloud, k * .84 * smoothstep(.018, .22, v.y));
           float star = step(.9975, h(floor(v.xz / (v.y + .3) * 190.)));
           c += star * (1. - day) * (1. - k) * (1. - rain) * .6;
@@ -63,8 +64,8 @@ export function makeSky() {
   const c = new THREE.Color();
   return {
     mesh,
-    update({ day, rain, dusk, sun, fog, time }) {
-      u.top.value.set('#3f86cf').lerp(c.set('#7f8c96'), rain).lerp(c.set('#5a6aa5'), dusk * 0.7).lerp(c.set('#070b18'), 1 - day);
+    update({ day, rain, cloud = 0, dusk, sun, fog, time }) {
+      u.top.value.set('#3f86cf').lerp(c.set('#7fabd6'), cloud).lerp(c.set('#7f8c96'), rain).lerp(c.set('#5a6aa5'), dusk * 0.7).lerp(c.set('#070b18'), 1 - day);
       u.low.value.copy(fog);
       const k = 0.62 - rain * 0.35; // 與著色器裡的山腳同色
       under.material.color.setRGB(fog.r * (1 - 0.38 * k), fog.g * (1 - 0.26 * k), fog.b * (1 - 0.26 * k));
@@ -72,6 +73,7 @@ export function makeSky() {
       u.glow.value.set('#ffe2ae').lerp(c.set('#ff8a3c'), dusk).multiplyScalar(day);
       u.day.value = day;
       u.rain.value = rain;
+      u.cloudy.value = cloud;
       u.time.value = time;
     }
   };

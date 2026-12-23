@@ -1,8 +1,9 @@
-import { clamp } from '../../taipei-commute/map/geom.js';
+import { clamp, hash } from '../../taipei-commute/map/geom.js';
 import { Traffic } from '../../taipei-commute/sim/traffic.js';
 import { spec, pickMake, outfit } from './makes.js';
 import { dynamics } from './drive.js';
 
+const TRUCKS = ['#2f6b46', '#2f6b46', '#8c9aa3', '#2b4f86'];
 const weight = (s) => s.len * [0.2, 0.35, 0.9, 1.4, 1.6, 1.2, 0][s.rank];
 
 /**
@@ -27,6 +28,7 @@ export class CityTraffic extends Traffic {
 
   make(kind, edge, s) {
     const v = super.make(kind, edge, s);
+    if (kind === 'bus' && hash(v.id * 5 + 2) < 0.34) Object.assign(v, { kind: 'truck', len: 7.6, wid: 2.4, acc: 1.5, color: TRUCKS[v.id % TRUCKS.length] });
     return outfit(v, pickMake(kind, this.rng()), this.rng());
   }
 
@@ -35,7 +37,7 @@ export class CityTraffic extends Traffic {
   }
 
   pickKind(edge) {
-    const table = [['scooter', 0.36], ['car', 0.38], ['taxi', 0.15], ['bus', edge.seg.rank >= 3 ? 0.07 : 0], ['van', 0.07]];
+    const table = [['scooter', 0.4], ['car', 0.34], ['taxi', 0.15], ['bus', edge.seg.rank >= 3 ? 0.09 : 0], ['van', 0.07]];
     let r = this.rng() * table.reduce((a, t) => a + t[1], 0);
     for (const [k, p] of table) {
       r -= p;

@@ -26,7 +26,14 @@ export const MODES = [
 ];
 export const WEATHERS = [
   { id: 'sunny', title: '晴天' },
+  { id: 'cloudy', title: '多雲' },
   { id: 'rain', title: '下雨' }
+];
+
+/** 畫質：手機固定用標準 */
+export const QUALITIES = [
+  { id: 'high', title: '高畫質', note: '立體陰影與相機色調' },
+  { id: 'std', title: '標準', note: '較省電、較順' }
 ];
 
 export const DAY = { start: 8 * 60, end: 22 * 60, seconds: 600 };

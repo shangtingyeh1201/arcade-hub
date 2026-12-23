@@ -7,11 +7,15 @@ import { BODIES } from './rides.js';
 import { steerHands } from './cockpit.js';
 import { RoadDetail } from './road.js';
 import { cellOf } from '../city/blocks.js';
-import { facades, signAtlas, asphalt, pavement, halo, badge } from './textures.js';
+import { SITES } from '../city/sites.js';
+import { facades, signAtlas, asphalt, pavement, halo, badge, underShade } from './textures.js';
 import { ChunkBuilder, areaGeometry, routeDots } from './chunks.js';
 import { vehicleGeometries, cockpit } from './models.js';
 import { Crowd } from './crowd.js';
 import { Mesher, rgb } from './mesher.js';
+import { Post } from './post.js';
+import { noiseTexture, weathered } from './grime.js';
+import { trunk, crown, foliage } from './trees.js';
 import { Fists } from './fists.js';
 import { lift } from '../sim/shove.js';
 import { makeSky } from './sky.js';
@@ -28,9 +32,12 @@ const C = new THREE.Color();
 const ONE = new THREE.Vector3(1, 1, 1);
 /** 這台車用哪一組模型 */
 const shapeOf = (v) => (v.kind === 'car' ? spec(v).body : v.kind);
+/** 車底影子的位置與大小 */
+const FOOT = new THREE.Matrix4();
+const footprint = (v) => FOOT.makeRotationY(v.h).scale(S.set(v.len, 1, v.wid)).setPosition(v.x, (v.z || 0) + 0.02, -v.y);
 /** 依車款實際長度微調模型比例 */
 const sized = (v, k) => (LONG[k] ? S.set(v.len / LONG[k], 1, 1) : ONE);
-const KINDS = [...Object.keys(BODIES), 'taxi', 'van', 'bus', 'scooter', 'police'];
+const KINDS = [...Object.keys(BODIES), 'taxi', 'van', 'bus', 'truck', 'scooter', 'police'];
 const LONG = { ...Object.fromEntries(Object.entries(BODIES).map(([k, b]) => [k, b.L])), taxi: 4.45, police: 4.45, van: 4.9 };
 const STILL_R = 130;
 const HI_R = 70; // 這個距離內用精細車輛模型
@@ -38,7 +45,7 @@ const STILL_HI_R = 42;
 
 /** 依模擬狀態繪製整個 3D 場景 */
 export class Scene {
-  constructor(canvas, { roads, blocks, graph, lite }) {
+  constructor(canvas, { roads, blocks, graph, lite, hq = !lite }) {
     this.lite = lite;
     this.roads = roads;
     this.blocks = blocks;
@@ -67,6 +74,17 @@ export class Scene {
     this.makeMaterials();
     this.makeWorld();
     this.makeMovers();
+    this.quality(hq);
+  }
+
+  /** 高畫質：接觸陰影、光暈與相機色調。隨時可以切換 */
+  quality(hq) {
+    if (Boolean(this.post) === hq || (hq && this.tired)) return;
+    if (hq) this.post = new Post(this.gl);
+    else {
+      this.post.dispose();
+      this.post = null;
+    }
   }
 
   /** 現場生成台北天空與城市地平線環境反射貼圖（零外部圖片，供車漆烤漆、玻璃帷幕與雨天路面反光） */
@@ -111,10 +129,12 @@ export class Scene {
     const std = (o) => new THREE.MeshStandardMaterial({ vertexColors: true, ...o });
     const bumpK = this.lite ? 0 : 1;
     this.halo = tex.halo;
+    const noise = (this.noise = noiseTexture());
+    const worn = (m, look) => weathered(m, look, noise);
     this.mats = {
       ground: lam({ color: '#8d8b84', vertexColors: false, depthWrite: false }),
       area: lam({ depthWrite: false }),
-      road: std({
+      road: worn(std({
         map: tex.road.map,
         bumpMap: tex.road.bumpMap,
         bumpScale: 0.028 * bumpK,
@@ -123,9 +143,9 @@ export class Scene {
         metalness: 0.05,
         envMapIntensity: 0.45,
         depthWrite: false
-      }),
-      mark: lam({ depthWrite: false }),
-      deck: std({
+      }), 'road'),
+      mark: worn(lam({ depthWrite: false }), 'mark'),
+      deck: worn(std({
         map: tex.road.map,
         bumpMap: tex.road.bumpMap,
         bumpScale: 0.024 * bumpK,
@@ -133,19 +153,21 @@ export class Scene {
         roughness: 0.9,
         metalness: 0.05,
         envMapIntensity: 0.45
-      }),
-      pave: std({
+      }), 'road'),
+      pave: worn(std({
         map: tex.pave.map,
         bumpMap: tex.pave.bumpMap,
         bumpScale: 0.02 * bumpK,
         roughness: 0.92,
         metalness: 0.02,
         envMapIntensity: 0.35
-      }),
+      }), 'pave'),
       plain: lam({}),
+      stone: worn(lam({}), 'stone'), // 街廓裡不會動的混凝土與鋼構
+      leaf: foliage(),
       lit: lam({ emissive: '#fff1d8', emissiveIntensity: 0 }), // 車站：晚上開燈
       sign: lam({ map: tex.sign.map, emissiveMap: tex.sign.glow, emissive: '#ffffff' }),
-      walls: facades().map((f) => std({
+      walls: facades().map((f) => worn(std({
         map: f.map,
         emissiveMap: f.glow,
         emissive: '#ffffff',
@@ -155,7 +177,7 @@ export class Scene {
         roughness: 1.0,
         metalness: 0.16,
         envMapIntensity: 0.88
-      })),
+      }), 'wall')),
       paint: wreckable(new THREE.MeshPhysicalMaterial({
         vertexColors: true,
         metalness: 0.36,
@@ -203,6 +225,10 @@ export class Scene {
     ground.receiveShadow = true;
     this.ground = ground;
     scene.add(ground);
+    // 地面各層都不寫深度，最後補一張看不見的平面，接觸陰影才算得到路面
+    this.floor = new THREE.Mesh(ground.geometry, new THREE.MeshBasicMaterial({ colorWrite: false }));
+    this.floor.renderOrder = this.layers.mark + 1;
+    scene.add(this.floor);
     for (const [list, color] of [[this.blocks.parks, '#5d7f3f'], [this.blocks.water, '#4c6c74']]) {
       const m = new THREE.Mesh(areaGeometry(list, color), mats.area);
       m.renderOrder = this.layers.area;
@@ -212,26 +238,6 @@ export class Scene {
     this.make101();
 
     // 行道樹、路燈、號誌：依玩家位置重填的 instance
-    const tree = new Mesher();
-    // 台灣人行道樹穴紅磚圍框 + 泥土
-    tree.box(0, 0.08, 0, 1.25, 0.14, 1.25, '#7e6656');
-    tree.box(0, 0.12, 0, 1.05, 0.08, 1.05, '#4b3f35');
-    // 主幹與兩支分枝
-    tree.add(new THREE.CylinderGeometry(0.11, 0.19, 3.0, 8), '#5b4b3e', new THREE.Matrix4().makeTranslation(0, 1.5, 0));
-    tree.add(new THREE.CylinderGeometry(0.06, 0.09, 1.3, 6), '#5b4b3e', new THREE.Matrix4().makeRotationZ(-0.48).setPosition(0.32, 2.75, 0.18));
-    tree.add(new THREE.CylinderGeometry(0.055, 0.085, 1.2, 6), '#5b4b3e', new THREE.Matrix4().makeRotationZ(0.52).setPosition(-0.3, 2.68, -0.2));
-    // 多層次深淺綠樹冠葉叢
-    for (const [x, y, z, s, c] of [
-      [0, 4.15, 0, 1.52, '#446d30'],
-      [0.92, 3.62, 0.55, 1.06, '#56843a'],
-      [-0.82, 3.72, -0.62, 1.12, '#3a6029'],
-      [-0.22, 5.15, 0.28, 1.0, '#629443'],
-      [0.35, 3.45, -0.95, 0.92, '#487330'],
-      [-0.78, 4.45, 0.68, 0.88, '#538038'],
-      [0.65, 4.55, -0.45, 0.85, '#3e692c']
-    ]) {
-      tree.add(new THREE.IcosahedronGeometry(s, 1), c, new THREE.Matrix4().makeTranslation(x, y, z));
-    }
     const lamp = new Mesher();
     lamp.add(new THREE.CylinderGeometry(0.16, 0.2, 0.42, 8), '#545b60', new THREE.Matrix4().makeTranslation(0, 0.21, 0));
     lamp.add(new THREE.CylinderGeometry(0.06, 0.105, 7, 8), '#6d7478', new THREE.Matrix4().makeTranslation(0, 3.5, 0));
@@ -248,7 +254,8 @@ export class Scene {
     for (const dz of [-0.42, 0, 0.42]) {
       pole.box(-0.18, 6.08, -4.1 + dz, 0.24, 0.03, 0.34, '#111315');
     }
-    this.trees = this.inst(tree.build(), mats.plain, 260, true);
+    this.trees = this.inst(trunk(), mats.plain, 260, true);
+    this.leaves = this.inst(crown(), mats.leaf, 260, true);
     this.lamps = this.inst(lamp.build(), mats.plain, 160, true);
     this.poles = this.inst(pole.build(), mats.plain, 120, true);
     this.bulbs = this.inst(new THREE.CircleGeometry(0.17, 14).rotateY(-Math.PI / 2), mats.glow, 360);
@@ -256,6 +263,11 @@ export class Scene {
     this.pools = this.inst(disc, mats.pool, 420);
     this.pools.renderOrder = 4;
     this.heads = this.inst(new THREE.BoxGeometry(0.5, 0.06, 0.22), mats.glow, 160);
+    const shade = new THREE.MeshBasicMaterial({ map: underShade(), color: '#000000', transparent: true, opacity: 0.8, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+    const mat = new THREE.PlaneGeometry(1.75, 1.3).rotateX(-Math.PI / 2).rotateY(Math.PI / 2); // 比車身大一圈，留給柔邊
+    this.under = this.inst(mat, shade, 140);
+    this.underStill = this.inst(mat, shade, 260);
+    this.under.renderOrder = this.underStill.renderOrder = 2;
 
     // 任務地標與導航箭頭
     this.beams = {};
@@ -377,10 +389,10 @@ export class Scene {
     const geo = vehicleGeometries();
     const set = (k, n) => ({ paint: this.inst(geo[k].paint, this.mats.paint, n, true), trim: this.inst(geo[k].trim, this.mats.trim, n, true) });
     this.cars = Object.fromEntries(KINDS.map((k) => [k, set(k, k === 'police' ? 12 : 60)]));
-    this.still = Object.fromEntries(KINDS.filter((k) => k !== 'bus').map((k) => [k, set(k, k === 'scooter' ? 900 : k === 'police' ? 4 : 160)]));
+    this.still = Object.fromEntries(KINDS.filter((k) => k !== 'bus' && k !== 'truck').map((k) => [k, set(k, k === 'scooter' ? 900 : k === 'police' ? 4 : 160)]));
     const hi = (k, n) => ({ paint: this.inst(geo.hi[k].paint, this.mats.paint, n, true), trim: this.inst(geo.hi[k].trim, this.mats.trim, n, true) });
-    this.carsHi = Object.fromEntries(Object.keys(geo.hi).map((k) => [k, hi(k, k === 'police' ? 12 : k === 'bus' ? (this.lite ? 8 : 16) : this.lite ? 24 : 40)]));
-    this.stillHi = Object.fromEntries(Object.keys(geo.hi).filter((k) => k !== 'bus').map((k) => [k, hi(k, k === 'scooter' ? (this.lite ? 50 : 110) : k === 'police' ? 4 : this.lite ? 20 : 44)]));
+    this.carsHi = Object.fromEntries(Object.keys(geo.hi).map((k) => [k, hi(k, k === 'police' ? 12 : k === 'bus' || k === 'truck' ? (this.lite ? 8 : 16) : this.lite ? 24 : 40)]));
+    this.stillHi = Object.fromEntries(Object.keys(geo.hi).filter((k) => k !== 'bus' && k !== 'truck').map((k) => [k, hi(k, k === 'scooter' ? (this.lite ? 50 : 110) : k === 'police' ? 4 : this.lite ? 20 : 44)]));
     for (const group of [this.cars, this.still, this.carsHi, this.stillHi]) for (const s of Object.values(group)) dentable(s);
     this.mats.cabin.onBeforeCompile = (s) => { // 背光依各部位本色與朝向反射，看得出立體感
       s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= vColor.rgb * (.55 + .45 * normal.y + .25 * normal.x);');
@@ -409,7 +421,7 @@ export class Scene {
         if (/bust|nape|hand|hair|collar|cap|pack|pole/.test(k)) p.mesh.castShadow = false;
       }
     });
-    for (const g of [this.cars, this.still]) for (const [k, s] of Object.entries(g)) s.trim.castShadow = k === 'bus'; // 這組是遠處的簡化模型
+    for (const g of [this.cars, this.still]) for (const [k, s] of Object.entries(g)) s.trim.castShadow = k === 'bus' || k === 'truck'; // 這組是遠處的簡化模型
     for (const g of Object.values(this.beams)) g.traverse((o) => o.layers.set(1));
   }
 
@@ -419,6 +431,8 @@ export class Scene {
     this.h = h;
     this.gl.setPixelRatio(this.ratio);
     this.gl.setSize(w, h, false);
+    this.canvasW = Math.floor(w * this.ratio);
+    this.canvasH = Math.floor(h * this.ratio);
     this.cam.aspect = w / h;
     this.cam.fov = w < h ? 82 : 70;
     this.cam.updateProjectionMatrix();
@@ -472,7 +486,7 @@ export class Scene {
     put(parts.deck, this.mats.deck, { cast: true });
     put(parts.pave, this.mats.pave);
     yield;
-    put(parts.plain, this.mats.plain, { cast: true });
+    put(parts.plain, this.mats.stone, { cast: true });
     put(parts.sign, this.mats.sign, { cast: true });
     put(parts.lit, this.mats.lit, { cast: true });
     yield;
@@ -518,15 +532,18 @@ export class Scene {
     this.propsAt = [p.x, p.y];
     const near = (q, r) => Math.abs(q.x - p.x) < r && Math.abs(q.y - p.y) < r;
     const cells = [...this.chunks.keys()].map((k) => this.blocks.cells.get(k)).filter(Boolean);
+    const masts = Object.values(SITES).map((s) => s.mast).filter(Boolean);
     let n = 0;
     for (const c of cells) {
       for (const t of c.trees) {
-        if (n >= 260 || !near(t, 190)) continue;
+        if (n >= 260 || !near(t, 190) || masts.some((q) => Math.hypot(q.x - t.x, q.y - t.y) < 24)) continue;
         M.compose(P.set(t.x, 0.1, -t.y), Q.setFromEuler(E.set(0, t.x * 7, 0)), S.setScalar(t.size));
+        this.leaves.setMatrixAt(n, M);
         this.trees.setMatrixAt(n++, M);
       }
     }
     flush(this.trees, n);
+    flush(this.leaves, n);
     this.lampList = cells.flatMap((c) => c.lamps).filter((q) => near(q, 190)).slice(0, 160);
     this.lampList.forEach((q, i) => {
       const a = Math.atan2(-q.hx * q.side, q.hy * q.side) + Math.PI; // 燈臂朝向車道
@@ -544,17 +561,20 @@ export class Scene {
       if (!near(c, 190)) continue;
       for (const a of c.approaches) {
         if (this.sigs.length >= 120 || a.edge.seg.elev || a.edge.seg.rank < 2) continue;
-        const s = (a.pole ??= this.findPole(a, c));
-        if (!s) continue;
-        const h = Math.atan2(a.hy, a.hx);
-        Q.setFromEuler(E.set(0, h, 0));
-        this.poles.setMatrixAt(this.sigs.length, M.compose(P.set(s.x, 0.1, -s.y), Q, ONE));
-        const l = -4.1;
-        for (let i = 0; i < 3; i++) {
-          const lat = l + (i - 1) * 0.4;
-          this.bulbs.setMatrixAt(this.sigs.length * 3 + i, M.compose(P.set(s.x + a.hy * lat - a.hx * 0.1, 6, -(s.y - a.hx * lat - a.hy * 0.1)), Q, ONE));
+        const spot = (a.pole ??= this.findPole(a, c));
+        const own = masts.find((q) => Math.hypot(q.x - a.x, q.y - a.y) < 12 && Math.cos(q.h - Math.atan2(a.hy, a.hx)) > 0.9); // 停止線旁再立一座
+        for (const s of [spot, own]) {
+          if (!s) continue;
+          const h = Math.atan2(a.hy, a.hx);
+          Q.setFromEuler(E.set(0, h, 0));
+          this.poles.setMatrixAt(this.sigs.length, M.compose(P.set(s.x, 0.1, -s.y), Q, ONE));
+          const l = -4.1;
+          for (let i = 0; i < 3; i++) {
+            const lat = l + (i - 1) * 0.4;
+            this.bulbs.setMatrixAt(this.sigs.length * 3 + i, M.compose(P.set(s.x + a.hy * lat - a.hx * 0.1, 6, -(s.y - a.hx * lat - a.hy * 0.1)), Q, ONE));
+          }
+          this.sigs.push(a);
         }
-        this.sigs.push(a);
       }
     }
     flush(this.poles, this.sigs.length);
@@ -584,10 +604,12 @@ export class Scene {
     cabs[0].group.add(this.glass);
     for (const c of cabs) this.scene.add(c.group);
     try {
+      this.gl.setRenderTarget(this.post?.main || null); // 著色器會依輸出目標不同
       await this.gl.compileAsync(this.scene, this.cam);
     } catch (err) {
       console.warn('著色器預先編譯失敗，改在第一格編譯', err);
     }
+    this.gl.setRenderTarget(null);
     cabs[0].group.remove(this.glass);
     for (const c of cabs) {
       this.scene.remove(c.group);
@@ -601,7 +623,11 @@ export class Scene {
     this.odd = !this.odd;
     if (this.odd) this.reflect(city.player.car);
     else this.gl.shadowMap.needsUpdate = true; // 影子與後照鏡輪流更新，每格的負擔較平均
-    this.gl.render(this.scene, this.cam);
+    if (!this.post) this.gl.render(this.scene, this.cam);
+    else {
+      this.post.resize(this.canvasW, this.canvasH);
+      this.post.render(this.scene, this.cam, { time: city.time, night: this.night });
+    }
   }
 
   /** 依模擬狀態擺好場景裡的所有東西 */
@@ -645,7 +671,7 @@ export class Scene {
     this.rain.visible = rain;
   }
 
-  /** 畫面跟不上時：先降到原生解析度，再關後照鏡、縮小影子，最後才讓畫面變糊 */
+  /** 畫面跟不上時：先關接觸陰影，再降到原生解析度，再關後照鏡、縮小影子，最後才讓畫面變糊 */
   adapt(dt) {
     this.frameMs += (Math.min(dt * 1000, this.frameMs * 2.5) - this.frameMs) * 0.03; // 偶發的卡頓不算數
     this.hold = (this.hold || 0) + dt;
@@ -653,8 +679,12 @@ export class Scene {
     this.hold = 0;
     this.frameMs = 18;
     const { shadow } = this.sun;
-    if (this.ratio > 1) this.ratio = Math.max(1, this.ratio * 0.82);
-    else if (this.mats.mirror.map) {
+    if (this.post?.level > 1) this.post.level = 1;
+    else if (this.ratio > 1) this.ratio = Math.max(1, this.ratio * 0.82);
+    else if (this.post) {
+      this.tired = true; // 這次開啟期間不再自動打開
+      this.quality(false);
+    } else if (this.mats.mirror.map) {
       this.mats.mirror.map = null;
       this.mats.mirror.color.set('#53636f');
       this.mats.mirror.needsUpdate = true;
@@ -672,7 +702,7 @@ export class Scene {
 
   daylight(city) {
     const day = city.daylight;
-    const { rain } = city;
+    const { rain, cloud = 0 } = city;
     const t = city.clock / 60;
     const dusk = clamp(1 - Math.abs(t - 17.9) / 1.3, 0, 1);
     const k = clamp((t - 6) / 12, 0, 1);
@@ -691,18 +721,20 @@ export class Scene {
     }
     this.sun.position.copy(at).addScaledVector(sun, 220);
     this.sun.color.set('#fff1d8').lerp(C.set('#ff9a52'), dusk).lerp(C.set('#7f9cd8'), 1 - day);
-    this.sun.intensity = lerp(0.25, 3.1, day) * (1 - rain * 0.72);
-    this.hemi.intensity = lerp(0.75, 1.75, day) * (1 - rain * 0.12);
-    this.hemi.color.set('#cfe2f7').lerp(C.set('#46587e'), 1 - day);
-    this.hemi.groundColor.set('#8f8674').lerp(C.set('#3a3436'), 1 - day);
+    this.sun.intensity = lerp(0.25, 3.1, day) * (1 - rain * 0.72) * (1 - cloud * 0.66);
+    this.hemi.intensity = lerp(0.56, 1.7, day) * (1 - rain * 0.12) * (1 - cloud * 0.16);
+    this.hemi.color.set('#cfe2f7').lerp(C.set('#e6ecf2'), cloud).lerp(C.set('#46587e'), 1 - day);
+    this.hemi.groundColor.set('#7d7568').lerp(C.set('#59554f'), Math.max(cloud, rain * 0.6)).lerp(C.set('#3a3436'), 1 - day);
     const fog = this.scene.fog;
-    fog.color.set('#bccfdc').lerp(C.set('#a9b3ba'), rain).lerp(C.set('#e5a77c'), dusk * (1 - rain) * 0.8).lerp(C.set('#1b2436'), 1 - day);
-    fog.near = rain ? 30 : 70;
+    fog.color.set('#bccfdc').lerp(C.set('#d6dfe6'), cloud).lerp(C.set('#a9b3ba'), rain).lerp(C.set('#e5a77c'), dusk * (1 - rain) * 0.8).lerp(C.set('#1b2436'), 1 - day);
+    fog.near = rain ? 30 : 110;
     fog.far = (this.lite ? 210 : 330) * (1 - rain * 0.25);
     this.night = 1 - day;
-    this.sky.update({ day, rain, dusk, sun, fog: fog.color, time: city.time });
+    this.sky.update({ day, rain, cloud, dusk, sun, fog: fog.color, time: city.time });
     this.sky.mesh.position.copy(this.cam.position);
     this.ground.position.set(p.x, 0, -p.y);
+    this.floor.position.set(p.x, -0.02, -p.y);
+    this.floor.visible = Boolean(this.post);
     const glow = this.night;
     this.mats.sign.emissiveIntensity = lerp(0.06, 0.95, Math.max(glow, rain * 0.35));
     for (const c of this.chunks.values()) if (c.board) c.board.emissiveIntensity = this.mats.sign.emissiveIntensity;
@@ -717,8 +749,8 @@ export class Scene {
     this.mats.road.roughness = lerp(0.92, 0.24, rain);
     this.mats.deck.roughness = lerp(0.92, 0.24, rain);
     this.mats.pave.roughness = lerp(0.92, 0.42, rain);
-    this.mats.road.envMapIntensity = lerp(0.42, 1.35, rain) * envDay;
-    this.mats.deck.envMapIntensity = lerp(0.42, 1.35, rain) * envDay;
+    this.mats.road.envMapIntensity = lerp(0.42, 0.62, rain) * envDay;
+    this.mats.deck.envMapIntensity = lerp(0.42, 0.62, rain) * envDay;
     this.mats.pave.envMapIntensity = lerp(0.32, 0.95, rain) * envDay;
     this.mats.paint.envMapIntensity = lerp(1.32, 1.55, rain) * lerp(0.42, 1.0, day);
     this.mats.trim.envMapIntensity = lerp(1.15, 1.35, rain) * lerp(0.4, 1.0, day);
@@ -729,7 +761,7 @@ export class Scene {
       for (let i = 0; i < 160; i++) this.heads.setColorAt(i, C.set(this.headLit ? '#ffe9bd' : '#c3c9cc'));
       this.heads.instanceColor.needsUpdate = true;
     }
-    this.gl.toneMappingExposure = lerp(1.15, 1, day);
+    this.gl.toneMappingExposure = lerp(1.15, 1, day) * (1 - cloud * day * 0.06);
     // 101 依距離混入霧色
     const d = Math.hypot(this.blocks.tower.x - p.x, this.blocks.tower.y - p.y);
     const haze = clamp(d / (rain ? 1600 : 6500), 0.08, rain ? 0.97 : 0.8);
@@ -856,6 +888,7 @@ export class Scene {
     this.bikers = [];
     let lamps = 0;
     let pools = 0;
+    let unders = 0;
     const lamp = (v, f, l, z, sx, sy, sz, color) => {
       if (lamps >= 420) return;
       P.set(v.x + v.hx * f + v.hy * l, (v.z || 0) + z, -(v.y + v.hy * f - v.hx * l));
@@ -887,6 +920,7 @@ export class Scene {
       set.trim.setMatrixAt(i, M);
       set.paint.setColorAt(i, C.setRGB(...rgb(v.color)));
       setDents(set, i, v);
+      if (!v.tip && unders < 140) this.under.setMatrixAt(unders++, footprint(v));
       if (v.slide && v.kind !== 'police') continue; // 失控的車：騎士已摔落，燈也不畫
       if (bike && this.crowd.parts && this.bikers.length < (this.lite ? 8 : 20) && Math.abs(v.x - me.x) + Math.abs(v.y - me.y) < HI_R) this.bikers.push(v);
       else if (bike) {
@@ -898,7 +932,7 @@ export class Scene {
       const nose = bike ? 0.6 : v.len / 2 + 0.01; // 機車的燈在車頭上，不是前輪前緣
       const wide = bike ? 0 : v.wid / 2 - 0.3;
       const shape = BODIES[kind];
-      const tz = bike ? 0.72 : v.kind === 'bus' ? 1.2 : shape ? shape.tl + 0.08 : 0.78;
+      const tz = bike ? 0.72 : v.kind === 'bus' ? 1.2 : v.kind === 'truck' ? 0.86 : shape ? shape.tl + 0.08 : 0.78;
       const sides = bike ? [0] : [1, -1];
       if (v.brake || night) for (const s of sides) lamp(v, back, s * wide, tz, 0.08, 0.14, bike ? 0.18 : 0.3, v.brake ? [3, 0.12, 0.08] : [0.8, 0.03, 0.02]);
       if (night) {
@@ -926,6 +960,7 @@ export class Scene {
     flush(this.riders.trim, riders);
     if (this.night > 0.05) for (const q of this.lampList || []) pool(q.x + q.dx * 2, q.y + q.dy * 2, (q.z || 0.66) - 0.5, q.z ? 5 : 7.5, [1, 0.8, 0.5]);
     flush(this.lights, lamps);
+    flush(this.under, unders);
     flush(this.pools, pools);
     this.parked(city);
   }
@@ -935,6 +970,7 @@ export class Scene {
     if (this.stillRev === city.stillRev && this.stillAt && Math.hypot(p.x - this.stillAt[0], p.y - this.stillAt[1]) < 18) return;
     this.stillRev = city.stillRev;
     this.stillAt = [p.x, p.y];
+    let unders = 0;
     const n = {};
     const nh = {};
     for (const k of Object.keys(this.still)) n[k] = 0;
@@ -954,7 +990,9 @@ export class Scene {
       set.trim.setMatrixAt(i, M);
       set.paint.setColorAt(i, C.setRGB(...rgb(v.color)));
       setDents(set, i, v);
+      if (!v.tip && d < 90 && unders < 260) this.underStill.setMatrixAt(unders++, footprint(v));
     }
+    flush(this.underStill, unders);
     for (const k of Object.keys(this.still)) for (const part of ['paint', 'trim']) flush(this.still[k][part], n[k]);
     for (const k of Object.keys(this.stillHi)) for (const part of ['paint', 'trim']) flush(this.stillHi[k][part], nh[k]);
   }
@@ -1020,6 +1058,8 @@ export class Scene {
       }
     });
     this.rear?.dispose();
+    this.post?.dispose();
+    this.noise.dispose();
     this.gl.dispose();
     this.gl.forceContextLoss();
   }

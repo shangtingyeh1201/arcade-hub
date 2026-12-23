@@ -4,17 +4,17 @@ import { tint } from './mesher.js';
  * 捷運忠孝復興站（文湖線）的站體，依實景照片製作：
  * 混凝土喇叭柱撐起湖水綠的懸臂鋼梁，邊緣包著圓管，兩側月台上方是玻璃山牆的拱頂。
  */
-const AQUA = '#86c5c6';
-const PALE = '#a3d6d6';
-const DEEP = '#5fa3a6';
-const WHITE = '#e6eae8';
-const ROOF = '#c3cac9';
+const AQUA = '#889fa5';
+const PALE = '#a5b6ba';
+const DEEP = '#5d7a83';
+const WHITE = '#c9d1d2';
+const ROOF = '#9aa9ae';
 const DARK = '#6f6f6c'; // 橋墩的深色混凝土
-const GLASS = '#b9d8de';
+const GLASS = '#7f989f';
 const FLOOR = '#bfc3bf';
 const BROWN = '#a5592c'; // 月台上方的站名橫樑
 const TUBE = tint('#fff6e2', 2.6);
-const UNDER = tint('#7cc4d6', 1.5);
+const UNDER = tint('#8c9fa5', 1.1);
 const CEIL = tint('#c9dcf2', 1.9); // 朝下的面照到的是偏黃的地面反光，用冷色調回來
 
 export const PLATE = { name: '忠孝復興', note: 'ZHONGXIAO FUXING', tone: [BROWN, '#ffffff'] };
@@ -99,7 +99,7 @@ export function* fuxing(view, b, m, st) {
   sweep(m.plain, -L, L, [[3.4, beam.hi], [p1, beam.hi]], UNDER);
   for (const k of [1, -1]) {
     const girder = [[k * (p1 + 0.3), 7.7], [k * (p1 + 0.3), top - 0.4]];
-    sweep(m.plain, -L, L, k > 0 ? girder : [...girder].reverse(), (i) => (i % 2 ? AQUA : '#7fbdbf'));
+    sweep(m.plain, -L, L, k > 0 ? girder : [...girder].reverse(), (i) => (i % 2 ? AQUA : '#7e959b'));
     sweep(m.plain, -L, L, k > 0 ? [[p1 - 0.5, 7.7], [p1 + 0.3, 7.7]] : [[-p1 - 0.3, 7.7], [-p1 + 0.5, 7.7]], UNDER);
     twin(m.plain, -L, L, [[k * (p1 - 0.5), 7.7], [k * (p1 - 0.5), beam.hi]], DEEP);
   }
@@ -173,7 +173,7 @@ export function* fuxing(view, b, m, st) {
       const a = (Math.PI * i) / 10;
       return [k * mid + half * r * Math.cos(a), eave + 0.35 + 2.7 * r * Math.sin(a)];
     });
-    sweep(m.plain, r0 - 0.8, r1 + 1.2, arch(1.04), (i) => (i % 2 ? ROOF : '#b7bfbe'), 4);
+    sweep(m.plain, r0 - 0.8, r1 + 1.2, arch(1.04), (i) => (i % 2 ? ROOF : '#8f9ea3'), 4);
     sweep(m.lit, r0 - 0.8, r1 + 1.2, arch(1).reverse(), CEIL);
     for (const [s, dir] of [[r0 - 0.8, -1], [r1 + 1.2, 1]]) {
       const o = arch(1.04);

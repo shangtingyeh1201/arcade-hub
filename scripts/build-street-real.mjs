@@ -16,8 +16,8 @@ const AREA = [121.5395, 25.0375, 121.548, 25.046]; // 東區忠孝復興
 const [GRILLE, TILE, CURTAIN, OFFICE, BALCONY, RIBBON, GLASS] = [0, 1, 2, 3, 4, 5, 6];
 /** 依實景照片指定的地標：樣式、外牆顏色、樓層（OSM 沒有時）、外牆上的名稱 */
 const LOOKS = {
-  667841121: { kind: GLASS, color: '#8fdccb' },
-  667841122: { kind: GLASS, color: '#8fdccb' },
+  667841121: { kind: GLASS, color: '#7fa79d' },
+  667841122: { kind: GLASS, color: '#7fa79d' },
   667841123: { kind: GLASS, color: '#dcefec', title: 'SOGO復興館' },
   139211591: { kind: RIBBON, color: '#ffffff', levels: 12, title: 'SOGO忠孝館' },
   323665762: { kind: RIBBON, color: '#a58c69' },

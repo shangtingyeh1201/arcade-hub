@@ -762,7 +762,7 @@ for (const st of STARTS) {
   const [slow, fast] = [to100('altis'), to100('huracan')];
   assert(slow > 8 && slow < 12 && fast < 4, `${slow} ${fast}`);
   const c = make({ start: STARTS[1] });
-  const kinds = new Set([...c.traffic.list, ...c.still].filter((v) => v.kind !== 'bus').map((v) => v.make));
+  const kinds = new Set([...c.traffic.list, ...c.still].filter((v) => v.kind !== 'bus' && v.kind !== 'truck').map((v) => v.make));
   assert(!kinds.has(undefined) && kinds.size > 10, `只有 ${kinds.size} 款`);
   assert.equal(pickMake('bus', 0.5), null);
   const car = grab(c, 'car');
@@ -1074,6 +1074,10 @@ for (const st of STARTS) {
   }
   const real = [...blocks.osmBy.values()].flat().filter((o) => o.real);
   assert(real.length > 700 && real.filter((o) => blocks.osmOk(o)).length / real.length > 0.98, '實景建物沒有蓋出來');
+  // 照片對照：號誌桿立在路邊、不擋車道，屋頂廣告落在真實建物上
+  const { mast, ads } = st;
+  assert(!roads.onRoad(mast.x, mast.y), '橫臂號誌立在車道上');
+  assert(ads.every((a) => real.some((o) => insidePoly(o.poly, a.x, a.y))), '屋頂廣告沒有對到建物');
   ok(`忠孝復興站 5 個出口都在實際位置附近，穿堂走得到，周邊有 ${real.length} 個真實建物量體`);
 }
 

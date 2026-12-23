@@ -8,6 +8,7 @@ import { CATEGORIES } from '../city/shops.js';
 import { SignSheet, upright } from './signs.js';
 import { beside } from '../city/roads.js';
 import { feet } from '../city/piers.js';
+import { SITES, busyAt } from '../city/sites.js';
 import { MetroView, stationSigns } from './metro.js';
 import { Mesher, tint } from './mesher.js';
 import { BAY, BAYS, FACADES, SHOP_COUNT, TALL_COUNT, shopUV, signUV, tallUV } from './textures.js';
@@ -18,7 +19,9 @@ const WALK_Z = 0.13;
 const WALLS = ['#ffffff', '#f3e7d3', '#e7dcd0', '#dfe6ea', '#f0d9c8', '#e2e8dc', '#d9d4cc'];
 const WHITE = '#f4f4ee';
 const YELLOW = '#f2b632';
-const RED = '#c8372e';
+const RED = '#b5382f';
+const SHOP = '#a8a39b'; // 白天的店內比街上暗
+const AWNING = ['#5d7a68', '#8f9a9c', '#7b6a58', '#a7b0ad'];
 
 /** 把一個街廓區塊轉成網格。分段執行，避免單一影格卡頓 */
 export class ChunkBuilder {
@@ -49,7 +52,7 @@ export class ChunkBuilder {
     const stacks = [...cell.lots.flatMap((l) => l.signs || []), ...cell.osm.flatMap((o) => (o.signs || []).map((s) => s.stack))];
     const rail = this.metro?.cells.get(cell.k);
     const gantries = cell.segs.filter((s) => s.elev).flatMap((s) => this.gantry(s));
-    const names = [...stacks.flat().filter(Boolean), ...(rail?.stations || []).flatMap(stationSigns), ...cell.osm.filter((o) => o.titleAt != null).map((o) => ({ name: o.title, note: '', tone: ['#f4f5f3', '#8a1f2b'] })), ...gantries.map((q) => q.sign)];
+    const names = [...stacks.flat().filter(Boolean), ...(rail?.stations || []).flatMap(stationSigns), ...cell.osm.filter((o) => o.titleAt != null).map((o) => ({ name: o.title, note: '', tone: ['#f4f5f3', '#8a1f2b'] })), ...gantries.map((q) => q.sign), ...cell.osm.flatMap((o) => (this.adOf(o)?.lines || []).map((name) => ({ name, note: '', tone: ['#2f3e56', '#c9bb3c'] })))];
     this.sheet = new SignSheet(names, names.map((q) => q.name).filter(upright), this.signScale);
     m.sheet = this.sheet;
     const walls = Array.from({ length: FACADES }, () => new Mesher());
@@ -398,7 +401,7 @@ export class ChunkBuilder {
           const stack = lot.signs?.[k] || [];
           const s = stack[0] ? CATEGORIES[stack[0].cat].front : Math.floor(hash(lot.id + k * 11) * SHOP_COUNT);
           const at = (t, z) => this.v(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, z);
-          m.sign.quad(at(k / n, 0.1), at((k + 1) / n, 0.1), at((k + 1) / n, GROUND_H), at(k / n, GROUND_H), '#ffffff', shopUV(s));
+          m.sign.quad(at(k / n, 0.1), at((k + 1) / n, 0.1), at((k + 1) / n, GROUND_H), at(k / n, GROUND_H), SHOP, shopUV(s));
           const face = this.faceOf(lot);
           this.signboard(m, face, k / n, (k + 1) / n, stack[0]?.name, s);
           this.upper(m, face, k / n, (k + 1) / n, stack);
@@ -513,8 +516,20 @@ export class ChunkBuilder {
     for (const { i, t0, t1 } of o.fronts || []) {
       const f = face(i);
       const s = Math.floor(hash(o.id + i * 31 + Math.round(t0 * 50)) * SHOP_COUNT);
-      m.sign.quad(f(t0, 0.06, 0.1), f(t1, 0.06, 0.1), f(t1, 0.06, GROUND_H), f(t0, 0.06, GROUND_H), '#ffffff', shopUV(s));
+      m.sign.quad(f(t0, 0.06, 0.1), f(t1, 0.06, 0.1), f(t1, 0.06, GROUND_H), f(t0, 0.06, GROUND_H), SHOP, shopUV(s));
       this.signboard(m, f, t0, t1, null, s);
+      const r = hash(o.id + i * 7 + Math.round(t0 * 90));
+      if (h > 9 && r < 0.5 && busyAt(poly[i][0], poly[i][1])) { // 直式招牌
+        const L = Math.hypot(poly[(i + 1) % poly.length][0] - poly[i][0], poly[(i + 1) % poly.length][1] - poly[i][1]);
+        const tall = 3.4 + r * 5;
+        const [z0, wide, e] = [GROUND_H + 1.2 + r, tall / 4, 0.11 / L];
+        const t = t0 + 0.4 / L;
+        const uv = tallUV(Math.floor(r * 997) % TALL_COUNT);
+        m.sign.quad(f(t + e, 0.25, z0), f(t + e, 0.25 + wide, z0), f(t + e, 0.25 + wide, z0 + tall), f(t + e, 0.25, z0 + tall), '#ffffff', uv);
+        m.sign.quad(f(t - e, 0.25 + wide, z0), f(t - e, 0.25, z0), f(t - e, 0.25, z0 + tall), f(t - e, 0.25 + wide, z0 + tall), '#ffffff', uv);
+        m.plain.quad(f(t - e, 0.25 + wide, z0), f(t + e, 0.25 + wide, z0), f(t + e, 0.25 + wide, z0 + tall), f(t - e, 0.25 + wide, z0 + tall), '#5d6167');
+        for (const z of [z0 + 0.4, z0 + tall - 0.4]) m.plain.quad(f(t, 0, z), f(t, 0.25, z), f(t, 0.25, z + 0.08), f(t, 0, z + 0.08), '#3a3d42');
+      }
     }
     if (h < 6) return;
     poly.forEach((p, i) => {
@@ -542,6 +557,89 @@ export class ChunkBuilder {
     }
   }
 
+  /** 掛在這棟樓屋頂的廣告 */
+  adOf(o) {
+    if (!o.real) return null;
+    for (const s of Object.values(SITES)) for (const a of s.ads || []) if (insidePoly(o.poly, a.x, a.y)) return a;
+    return null;
+  }
+
+  /** 屋頂廣告：浪板圍出一圈看板，文字在正對路口的那一面 */
+  billboard(m, o, h, ad) {
+    const { poly } = o;
+    const [z0, z1] = [h + 0.6, h + 8.2];
+    let best = null;
+    poly.forEach((p, i) => {
+      const q = poly[(i + 1) % poly.length];
+      const L = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      const [nx, ny] = [(q[1] - p[1]) / L, (p[0] - q[0]) / L];
+      const [dx, dy] = [ad.to[0] - (p[0] + q[0]) / 2, ad.to[1] - (p[1] + q[1]) / 2];
+      const face = (nx * dx + ny * dy) / Math.hypot(dx, dy) + (L > 5 ? 0 : -2);
+      if (!best || face > best.face) best = { face, p, q, L, nx, ny };
+      const at = (d, out, z) => this.v(p[0] + ((q[0] - p[0]) * d) / L + nx * out, p[1] + ((q[1] - p[1]) * d) / L + ny * out, z);
+      const n = Math.max(2, Math.round(L / 0.55));
+      for (let k = 0; k < n; k++) { // 浪板的凹凸
+        const [a, e, c] = [(k * L) / n, ((k + 1) * L) / n, ((k + 0.5) * L) / n];
+        m.plain.quad(at(a, 0.1, z0), at(c, 0.2, z0), at(c, 0.2, z1), at(a, 0.1, z1), '#435064');
+        m.plain.quad(at(c, 0.2, z0), at(e, 0.1, z0), at(e, 0.1, z1), at(c, 0.2, z1), '#394557');
+      }
+      m.plain.quad(at(L, -0.1, z0), at(0, -0.1, z0), at(0, -0.1, z1), at(L, -0.1, z1), '#565e64');
+    });
+    const { p, q, L, nx, ny } = best;
+    const w = Math.min(L * 0.96, 16);
+    const t = (w * 72) / 384;
+    const at = (d, z) => this.v(p[0] + ((q[0] - p[0]) * d) / L + nx * 0.24, p[1] + ((q[1] - p[1]) * d) / L + ny * 0.24, z);
+    const a = (L - w) / 2;
+    const top = (z0 + z1) / 2 + t * 1.04;
+    ad.lines.forEach((name, i) => {
+      const z = top - t * 1.08 * (i + 1);
+      m.board.quad(at(a, z), at(a + w, z), at(a + w, z + t), at(a, z + t), '#ffffff', this.sheet.board(name));
+    });
+  }
+
+  /** 住商大樓的外掛物：樓板線、冷氣室外機、雨遮 */
+  clutter(m, o, h, c) {
+    const old = o.kind !== 2 && o.kind !== 6 && !o.title; // 帷幕牆與百貨外牆是乾淨的
+    if (!old) return;
+    const line = tint(c, 0.82);
+    const low = tint(c, 0.5);
+    o.poly.forEach((p, i) => {
+      const q = o.poly[(i + 1) % o.poly.length];
+      const L = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      if (L < 3) return;
+      const [nx, ny] = [(q[1] - p[1]) / L, (p[0] - q[0]) / L];
+      const at = (d, out, z) => this.v(p[0] + ((q[0] - p[0]) * d) / L + nx * out, p[1] + ((q[1] - p[1]) * d) / L + ny * out, z);
+      const block = (d0, d1, out, z0, z1, face, top, under) => {
+        m.plain.quad(at(d0, out, z0), at(d1, out, z0), at(d1, out, z1), at(d0, out, z1), face);
+        m.plain.quad(at(d0, out, z1), at(d1, out, z1), at(d1, 0, z1), at(d0, 0, z1), top);
+        m.plain.quad(at(d0, 0, z0), at(d1, 0, z0), at(d1, out, z0), at(d0, out, z0), under);
+        m.plain.quad(at(d0, 0, z0), at(d0, out, z0), at(d0, out, z1), at(d0, 0, z1), top);
+        m.plain.quad(at(d1, out, z0), at(d1, 0, z0), at(d1, 0, z1), at(d1, out, z1), top);
+      };
+      const bays = Math.max(1, Math.round(L / BAY));
+      const w = L / bays;
+      for (let z = (o.base || 0) + FLOOR; z < h - 1; z += FLOOR) {
+        block(0, L, 0.14, z - 0.12, z + 0.06, line, line, low);
+        for (let k = 0; k < bays; k++) {
+          const r = hash(o.id * 7 + i * 131 + k * 17 + Math.round(z) * 3);
+          const d = (k + 0.5) * w;
+          if (r < 0.3 && z > 4) {
+            const s = r < 0.15 ? 0.25 : -0.75;
+            const y = z + 0.12;
+            block(d + s, d + s + 0.82, 0.42, y, y + 0.58, '#c4c6c1', '#d0d1cc', '#6c6e6c');
+            m.plain.quad(at(d + s + 0.08, 0.43, y + 0.08), at(d + s + 0.52, 0.43, y + 0.08), at(d + s + 0.52, 0.43, y + 0.5), at(d + s + 0.08, 0.43, y + 0.5), '#4c5154');
+          } else if (r > 0.86) { // 雨遮
+            const e = AWNING[Math.floor(r * 400) % 4];
+            const [a, b, y] = [d - w * 0.42, d + w * 0.42, z + 2.75];
+            const f = [at(a, 0.75, y - 0.32), at(b, 0.75, y - 0.32), at(b, 0, y), at(a, 0, y)];
+            m.plain.quad(...f, e);
+            m.plain.quad(f[1], f[0], f[3], f[2], tint(e, 0.7));
+          }
+        }
+      }
+    });
+  }
+
   tower(m, walls, o) {
     const h = osmHeight(o);
     const kind = o.kind ?? (h > 45 ? 2 + (o.id & 1) : [0, 1, 4, 3][Math.floor(hash(o.id + 2) * 4)]);
@@ -556,14 +654,19 @@ export class ChunkBuilder {
       else this.wall(walls[kind], p, q, 0, h, c, i, o.id % 4);
       u += n;
     });
-    if (o.real) this.crown(m, o, h, c);
+    if (o.real) {
+      this.crown(m, o, h, c);
+      const ad = this.adOf(o);
+      if (ad) this.billboard(m, o, h, ad);
+      if (busyAt((o.bb[0] + o.bb[2]) / 2, (o.bb[1] + o.bb[3]) / 2)) this.clutter(m, o, h, c);
+    }
     for (const { i, t0, t1, stack } of o.signs || []) {
       const p = poly[i];
       const q = poly[(i + 1) % poly.length];
       const L = Math.hypot(q[0] - p[0], q[1] - p[1]);
       const face = (t, out, z) => this.v(p[0] + (q[0] - p[0]) * t + ((q[1] - p[1]) / L) * out, p[1] + (q[1] - p[1]) * t - ((q[0] - p[0]) / L) * out, z);
       if (stack[0]) {
-        m.sign.quad(face(t0, 0.06, 0.1), face(t1, 0.06, 0.1), face(t1, 0.06, GROUND_H), face(t0, 0.06, GROUND_H), '#ffffff', shopUV(CATEGORIES[stack[0].cat].front));
+        m.sign.quad(face(t0, 0.06, 0.1), face(t1, 0.06, 0.1), face(t1, 0.06, GROUND_H), face(t0, 0.06, GROUND_H), SHOP, shopUV(CATEGORIES[stack[0].cat].front));
         this.signboard(m, face, t0, t1, stack[0].name);
       }
       this.upper(m, face, t0, t1, stack);

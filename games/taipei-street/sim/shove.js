@@ -3,7 +3,7 @@ import { wound } from './damage.js';
 
 /** 車輛被撞開之後的運動：滑行、打轉、側翻，撞上牆會彈開。純邏輯，不碰畫面 */
 const MASS = { scooter: 0.25, car: 1.3, taxi: 1.35, van: 1.8, bus: 9, police: 1.5 };
-const HIGH = { scooter: 1.05, van: 2.15 };
+const HIGH = { scooter: 1.05, van: 2.15, truck: 2.7 };
 const mass = (v) => MASS[v.kind] || 1.3;
 
 export const velocity = (v) => (v.slide ? [v.slide.vx, v.slide.vy] : [(v.v || 0) * v.hx - (v.w || 0) * v.hy, (v.v || 0) * v.hy + (v.w || 0) * v.hx]);
