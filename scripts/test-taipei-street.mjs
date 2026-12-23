@@ -651,6 +651,44 @@ ok('闖紅燈會被舉發，綠燈通過不會');
   ok('可以跟路人聊天、問路、嗆聲，對話時會轉向對方，撞過的人會要求賠醫藥費');
 }
 
+// 分隔道路的兩向車道不重疊（永和路二段中心線只隔約 6 公尺）
+{
+  const segs = roads.all.filter((s) => s.name === '永和路二段' && s.oneway && s.length > 100);
+  assert(segs.length > 1);
+  for (const s of segs) {
+    const m = along(s.pts, s.cum, s.length / 2);
+    for (const o of segs) {
+      const n = nearestOn(o.pts, o.cum, m.x, m.y);
+      const q = along(o.pts, o.cum, n.s);
+      if (o === s || n.d > 16 || n.s < 2 || n.s > o.length - 2 || q.hx * m.hx + q.hy * m.hy > -0.9) continue;
+      assert(n.d + s.edges[0].lane0 + o.edges[0].lane0 > -0.3, `${s.name} 兩向車道重疊`);
+      assert(s.edges[0].lanes >= 1);
+    }
+  }
+  ok('分隔道路的兩向車道互不重疊');
+}
+
+// 路人不會走進建築物，車流不會長時間卡死
+{
+  let walls = 0;
+  let frozen = 0;
+  for (const st of [STARTS[1], STARTS[2], STARTS[4]]) {
+    const c = make({ start: st, seed: 21 });
+    const at = new Map();
+    for (let t = 0; t < 130; t++) {
+      run(c, 1);
+      for (const q of c.peds) {
+        at.set(q, q.z < 2 && inWall(q) ? (at.get(q) || 0) + 1 : 0);
+        if (at.get(q) === 4) walls++;
+      }
+    }
+    frozen += c.traffic.list.filter((v) => v.stuck > 100).length;
+  }
+  assert(walls <= 1, `${walls} 個路人走進建築物`);
+  assert.equal(frozen, 0, `${frozen} 台車卡死`);
+  ok('路人不走進建築物，車流沒有卡死');
+}
+
 // 按喇叭會嚇到前方的路人
 {
   const c = make({ start: STARTS[2] });

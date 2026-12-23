@@ -34,6 +34,9 @@ const weigh = (r, table) => {
 const RUSH = { busy: 0.12, tough: 0.1, grumpy: 0.07 };
 const laneOf = (seg, r) => (seg.walk > 1 ? seg.hw + 2.1 + r * (seg.walk - 2.5) : seg.hw - 0.3);
 
+/** 牆面多近算擋路 */
+const BODY = 0.25;
+
 export class Peds {
   constructor(world) {
     this.w = world;
@@ -58,6 +61,20 @@ export class Peds {
     return this.segs;
   }
 
+  clear(x, y) {
+    return !this.w.blocks.resolve(x, y, BODY);
+  }
+
+  /** 人行道被建物占住時改走靠馬路的一側；整段都不通回傳 null */
+  lane(seg, s, side, lat) {
+    for (const l of [lat, ...(seg.walk > 1 ? [seg.hw + 2.1, seg.hw + 1.4, seg.hw + 0.7] : [seg.hw - 0.9, seg.hw - 1.5])]) {
+      if (l > lat) continue;
+      const n = beside(seg, s, side * l);
+      if (this.clear(n.x, n.y)) return l;
+    }
+    return null;
+  }
+
   spawn(initial) {
     const w = this.w;
     const p = w.player;
@@ -65,8 +82,9 @@ export class Peds {
     const seg = segs[Math.floor(w.rng() * segs.length)];
     if (!seg) return;
     const side = w.rng() < 0.5 ? 1 : -1;
-    const lat = laneOf(seg, w.rng());
     const s = 4 + w.rng() * (seg.length - 8);
+    const lat = this.lane(seg, s, side, laneOf(seg, w.rng()));
+    if (lat == null) return;
     const q = beside(seg, s, side * lat);
     const dx = q.x - p.x;
     const dy = q.y - p.y;
@@ -218,9 +236,15 @@ export class Peds {
     else if (!q.idle) {
       const s = q.s + q.dir * q.speed * (q.limp > 0 ? 0.55 : 1) * dt;
       const ahead = beside(q.seg, clamp(s + q.dir * 1.2, 0, q.seg.length), q.side * q.lat);
+      const lat = this.lane(q.seg, clamp(s + q.dir * 1.6, 0, q.seg.length), q.side, q.lat);
       if (s < 1 || s > q.seg.length - 1 || w.roads.onRoad(ahead.x, ahead.y, q.seg)) this.corner(q);
-      else {
+      else if (lat == null) { // 前面整段被擋住就回頭；兩頭都不通就留在原地
+        if (w.time - (q.turnedAt ?? -9) < 4) q.idle = true;
+        q.turnedAt = w.time;
+        q.dir *= -1;
+      } else {
         q.s = s;
+        q.lat = lat;
         const n = beside(q.seg, s, q.side * q.lat);
         vx = clamp((n.x - q.x) / dt, -2, 2);
         vy = clamp((n.y - q.y) / dt, -2, 2);
@@ -244,12 +268,17 @@ export class Peds {
     } else q.watch = 0;
     q.x += vx * dt;
     q.y += vy * dt;
-    if (q.act && q.act !== 'talk') {
+    if ((q.act && q.act !== 'talk') || q.goal || q.jump > 0 || q.stun > 0) {
       const o = w.blocks.resolve(q.x, q.y, 0.3);
       if (o) {
         q.x = o.x;
         q.y = o.y;
         if (q.act === 'flee') q.fleeTurn = (q.fleeTurn || 0) + 0.9;
+        // 被牆擋著走不過去：換一條路，不要一直推牆
+        if (q.goal && (q.pushT = (q.pushT || 0) + dt) > 5) {
+          q.pushT = 0;
+          q.goal = this.detour(q);
+        }
       }
     }
     const v = Math.hypot(vx, vy);
@@ -503,6 +532,24 @@ export class Peds {
     }
   }
 
+  /** 走最近、中間沒有牆的人行道 */
+  detour(q) {
+    let best = null;
+    for (const seg of new Set(this.near())) {
+      const m = nearestOn(seg.pts, seg.cum, q.x, q.y);
+      if (m.d > 40) continue;
+      const s = clamp(m.s, 3, seg.length - 3);
+      for (const side of [1, -1]) {
+        const lat = this.lane(seg, s, side, laneOf(seg, 0));
+        if (lat == null) continue;
+        const n = beside(seg, s, side * lat);
+        const L = Math.hypot(n.x - q.x, n.y - q.y);
+        if ((!best || L < best.L) && this.crossing(q, n, L) < 9) best = { L, x: n.x, y: n.y, seg, side, lat, s, dir: q.dir, cross: null, off: true };
+      }
+    }
+    return best || this.back(q);
+  }
+
   /** 回到原本的人行道，往反方向走 */
   back(q) {
     const s = clamp(q.s, 3, q.seg.length - 3);
@@ -523,14 +570,17 @@ export class Peds {
       const atA = Math.hypot(s.pts[0][0] - q.x, s.pts[0][1] - q.y) < Math.hypot(end[0] - q.x, end[1] - q.y);
       for (const side of [1, -1]) {
         if (s === q.seg && side === q.side) continue;
-        const lat = laneOf(s, w.rng());
+        const want = laneOf(s, w.rng());
         for (let t = 1.5; t < Math.min(40, s.length - 3); t += 2.5) {
           const at = atA ? t : s.length - t;
+          const lat = this.lane(s, at, side, want);
+          if (lat == null) continue;
           const n = beside(s, at, side * lat);
           if (w.roads.onRoad(n.x, n.y, s)) continue;
           const L = Math.hypot(n.x - q.x, n.y - q.y);
           if (L < 60) {
             const cross = this.crossing(q, n, L);
+            if (cross > 8) break; // 中間隔著建築物
             opts.push([cross > 3 ? 0.15 : cross ? 1.1 : 3, { x: n.x, y: n.y, seg: s, side, lat, s: at, dir: atA ? 1 : -1, cross, cluster: v.cluster }]);
           }
           break;
@@ -541,11 +591,14 @@ export class Peds {
     q.goal = (opts.find((o) => (r -= o[0]) <= 0) || opts[0])[1];
   }
 
-  /** 直線走過去會穿越幾條馬路 */
+  /** 直線走過去會穿越幾條馬路；中間有牆回傳 99 */
   crossing(q, n, L) {
     const hit = new Set();
     for (let d = 0.5; d < L; d += 1) {
-      const s = this.w.roads.onRoad(q.x + ((n.x - q.x) * d) / L, q.y + ((n.y - q.y) * d) / L);
+      const x = q.x + ((n.x - q.x) * d) / L;
+      const y = q.y + ((n.y - q.y) * d) / L;
+      if (d > 1 && !this.clear(x, y)) return 99;
+      const s = this.w.roads.onRoad(x, y);
       if (s) hit.add(s);
     }
     return hit.size;

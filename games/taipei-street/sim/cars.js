@@ -88,17 +88,40 @@ export class CityTraffic extends Traffic {
       v.blink = v.hitT > 0 ? 2 : 0;
       return;
     }
+    if (v.event && v.event.phase !== 'out' && v.stuck > 4 && v.by?.static) { // 停靠的位置被停著的車占住：這次不停，改繞過去
+      v.busDone = v.event.stop || v.busDone;
+      this.endEvent(v);
+    }
     const high = v.z > 1 || this.w.player.z > 1;
     // 只留前方走廊內的東西，範圍比跟車判斷略寬，結果不變但省下大半計算
     const near = [];
+    let hold = false;
+    // 路口裡互相卡住太久：兩台對卡時先來的先擠過去，多台繞成一圈時等更久再擠
+    const { by } = v;
+    if (v.squeeze > 0) v.squeeze -= dt;
+    else if (by?.edge && ((v.stuck > 10 && by.by === v && v.id < by.id) || (v.stuck > 20 && v.conn && by.conn))) Object.assign(v, { squeeze: 4, rival: by });
     for (const o of this.cops.length ? [...things, ...this.cops] : things) {
       const dx = o.x - v.x;
       const dy = o.y - v.y;
       const f = dx * v.hx + dy * v.hy;
       if (f < -2 || f > 46 || Math.abs(dx * v.hy - dy * v.hx) > 14) continue;
-      if ((!high || Math.abs((o.z || 0) - (v.z || 0)) < 3) && (!o.isPed || notices(v, o))) near.push(o);
+      if (high && Math.abs((o.z || 0) - (v.z || 0)) >= 3) continue;
+      if (o.isPed && !notices(v, o)) continue;
+      if (v.squeeze > 0 && o === v.rival) continue;
+      if (o.edge && !o.static && o !== v) {
+        const dot = o.hx * v.hx + o.hy * v.hy;
+        const l = dx * v.hy - dy * v.hx;
+        if (dot < -0.8 && l < -0.6 && !v.conn && !o.conn) continue; // 各走各的車道，左側的對向車不算擋路
+        // 匯入時和前車疊在一起：後面這台先等前車離開
+        if (dot > 0.7 && f > 0.2 && f < (o.len + v.len) / 2 - 0.3 && Math.abs(l) < (o.wid + v.wid) / 2 - 0.2) hold = true;
+      }
+      near.push(o);
     }
     super.drive(v, dt, near);
+    if (hold) {
+      v.v *= Math.max(0, 1 - dt * 6);
+      v.brake = true;
+    }
   }
 
   pose(v) {

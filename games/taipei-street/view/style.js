@@ -132,6 +132,7 @@ export const CSS = `
 .ts-metro .list{flex:1;overflow:auto;padding:6px 20px 24px;touch-action:pan-y;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.3) transparent}
 .ts-metro h2{display:flex;align-items:center;gap:10px;margin:16px 0 8px;font-size:17px;font-weight:800}
 .ts-metro h2::before{content:"";width:30px;height:8px;border-radius:4px;background:var(--c)}
+.ts-metro .poor{margin:12px 0 0;padding:12px 14px;border-radius:10px;background:#4a3a12;color:#ffe3a0;font-size:15px;font-weight:700}
 .ts-metro .stops{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:8px}
 .ts-metro .stops button{display:grid;gap:2px;min-height:56px;padding:8px 12px;border-radius:10px;background:#2c323e;text-align:left}
 .ts-metro .stops button:hover:not(:disabled){background:#3a4252}

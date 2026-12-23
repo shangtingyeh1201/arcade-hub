@@ -153,7 +153,9 @@ export class Police {
   capture(dt, stars, active) {
     const w = this.w;
     const p = w.player;
-    const close = stars && active.some((c) => Math.hypot(c.x - p.x, c.y - p.y) < (stars === 1 ? 13 : 7.5) && Math.abs(c.z - p.z) < 2);
+    // 警車被車流或路緣擋在幾公尺外停下時，員警下車走過來，不會隔空僵持
+    const reach = (c) => (stars === 1 ? 13 : Math.abs(c.v) < 0.5 ? 11 : 7.5);
+    const close = stars && active.some((c) => Math.hypot(c.x - p.x, c.y - p.y) < reach(c) && Math.abs(c.z - p.z) < 2);
     const slow = !p.car || Math.abs(p.car.v) < 2;
     this.arrest = close && slow ? this.arrest + dt : Math.max(0, this.arrest - dt * 2);
     if (this.arrest <= this.arrestAt) return;

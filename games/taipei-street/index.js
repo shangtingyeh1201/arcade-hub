@@ -115,7 +115,9 @@ export function createTaipeiStreetGame(context) {
     b.addEventListener('click', () => {
       load.textContent = '';
       add(load, loadText, loadBar);
-      boot();
+      // 畫面已經建好就只重開這一局；重跑 boot 會疊出第二套場景與介面
+      if (scene && hud) enter('menu').catch((e) => { if (!dead) fail(e); });
+      else boot();
     });
     add(load, el('span', '', err.message || '載入失敗'), b);
     show('load');
@@ -164,6 +166,7 @@ export function createTaipeiStreetGame(context) {
       b.addEventListener('click', () => {
         pick[key] = o.id;
         for (const f of buttons) f();
+        if (key === 'quality' && scene) scene.tired = false; // 親手選的畫質再試一次，不受先前自動降級影響
         try {
           localStorage.setItem(PREFS, JSON.stringify(pick));
         } catch { /* 無痕模式不儲存 */ }
@@ -322,6 +325,8 @@ export function createTaipeiStreetGame(context) {
     const close = el('button', 'x', '不搭了', { type: 'button' });
     close.addEventListener('click', closeMap);
     const list = el('div', 'list');
+    const cheapest = Math.min(...metro.served.filter((s) => s !== from).map((s) => city.fare(from, s).cost));
+    if (city.money < cheapest) add(list, el('p', 'poor', `身上有 ${cash(city.money)}，最便宜的車資要 ${cash(cheapest)}。先去街上的光柱接任務賺錢。`));
     for (const line of metro.lines) {
       const stops = metro.served.filter((s) => s.lines.some((l) => l.id === line.id)).sort((a, b) => order(a, line.id) - order(b, line.id));
       if (stops.length < 2) continue;
