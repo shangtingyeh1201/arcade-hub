@@ -167,7 +167,11 @@ function shell(b, arch = true) {
   ];
 }
 
-/** 沿 X 軸多斷面放樣雕塑下體：車頭流線收窄、引擎蓋雙折線、車門腰線弧度、小鴨尾車尾 */
+/** 輪拱半徑 */
+const archOf = (b) => b.tr + 0.055;
+
+/** 沿 X 軸多斷面放樣雕塑下體，輪拱直接從車身挖出來；回傳前後輪拱外緣的點 [x, y, z]。
+ * 造型：車頭流線收窄、引擎蓋雙折線、車門腰線弧度、小鴨尾車尾 */
 function sculptLowerBody(paint, b, half) {
   const { nose, tail, y0, belt, lip, cab, fw, rw, tr } = b;
   const [r0, f0] = cab;
@@ -179,12 +183,26 @@ function sculptLowerBody(paint, b, half) {
     nose - 0.14, nose + 0.03, nose + 0.09
   ].sort((a, c) => a - c);
 
+  // 輪拱：圓弧上取密一點的斷面，前後各多一個緊貼的斷面收成直邊
+  const R = archOf(b);
+  const wheels = [rw, fw];
+  const arch = (x) => {
+    const d = Math.min(...wheels.map((w) => Math.abs(x - w)));
+    return d <= R + 1e-6 ? tr + Math.sqrt(Math.max(0, R * R - d * d)) : 0;
+  };
+  const cuts = wheels.flatMap((w) => [w - R - 0.004, ...Array.from({ length: 13 }, (_, k) => w - R * Math.cos((k * Math.PI) / 12)), w + R + 0.004]);
+
   // 去除過近的重複斷面
   const stations = [];
   for (const x of xs) {
+    if (wheels.some((w) => Math.abs(x - w) < R + 0.05)) continue;
     if (!stations.length || x - stations[stations.length - 1] > 0.055) stations.push(x);
   }
 
+  stations.push(...cuts);
+  stations.sort((a, c) => a - c);
+
+  const edges = [[], []];
   const rings = stations.map((x) => {
     // 1) 俯視流線寬度（車頭鼻頭收窄、車尾微微收窄、輪拱微外擴）
     let wFactor = 1.0;
@@ -234,32 +252,40 @@ function sculptLowerBody(paint, b, half) {
 
     const h = Math.max(0.08, topY - botY);
     const yMid = botY + h * 0.46;
-    const yShoulder = botY + h * 0.84;
+    const cut = arch(x);
+    const yShoulder = Math.max(botY + h * 0.84, cut && cut + 0.05); // 低車身的葉子板要高過輪拱
     const crown = x > f0 ? 0.028 * (1 - Math.max(0, (x - (nose - 0.12)) / 0.25)) : 0.018;
 
-    // 12 點平滑閉合橫斷面（底部 -> 右側裙 -> 右車門外弧 -> 右腰線 -> 右引擎蓋折線 -> 中央微拱 -> 左對稱）
     const zBot = hw * 0.84;
     const zSill = hw * 0.96;
     const zMid = hw * 1.015;
     const zSh = hw * 0.94;
     const zCrease = hw * 0.56;
+    const yCrease = Math.max(topY + hoodCrease, yShoulder + 0.012);
+    // 外側由下往上；落在輪拱裡的點都收到輪拱邊緣
+    const hull = [[botY + h * 0.04, zBot], [botY + h * 0.18, zSill], [yMid, zMid], [yShoulder, zSh]];
+    const y1 = Math.max(cut, botY);
+    let rim = zBot;
+    for (let i = 0; i < 3; i++) {
+      const [[ya, za], [yb, zb]] = [hull[i], hull[i + 1]];
+      if (y1 >= ya) rim = za + (zb - za) * Math.min(1, (y1 - ya) / (yb - ya));
+    }
+    const side = hull.map(([y, z]) => (cut && y < y1 ? [y1, rim] : [y, z]));
+    if (cut) edges[Math.abs(x - fw) < Math.abs(x - rw) ? 0 : 1].push([x, y1, rim]);
+    const zIn = half - 0.26; // 輪拱內壁
+    const right = [[botY, zIn], [cut ? y1 : botY, zIn], ...side, [yCrease, zCrease]];
+
+    // 平滑閉合橫斷面（底部 -> 輪拱內壁 -> 右側裙 -> 右車門外弧 -> 右腰線 -> 右引擎蓋折線 -> 中央微拱 -> 左對稱）
     return [
       [x, botY, 0],
-      [x, botY + h * 0.04, zBot],
-      [x, botY + h * 0.18, zSill],
-      [x, yMid, zMid],
-      [x, yShoulder, zSh],
-      [x, topY + hoodCrease, zCrease],
+      ...right.map(([y, z]) => [x, y, z]),
       [x, topY + crown, 0],
-      [x, topY + hoodCrease, -zCrease],
-      [x, yShoulder, -zSh],
-      [x, yMid, -zMid],
-      [x, botY + h * 0.18, -zSill],
-      [x, botY + h * 0.04, -zBot]
+      ...right.map(([y, z]) => [x, y, -z]).reverse()
     ];
   });
 
   loft(paint, rings, WHITE, { capStart: true, capEnd: true, crease: 0.95 });
+  return edges;
 }
 
 /** 3D 圓弧穹頂車艙：流暢溜背弧線＋橫向拱起車頂＋弧形車窗 */
@@ -306,25 +332,22 @@ function sculptCabin(paint, trim, b, half) {
   });
   loft(paint, rings, WHITE, { capStart: true, capEnd: true, crease: 0.92 });
 
-  // 電動車全景玻璃車頂
-  if (b.roof) {
-    const roofRings = [r1 + 0.05, (r1 + f1) * 0.5, f1 - 0.05].map((x) => {
-      const w = hw(top) * 0.86;
-      const y = top + 0.014;
-      return [
-        [x, y - 0.01, w],
-        [x, y + 0.02, w * 0.5],
-        [x, y + 0.03, 0],
-        [x, y + 0.02, -w * 0.5],
-        [x, y - 0.01, -w]
-      ];
-    });
-    for (let i = 0; i < roofRings.length - 1; i++) {
-      for (let j = 0; j < 4; j++) {
-        trim.quad(roofRings[i][j], roofRings[i + 1][j], roofRings[i + 1][j + 1], roofRings[i][j + 1], b.roof);
-      }
+  // 玻璃直接取車艙曲面往外浮一點，才不會被板金穿出來。a、c 是斷面序號（可帶小數），edge 是左右留邊
+  const glaze = (a, c, nx, ny, color, edge = 0.16) => {
+    const at = (r, k) => rings[Math.floor(r)][k].map((v, d) => v + (rings[Math.min(rings.length - 1, Math.ceil(r))][k][d] - v) * (r % 1));
+    const row = (r) => {
+      const top5 = [3, 4, 5, 6, 7].map((k) => at(r, k));
+      const inset = (o, q) => o.map((v, d) => v + (q[d] - v) * edge);
+      return [inset(top5[0], top5[1]), top5[1], top5[2], top5[3], inset(top5[4], top5[3])].map(([x, y, z]) => [x + nx * 0.014, y + ny * 0.014, z]);
+    };
+    const rows = [a, ...rings.keys(), c].filter((r, k, all) => r >= a && r <= c && all.indexOf(r) === k).sort((m, n) => m - n).map(row);
+    for (let m = 0; m < rows.length - 1; m++) {
+      for (let k = 0; k < 4; k++) trim.quad(rows[m][k], rows[m + 1][k], rows[m + 1][k + 1], rows[m][k + 1], color);
     }
-  }
+  };
+  glaze(6.12, 7.9, 0.6, 0.8, GLASS); // 前擋
+  glaze(0.12, 1.9, -0.6, 0.8, GLASS); // 後擋
+  if (b.roof) glaze(3, 5, 0, 1, b.roof, 0.3); // 電動車全景玻璃車頂
 
   // 側車窗、高亮黑 B 柱、後三角窗隔柱 & 鍍鉻窗框 DLO（對標 Altis 照片）
   const fx = (y) => f0 - ((y - belt) * (f0 - f1)) / Math.max(0.1, top - 0.03 - belt);
@@ -365,33 +388,6 @@ function sculptCabin(paint, trim, b, half) {
     rod(trim, side(xR1, hi + 0.005, 0.016), side(xR0 - 0.02, lo - 0.006, 0.016), 0.011, dloColor, 6);
   }
 
-  // 曲面微拱前擋風玻璃 & 後擋風玻璃
-  const curvedShield = (fn, a, c, outX, outY, k) => {
-    const segs = 4;
-    const rows = 3;
-    const grid = [];
-    for (let i = 0; i <= rows; i++) {
-      const y = a + ((c - a) * i) / rows;
-      const w = hw(y) - 0.055;
-      const xBase = fn(y) + k;
-      const row = [];
-      for (let j = 0; j <= segs; j++) {
-        const u = (j / segs) * 2 - 1;
-        const bulge = (1 - u * u) * 0.038 * (outX > 0 ? 1 : -1);
-        row.push([xBase + bulge, y, u * w]);
-      }
-      grid.push(row);
-    }
-    for (let i = 0; i < rows; i++) {
-      for (let j = 0; j < segs; j++) {
-        if (outX > 0) trim.quad(grid[i][j], grid[i][j + 1], grid[i + 1][j + 1], grid[i + 1][j], GLASS);
-        else trim.quad(grid[i][j + 1], grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], GLASS);
-      }
-    }
-  };
-  curvedShield(fx, belt + 0.025, top - 0.05, 0.55, 0.84, 0.016);
-  curvedShield(rx, belt + 0.025, top - 0.035, -0.6, 0.8, -0.016);
-
   // 前擋雙雨刷 + 車頂鯊魚鰭天線
   const wy0 = belt + 0.04;
   const wy1 = belt + 0.115;
@@ -413,7 +409,8 @@ export function carHi(kind = 'sedan', o = {}) {
   const half = W / 2;
 
   // 1) 流線 3D 曲面車身下體 + 圓弧穹頂車艙
-  sculptLowerBody(paint, b, half);
+  const arches = sculptLowerBody(paint, b, half);
+  const archR = archOf(b);
   sculptCabin(paint, trim, b, half);
 
   // 2) Altis 級立體車頭：鷹眼燻黑雙魚眼頭燈、J 型 LED 日行燈、飛翼上飾條、5 層橫柵梯形氣壩、C 型鍍鉻霧燈框
@@ -439,12 +436,12 @@ export function carHi(kind = 'sedan', o = {}) {
       const fz = s * (noseW - 0.12);
       const fy0 = y0 + 0.09;
       const fy1 = h - 0.08;
-      trim.box(nose + 0.05, (fy0 + fy1) * 0.5, fz, 0.06, fy1 - fy0, 0.19, '#14171c');
-      trim.add(new THREE.CylinderGeometry(0.036, 0.036, 0.03, 12).rotateZ(Math.PI / 2), '#dce6ef', new THREE.Matrix4().makeTranslation(nose + 0.075, fy0 + 0.055, fz + s * 0.02));
+      trim.box(nose + 0.055, (fy0 + fy1) * 0.5, fz, 0.1, fy1 - fy0, 0.19, '#14171c');
+      trim.add(new THREE.CylinderGeometry(0.036, 0.036, 0.03, 12).rotateZ(Math.PI / 2), '#dce6ef', new THREE.Matrix4().makeTranslation(nose + 0.098, fy0 + 0.055, fz + s * 0.02));
       // C 型鍍鉻飾條（上橫、外側豎、下橫）
-      rod(trim, [nose + 0.088, fy1 + 0.01, fz - s * 0.12], [nose + 0.068, fy1, fz + s * 0.08], 0.011, '#e6ecf0', 6);
-      rod(trim, [nose + 0.068, fy1, fz + s * 0.08], [nose + 0.072, fy0, fz + s * 0.06], 0.011, '#e6ecf0', 6);
-      rod(trim, [nose + 0.072, fy0, fz + s * 0.06], [nose + 0.088, fy0 + 0.005, fz - s * 0.1], 0.011, '#e6ecf0', 6);
+      rod(trim, [nose + 0.108, fy1 + 0.01, fz - s * 0.12], [nose + 0.1, fy1, fz + s * 0.08], 0.011, '#e6ecf0', 6);
+      rod(trim, [nose + 0.1, fy1, fz + s * 0.08], [nose + 0.1, fy0, fz + s * 0.06], 0.011, '#e6ecf0', 6);
+      rod(trim, [nose + 0.1, fy0, fz + s * 0.06], [nose + 0.108, fy0 + 0.005, fz - s * 0.1], 0.011, '#e6ecf0', 6);
     }
     if (b.low) {
       slab(trim, [[nose - 0.02, y0 + 0.06], [nose + 0.09, y0 + 0.06], [nose + 0.08, y0 + 0.22], [nose - 0.02, y0 + 0.2]], 0.44, 0.015, BLACK, { z: s * 0.56 });
@@ -518,7 +515,11 @@ export function carHi(kind = 'sedan', o = {}) {
     const mid = (y0 + belt) / 2 + 0.02;
     const tall = belt - y0 - 0.12;
     for (const x of b.low ? [0.84, -0.64] : [0.9, -0.38, Math.max(b.rw + 0.04, r0 + 0.14)]) {
-      trim.box(x, mid, s * (half + 0.012), 0.01, tall, 0.004, DARK);
+      // 後門縫落在輪拱上方時，只留輪拱以上那段
+      const d = Math.min(Math.abs(x - b.fw), Math.abs(x - b.rw));
+      const low = Math.max(mid - tall / 2, d < archR + 0.02 ? b.tr + Math.sqrt(Math.max(0, archR * archR - d * d)) + 0.04 : 0);
+      const high = mid + tall / 2;
+      if (high - low > 0.03) trim.box(x, (low + high) / 2, s * (half + 0.012), 0.01, high - low, 0.004, DARK);
     }
     for (const x of b.low ? [-0.42] : [0.34, -0.92]) {
       // 外拉門把（立體弧形把手）
@@ -533,17 +534,16 @@ export function carHi(kind = 'sedan', o = {}) {
     }
     if (b.low) slab(trim, [[-0.98, 0.44], [-0.66, 0.42], [-0.72, 0.62], [-0.98, 0.66]], 0.02, 0, BLACK, { z: s * (half + 0.014) });
 
-    // 四個輪拱：深黑內襯 + 立體圓弧輪眉 + 10 爪雙色鋁圈
-    for (const x of [b.fw, b.rw]) {
-      const archR = b.tr + 0.055;
-      // 深黑輪拱凹槽圓盤
+    // 四個輪拱：凹進去的深黑內襯 + 沿車身曲面的輪眉 + 10 爪雙色鋁圈
+    for (const [i, x] of [b.fw, b.rw].entries()) {
       const face = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), s > 0 ? 0 : Math.PI);
-      trim.add(new THREE.CircleGeometry(archR, 18, 0, Math.PI), '#0b0d10', new THREE.Matrix4().compose(V(x, b.tr, s * (half + 0.006)), face, ONE));
-      // 立體半圓輪眉（SUV 為黑色防刮輪眉，轎車為車身同色立體輪眉）
+      trim.add(new THREE.CircleGeometry(archR + 0.01, 18, 0, Math.PI), '#0b0d10', new THREE.Matrix4().compose(V(x, b.tr, s * (half - 0.128)), face, ONE));
+      // 輪眉（SUV 為黑色防刮輪眉，轎車為車身同色）
       const archMesh = b.clad ? trim : paint;
       const archCol = b.clad ? DARK : WHITE;
-      archMesh.add(new THREE.TorusGeometry(archR + 0.012, 0.032, 6, 18, Math.PI), archCol, new THREE.Matrix4().makeTranslation(x, b.tr, s * (half + 0.002)), SMOOTH);
-      tyre(trim, x, b.tr, s * (half - 0.09), b.tr, b.low ? 0.28 : 0.23, b.low || b.clad ? '#52575e' : '#cfd5dc', b.low ? '#d92626' : '#5b6168');
+      const lip = new THREE.CatmullRomCurve3(arches[i].map(([ex, ey, ez]) => V(ex, ey, s * (ez - 0.004))));
+      archMesh.add(new THREE.TubeGeometry(lip, 20, b.clad ? 0.032 : 0.016, 6), archCol, null, SMOOTH);
+      tyre(trim, x, b.tr, s * (half - (b.low ? 0.14 : 0.115)), b.tr, b.low ? 0.28 : 0.23, b.low || b.clad ? '#52575e' : '#cfd5dc', b.low ? '#d92626' : '#5b6168');
     }
   }
 
@@ -569,8 +569,8 @@ export function carHi(kind = 'sedan', o = {}) {
     trim.box(-0.35, top + 0.13, 0.32, 0.24, 0.09, 0.42, '#2563eb');
     trim.box(-0.35, top + 0.13, 0, 0.24, 0.09, 0.18, '#f1f5f9');
     for (const s of [1, -1]) {
-      trim.box(0.05, 0.64, s * (half + 0.016), 2.75, 0.17, 0.005, '#1456b8');
-      trim.box(0.05, 0.53, s * (half + 0.016), 2.75, 0.04, 0.005, '#d42a2a');
+      trim.box(0, 0.64, s * (half + 0.016), 1.9, 0.17, 0.005, '#1456b8');
+      trim.box(0, 0.53, s * (half + 0.016), 1.9, 0.04, 0.005, '#d42a2a');
     }
   }
   return { paint, trim };
