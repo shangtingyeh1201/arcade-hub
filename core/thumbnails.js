@@ -26,6 +26,49 @@ const star = (x, y, s, color) => {
 };
 
 const THUMB_SCENES = {
+  'coin-pusher': `
+    <rect width="320" height="180" fill="#5b2a86"/><rect x="20" y="0" width="280" height="150" fill="#1f8a70"/><path d="M52 0h32v150H52zM116 0h32v150h-32zM180 0h32v150h-32zM244 0h32v150h-32z" fill="#239b7e"/>
+    <rect x="20" y="0" width="280" height="52" fill="#ffcf5c"/><rect x="20" y="46" width="280" height="12" fill="#f0b429"/><rect x="20" y="58" width="280" height="5" opacity="0.2"/>
+    <g fill="#c98a10">${[0, 1, 2, 3, 4, 5, 6].map((i) => `<rect x="${34 + i * 38}" y="49" width="20" height="5"/>`).join('')}</g>
+    <rect x="20" y="146" width="280" height="8" fill="#14614e"/><rect x="20" y="154" width="280" height="26" fill="#2b0f45"/>
+    ${[[42, 84, 0], [76, 76, 0], [108, 92, 1], [52, 118, 0], [86, 112, 0], [120, 126, 0], [212, 80, 0], [244, 90, 1], [278, 78, 0], [206, 114, 0], [238, 124, 0], [272, 112, 0], [64, 144, 1], [262, 146, 0], [100, 160, 0], [214, 160, 1]].map(([x, y, g]) => `<circle cx="${x}" cy="${y + 4}" r="17" fill="${g ? '#9a6200' : '#7c4a22'}"/><circle cx="${x}" cy="${y}" r="17" fill="${g ? '#ffcf33' : '#d99a5b'}"/><circle cx="${x}" cy="${y}" r="12" fill="none" stroke="${g ? '#e2a200' : '#b57438'}" stroke-width="2.5"/>`).join('')}
+    <g><path d="M130 98l4-34 22 12zM194 98l-4-34-22 12z" fill="#fffaf0"/><ellipse cx="162" cy="108" rx="36" ry="33" fill="#d9c3a5"/><ellipse cx="162" cy="106" rx="35" ry="32" fill="#fffaf0"/><ellipse cx="149" cy="101" rx="4" ry="5.5" fill="#3a2115"/><ellipse cx="175" cy="101" rx="4" ry="5.5" fill="#3a2115"/><ellipse cx="162" cy="109" rx="3.4" ry="2.6" fill="#e0645a"/><path d="M155 113q3.5 5 7 0q3.5 5 7 0" fill="none" stroke="#3a2115" stroke-width="2.2" stroke-linecap="round"/><rect x="139" y="121" width="46" height="7" rx="3" fill="#d8342b"/><circle cx="162" cy="129" r="7.5" fill="#ffcf33"/></g>
+  `,
+  'traffic-police': `
+    <rect width="320" height="180" fill="#a5d6a0"/><rect x="12" y="10" width="92" height="42" rx="7" fill="#f3c9a0"/><rect x="216" y="10" width="92" height="42" rx="7" fill="#b9d7ea"/><rect x="12" y="134" width="92" height="40" rx="7" fill="#f5b5b0"/><rect x="216" y="134" width="92" height="40" rx="7" fill="#f6dd97"/>
+    <path d="M116 0h88v180h-88zM0 60h320v66H0z" fill="#596673"/><path d="M160 0v56M160 130v50M0 93h112M208 93h112" stroke="#ffd54f" stroke-width="3" stroke-dasharray="13 9"/>
+    <g fill="#fff" opacity="0.85">${[0, 1, 2, 3, 4].map((i) => `<rect x="${121 + i * 17}" y="47" width="9" height="10"/><rect x="${121 + i * 17}" y="129" width="9" height="10"/>`).join('')}</g>
+    <circle cx="160" cy="93" r="29" fill="#17232b" stroke="#4cdb7f" stroke-width="5"/><path d="M155 85h10v16h-10zM160 70l-12 16h24zM160 116l-12-16h24z" fill="#4cdb7f"/>
+    <rect x="124" y="2" width="24" height="40" rx="6" fill="#ef5350"/><rect x="127" y="12" width="18" height="20" rx="3" fill="#263238"/><rect x="129" y="15" width="14" height="13" rx="2" fill="#ef5350"/>
+    <rect x="172" y="140" width="24" height="38" rx="6" fill="#42a5f5"/><rect x="175" y="149" width="18" height="20" rx="3" fill="#263238"/><rect x="177" y="152" width="14" height="13" rx="2" fill="#42a5f5"/>
+    <rect x="28" y="97" width="66" height="26" rx="5" fill="#fff"/><rect x="76" y="100" width="8" height="20" fill="#263238"/><path d="M40 107h8v-6h7v6h8v7h-8v6h-7v-6h-8z" fill="#e53935"/><rect x="66" y="98" width="6" height="9" fill="#ff5252"/><rect x="66" y="113" width="6" height="9" fill="#40c4ff"/>
+    <rect x="226" y="64" width="78" height="25" rx="5" fill="#2e9e6b"/><rect x="238" y="68" width="60" height="17" rx="3" fill="#e8f5e9"/><rect x="229" y="66" width="6" height="21" fill="#263238"/>
+    <g stroke="#17232b" stroke-width="4"><circle cx="106" cy="140" r="8" fill="#ff5252"/><circle cx="214" cy="46" r="8" fill="#ff5252"/></g>
+  `,
+  'bento-rush': `
+    <rect width="320" height="180" fill="#2f7f79"/><path d="M0 0h32v90H0zM64 0h32v90H64zM128 0h32v90h-32zM192 0h32v90h-32zM256 0h32v90h-32z" fill="#378e87"/><rect y="86" width="320" height="94" fill="#c98b52"/><rect y="86" width="320" height="6" fill="#dba067"/>
+    <rect x="42" y="38" width="240" height="132" rx="18" fill="#7a3f1c" opacity="0.35"/><rect x="38" y="30" width="240" height="132" rx="18" fill="#b5342c"/><rect x="47" y="39" width="222" height="114" rx="12" fill="#fff8ea"/>
+    <path d="M158 39v114M158 96h111" stroke="#b5342c" stroke-width="6"/>
+    <g fill="#e6d8bf"><circle cx="66" cy="136" r="3"/><circle cx="84" cy="144" r="3"/><circle cx="104" cy="140" r="3"/><circle cx="126" cy="144" r="3"/><circle cx="144" cy="136" r="3"/><circle cx="62" cy="54" r="3"/><circle cx="142" cy="52" r="3"/></g>
+    <path d="M60 96q4-34 44-30q46-2 44 26q-8 34-48 30q-42-2-40-26z" fill="#8f4a1b"/><ellipse cx="104" cy="90" rx="38" ry="22" fill="#c4742d"/><g fill="#8f4a1b"><ellipse cx="86" cy="84" rx="5" ry="3"/><ellipse cx="108" cy="98" rx="5" ry="3"/><ellipse cx="122" cy="82" rx="5" ry="3"/><ellipse cx="94" cy="102" rx="4" ry="2.5"/></g><path d="M104 46h1" stroke="#1f2937" stroke-width="7" stroke-linecap="round"/>
+    <g><ellipse cx="190" cy="68" rx="23" ry="19" fill="#b97a45"/><ellipse cx="192" cy="69" rx="17" ry="14" fill="#fff6e6"/><circle cx="193" cy="69" r="8.5" fill="#f5a623"/><ellipse cx="236" cy="70" rx="22" ry="18" fill="#b97a45"/><ellipse cx="238" cy="71" rx="16" ry="13" fill="#fff6e6"/><circle cx="239" cy="71" r="8" fill="#f5a623"/></g>
+    <g fill="#3f9a45"><ellipse cx="180" cy="120" rx="14" ry="10"/><ellipse cx="198" cy="132" rx="14" ry="10"/><ellipse cx="202" cy="114" rx="13" ry="9"/></g><g fill="#7cc56a"><ellipse cx="182" cy="117" rx="7" ry="4"/><ellipse cx="203" cy="112" rx="7" ry="4"/><ellipse cx="198" cy="130" rx="7" ry="4"/></g>
+    <circle cx="242" cy="125" r="19" fill="#d99a10"/><circle cx="242" cy="122" r="19" fill="#ffd23f"/><circle cx="242" cy="122" r="7" fill="#f3e2a2"/>
+    <g stroke="#6b3a1c" stroke-width="6" stroke-linecap="round"><path d="M314 176L262 96M298 180L254 100"/></g>
+  `,
+  'bubble-wrap': `
+    <rect width="320" height="180" fill="#f9cfdd"/>
+    ${[0, 1, 2, 3].flatMap((r) => [0, 1, 2, 3, 4, 5, 6].map((c) => {
+      const x = 14 + c * 50 + (r % 2 ? 24 : 0);
+      const y = 20 + r * 47;
+      const k = r * 7 + c;
+      if ([9, 16, 17, 11].includes(k)) return `<circle cx="${x}" cy="${y}" r="21" fill="#f3aac3"/><circle cx="${x}" cy="${y + 1}" r="17" fill="#f6bfd1"/><path d="M${x - 11} ${y - 4}q9 2 8 12M${x + 10} ${y - 7}q-9 4-4 14" fill="none" stroke="#d07a99" stroke-width="2.6" stroke-linecap="round"/>`;
+      const g = k === 8 || k === 18;
+      return `<circle cx="${x}" cy="${y + 4}" r="22" fill="${g ? '#b87a00' : '#d07a99'}"/><circle cx="${x}" cy="${y}" r="22" fill="${g ? '#ffc928' : '#f3aac3'}"/><circle cx="${x - 1}" cy="${y - 2}" r="17" fill="${g ? '#ffdf73' : '#fff0f5'}"/><ellipse cx="${x - 7}" cy="${y - 10}" rx="7" ry="4" fill="#fff" transform="rotate(-35 ${x - 7} ${y - 10})"/>${g ? `<circle cx="${x - 5}" cy="${y + 2}" r="2.4" fill="#8a5a00"/><circle cx="${x + 6}" cy="${y + 2}" r="2.4" fill="#8a5a00"/><path d="M${x - 4} ${y + 7}q4.5 5 9 0" fill="none" stroke="#8a5a00" stroke-width="2.4" stroke-linecap="round"/>` : ''}`;
+    })).join('')}
+    <g stroke="#ff5a7a" stroke-width="5" stroke-linecap="round"><path d="M164 84l-8-10M190 76v-13M214 86l9-9"/></g>
+    <path d="M176 188v-66q0-13 12-13t12 13v26l26 6q16 4 14 20l-2 14z" fill="#ffd9b8" stroke="#d99a6c" stroke-width="3"/><path d="M181 122q0-8 7-8t7 8v5h-14z" fill="#fff" opacity="0.75"/>
+  `,
   'pendulum-cup': `
     <rect width="320" height="180" fill="#ffc79c"/><path d="M0 60h320M0 112h320M54 0v60M144 0v60M234 0v60M99 60v52M189 60v52M279 60v52" stroke="#fff" stroke-width="3" opacity="0.35"/>
     <rect y="160" width="320" height="20" fill="#8a4a36"/><rect x="66" y="6" width="100" height="9" rx="4" fill="#7a3b2e"/>
