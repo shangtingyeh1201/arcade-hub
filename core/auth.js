@@ -181,13 +181,16 @@ async function fetchCloudConfig(fb) {
   return { allowSelfRegister: false };
 }
 
+// 回傳 null 只代表「沒有這個帳號」。讀取失敗一定要拋出錯誤：若也當成沒有帳號，
+// 呼叫端會補建資料，把 authVersion 蓋回 0，之後用正確密碼也登不進去。
 async function fetchCloudUser(fb, key) {
   try {
     const ref = fb.fsMod.doc(fb.db, 'hub_users', key);
     const snap = await fb.fsMod.getDoc(ref);
     return snap.exists() ? snap.data() : null;
-  } catch {
-    return null;
+  } catch (err) {
+    if (err?.code === 'permission-denied') return null; // 規則尚未發布，這時也寫不進去
+    throw Object.assign(new Error('目前讀不到雲端帳號資料，請稍後再試'), { code: err?.code });
   }
 }
 
@@ -223,6 +226,18 @@ function isAwaitingFirstLogin(hubDoc) {
   if (String(hubDoc.uid || '').startsWith('pending_')) return true;
   return (Number(hubDoc.authVersion) || 0) > 0
     && toTimestampMs(hubDoc.updatedAt) > toTimestampMs(hubDoc.lastLoginAt);
+}
+
+const CREDENTIAL_ERRORS = ['auth/invalid-credential', 'auth/wrong-password', 'auth/user-not-found'];
+
+// 讀不到帳號資料時不知道密碼版本，只能試從沒重設過密碼的帳號；不建立帳號，也不寫入雲端
+async function signInWithoutCloudUser(fb, nickname, password, readErr) {
+  try {
+    const email = nicknameToEmail(nickname, 0);
+    return (await fb.authMod.signInWithEmailAndPassword(fb.auth, email, password)).user;
+  } catch (err) {
+    throw CREDENTIAL_ERRORS.includes(err?.code) ? readErr : err;
+  }
 }
 
 async function signInHubAccount(fb, hubDoc, nickname, password) {
@@ -398,11 +413,20 @@ export const authService = {
     return new Promise((resolve) => {
       let settled = false;
       fb.authMod.onAuthStateChanged(fb.auth, async (fbUser) => {
-        if (fbUser) {
+        // 只認大廳帳號。水族箱帳號（…@aquarium.arcade-hub.local）當作沒登入，也不補建 hub_users
+        if (fbUser?.email?.endsWith('@arcade-hub.local')) {
           const cached = readSession();
           const nickname = fbUser.displayName || cached?.nickname || '玩家';
           const key = nicknameToKey(nickname);
-          const hubDoc = await fetchCloudUser(fb, key);
+          let hubDoc = null;
+          let readFailed = false;
+          try {
+            hubDoc = await fetchCloudUser(fb, key);
+          } catch {
+            readFailed = true; // 先用本機記住的資料維持登入
+          }
+          // 等待期間已登出或換了帳號：這次結果作廢，免得把畫面改回已登入
+          if (fb.auth.currentUser?.uid !== fbUser.uid) return;
 
           if (hubDoc?.disabled || hubDoc?.deleted) {
             // Admin disabled or deleted this account -> force sign out
@@ -413,7 +437,7 @@ export const authService = {
             const role = hubDoc?.role || (key === ADMIN_ACCOUNT_KEY ? 'admin' : 'user');
             const now = Date.now();
             // 若為舊玩家（尚未寫入 hub_users）或管理員首次同步，自動補建雲端目錄資料
-            if (!hubDoc) {
+            if (!hubDoc && !readFailed) {
               try {
                 await upsertCloudUser(fb, key, {
                   key,
@@ -502,7 +526,24 @@ export const authService = {
     const { auth, authMod } = fb;
 
     try {
-      const hubDoc = await fetchCloudUser(fb, key);
+      let hubDoc;
+      try {
+        hubDoc = await fetchCloudUser(fb, key);
+      } catch (readErr) {
+        if (mode === 'register') throw readErr;
+        const fbUser = await signInWithoutCloudUser(fb, nickname, password, readErr);
+        const isAdminKey = key === ADMIN_ACCOUNT_KEY;
+        currentUser = {
+          uid: fbUser.uid,
+          nickname: fbUser.displayName || nickname,
+          avatar: isAdminKey ? '🛡️' : DEFAULT_AVATAR,
+          role: isAdminKey ? 'admin' : 'user',
+          mode: 'cloud'
+        };
+        saveSession(currentUser);
+        notifyListeners();
+        return { status: 'logged-in', user: currentUser };
+      }
 
       // 0) Explicit register mode: prevent overwriting existing accounts
       if (mode === 'register') {
@@ -717,7 +758,7 @@ export const authService = {
       if (err?.code === 'auth/too-many-requests') {
         throw new Error('嘗試次數過多，請稍後再試');
       }
-      if (['auth/invalid-credential', 'auth/wrong-password', 'auth/user-not-found'].includes(err?.code)) {
+      if (CREDENTIAL_ERRORS.includes(err?.code)) {
         throw new Error('帳號或密碼錯誤，請重新確認');
       }
       throw err instanceof Error ? err : new Error('登入失敗，請稍後再試');

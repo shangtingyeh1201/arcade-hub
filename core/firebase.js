@@ -15,7 +15,45 @@ export const FIREBASE_CONFIG = {
 
 const SDK_BASE = 'https://www.gstatic.com/firebasejs/11.0.2';
 
+// 瀏覽器依 app 名稱分開存登入。同網址的開心水族箱用的是預設名稱，
+// 大廳要有自己的名稱，兩邊的登入才不會互相蓋掉。
+const HUB_APP_NAME = 'arcade-hub';
+
 let sdkPromise = null;
+
+const loginKey = (appName) => `firebase:authUser:${FIREBASE_CONFIG.apiKey}:${appName}`;
+
+const idbResult = (request) =>
+  new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+
+/**
+ * 大廳以前也用預設名稱。把已登入的大廳玩家搬到新位置，更新後不必重新登入；水族箱帳號不動。
+ *
+ * 直接搬 SDK 存在 IndexedDB 的紀錄，不啟動預設 app 來搬：SDK 一啟動就會重新驗證裡面的帳號，
+ * 伺服器暫時出錯時會把它登出，等於大廳又影響到水族箱。
+ */
+async function moveLegacyLogin() {
+  const open = indexedDB.open('firebaseLocalStorageDb');
+  open.onupgradeneeded = () => {
+    // 這個瀏覽器還沒登入過：建立和 SDK 相同的結構
+    open.result.createObjectStore('firebaseLocalStorage', { keyPath: 'fbase_key' });
+  };
+  const db = await idbResult(open);
+  try {
+    const store = db.transaction('firebaseLocalStorage', 'readwrite').objectStore('firebaseLocalStorage');
+    const legacy = await idbResult(store.get(loginKey('[DEFAULT]')));
+    // 大廳帳號的格式見 auth.js 的 nicknameToEmail；水族箱是 …@aquarium.arcade-hub.local
+    if (!legacy?.value?.email?.endsWith('@arcade-hub.local')) return;
+    const current = await idbResult(store.get(loginKey(HUB_APP_NAME)));
+    if (!current) store.put({ ...legacy, fbase_key: loginKey(HUB_APP_NAME) });
+    store.delete(legacy.fbase_key);
+  } finally {
+    db.close();
+  }
+}
 
 export async function getFirebaseServices() {
   if (!sdkPromise) {
@@ -27,9 +65,12 @@ export async function getFirebaseServices() {
           import(`${SDK_BASE}/firebase-firestore.js`)
         ]);
 
-        const app = appMod.getApps().length
-          ? appMod.getApp()
-          : appMod.initializeApp(FIREBASE_CONFIG);
+        // getAuth 一啟動就會讀取登入紀錄，要先搬完
+        await moveLegacyLogin().catch((err) => {
+          console.warn('[Firebase] 舊的大廳登入沒有搬成功，下次開啟會再試:', err);
+        });
+
+        const app = appMod.initializeApp(FIREBASE_CONFIG, HUB_APP_NAME);
         const auth = authMod.getAuth(app);
         const db = fsMod.getFirestore(app);
 
