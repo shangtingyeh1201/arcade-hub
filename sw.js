@@ -1,4 +1,4 @@
-const CACHE_NAME = 'arcade-hub-v166';
+const CACHE_NAME = 'arcade-hub-v169';
 
 const CORE_ASSETS = [
   './',
@@ -22,6 +22,13 @@ const CORE_ASSETS = [
   './games/_shared/canvas.js',
   './games/registry.js',
   './games/ns-stairs/index.js',
+  './games/pendulum-cup/index.js',
+  './games/monkey-swing/index.js',
+  './games/fishball-spin/index.js',
+  './games/claw-machine/index.js',
+  './games/night-change/index.js',
+  './games/takoyaki-flip/index.js',
+  './games/pancake-cut/index.js',
   './games/night-elevator/index.js',
   './games/night-elevator/scene.js',
   './games/night-elevator/audio.js',

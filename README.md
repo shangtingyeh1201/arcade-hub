@@ -2,7 +2,7 @@
 
 這是一個零建置依賴（純 HTML5 / CSS / ES Modules）的 **PWA 小遊戲大廳**，串接 **Firebase Authentication + Firestore 雲端排行榜**（離線時自動降級為本機模式），可直接部署到 GitHub Pages 並在手機／電腦上遊玩。
 
-## 收錄遊戲（共 26 款）
+## 收錄遊戲（共 34 款）
 
 - **🕹️ 紅白機經典**
   - 🪜 小朋友上下樓梯 (`ns-stairs`)
@@ -16,6 +16,9 @@
   - 🐍 霓虹貪食蛇 (`snake`)
   - 🧱 霓虹打磚塊 (`brick-breaker`)
 - **🍬 休閒小品**
+  - 🧋 擺盪球投杯 (`pendulum-cup`)
+  - 🧸 夜市夾娃娃機 (`claw-machine`)
+  - 🥞 蔥油餅平分 (`pancake-cut`)
   - 🧋 珍奶合成杯 (`boba-merge`)
   - 🐠 開心水族箱 3D (`happy-aquarium`)
   - 🍦 擠冰淇淋大師 (`soft-serve`)
@@ -24,11 +27,15 @@
   - 🍔 疊疊漢堡塔 (`burger-stack`)
   - 🕳️ 吞噬黑洞 (`snack-hole`)
 - **⚡ 反應競速**
+  - 🐒 獼猴盪盪盪 (`monkey-swing`)
+  - 🐈 貓咪甩魚丸 (`fishball-spin`)
+  - 🐙 章魚燒翻翻 (`takoyaki-flip`)
   - 🐭 夜市抓偷吃鼠 (`night-mouse`)
   - ⚡ 極速反應王 (`reflex-duel`)
   - 🏃 手速極限衝刺賽 (`speed-mash`)
   - 🏎️ 公路賽車競速 (`road-fighter`)
 - **🧋 台灣特色**
+  - 💰 夜市找零王 (`night-change`)
   - 🛗 深夜電梯守則 (`night-elevator`)
   - 🎣 夜市撈金魚 (`goldfish-scoop`)
   - 🏙️ 台北街頭 3D (`taipei-street`)
