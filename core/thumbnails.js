@@ -534,10 +534,19 @@ const THUMB_SCENES = {
   `
 };
 
+const thumbUrls = new Map();
+
+/** 封面以圖片載入：直接把上千個圖形放進首頁，捲動時瀏覽器會卡住 */
 export function renderGameThumbnail(game) {
   const scene = THUMB_SCENES[game.id];
   if (!scene) {
     return `<span class="game-card-icon" aria-hidden="true">${game.icon}</span>`;
   }
-  return `<svg class="game-thumb-svg" viewBox="0 0 320 180" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${scene}</svg>`;
+  let url = thumbUrls.get(game.id);
+  if (!url) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 320 180" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif">${scene}</svg>`;
+    url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+    thumbUrls.set(game.id, url);
+  }
+  return `<img class="game-thumb-svg" src="${url}" alt="" decoding="async" draggable="false" />`;
 }

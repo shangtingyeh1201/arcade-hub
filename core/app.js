@@ -172,10 +172,7 @@ function renderHero() {
   shownFeatured = game;
   heroTitle.textContent = game.title;
   heroDesc.textContent = game.description;
-  // 同一張封面也會出現在下方卡片，漸層 id 需加前綴避免衝突
-  heroArt.innerHTML = renderGameThumbnail(game)
-    .replace(/id="/g, 'id="hero-')
-    .replace(/url\(#/g, 'url(#hero-');
+  heroArt.innerHTML = renderGameThumbnail(game);
 }
 
 function openGame(game) {
@@ -199,7 +196,6 @@ function renderLobby() {
   updateCategoryCounts();
 
   const filtered = getFilteredGames();
-  gameGrid.innerHTML = '';
 
   if (filtered.length === 0) {
     gameGrid.innerHTML = `
@@ -210,81 +206,98 @@ function renderLobby() {
     return;
   }
 
-  for (const game of filtered) {
-    const stats = storage.getGameStats(game.id);
-    const fav = storage.isFavorite(game.id);
-    const catLabel = CATEGORY_LABELS[game.category] || '街機';
+  const cards = filtered.map(getGameCard);
+  // 順序沒變就不動畫面
+  const unchanged = cards.length === gameGrid.children.length && cards.every((card, i) => card === gameGrid.children[i]);
+  if (!unchanged) gameGrid.replaceChildren(...cards);
+}
 
-    const card = document.createElement('div');
-    card.className = 'game-card';
-    card.setAttribute('role', 'listitem');
-    card.tabIndex = 0;
-    card.innerHTML = `
-      <div class="game-card-banner">
-        ${renderGameThumbnail(game)}
-        <button class="card-fav-btn ${fav ? 'is-fav' : ''}" type="button" aria-label="${fav ? '取消收藏' : '收藏'} ${game.title}" aria-pressed="${fav}">${icon('heart')}</button>
-        <span class="card-play" aria-hidden="true">${icon('play', 'ic-fill')}</span>
-      </div>
-      <div class="game-card-body">
-        <h2>${game.title}</h2>
-        <p>${game.description}</p>
-        <div class="game-card-meta">
-          ${
-            stats.highScore > 0
-              ? `<span class="card-best">最高 ${stats.highScore.toLocaleString()}</span>`
-              : `<span>${catLabel}</span>`
-          }
-          <button class="card-lb-btn" type="button" aria-label="查看 ${game.title} 排行榜">${icon('trophy')}排行</button>
-        </div>
-      </div>
-    `;
+// 卡片只建立一次，之後只更新收藏與最高分
+const gameCards = new Map();
 
-    const favBtn = card.querySelector('.card-fav-btn');
-    favBtn.addEventListener('click', (e) => {
+function getGameCard(game) {
+  let entry = gameCards.get(game.id);
+  if (!entry) {
+    entry = createGameCard(game);
+    gameCards.set(game.id, entry);
+  }
+  const { card, favBtn, metaLabel } = entry;
+  const { highScore } = storage.getGameStats(game.id);
+  const fav = storage.isFavorite(game.id);
+  favBtn.classList.toggle('is-fav', fav);
+  favBtn.setAttribute('aria-label', `${fav ? '取消收藏' : '收藏'} ${game.title}`);
+  favBtn.setAttribute('aria-pressed', String(fav));
+  metaLabel.classList.toggle('card-best', highScore > 0);
+  metaLabel.textContent = highScore > 0 ? `最高 ${highScore.toLocaleString()}` : CATEGORY_LABELS[game.category] || '街機';
+  return card;
+}
+
+function createGameCard(game) {
+  const card = document.createElement('div');
+  card.className = 'game-card';
+  card.setAttribute('role', 'listitem');
+  card.tabIndex = 0;
+  card.innerHTML = `
+    <div class="game-card-banner">
+      ${renderGameThumbnail(game)}
+      <button class="card-fav-btn" type="button">${icon('heart')}</button>
+      <span class="card-play" aria-hidden="true">${icon('play', 'ic-fill')}</span>
+    </div>
+    <div class="game-card-body">
+      <h2>${game.title}</h2>
+      <p>${game.description}</p>
+      <div class="game-card-meta">
+        <span></span>
+        <button class="card-lb-btn" type="button" aria-label="查看 ${game.title} 排行榜">${icon('trophy')}排行</button>
+      </div>
+    </div>
+  `;
+
+  const favBtn = card.querySelector('.card-fav-btn');
+  favBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    sound.playClick();
+    storage.toggleFavorite(game.id);
+    renderLobby();
+  });
+
+  const lbBtn = card.querySelector('.card-lb-btn');
+  if (game.externalUrl) {
+    lbBtn.innerHTML = `${icon('cloud')}獨立雲端`;
+    lbBtn.setAttribute('aria-label', `開啟 ${game.title}（獨立雲端存檔）`);
+    lbBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       sound.playClick();
-      storage.toggleFavorite(game.id);
-      renderLobby();
+      storage.recordPlay(game.id);
+      window.location.href = game.externalUrl;
     });
-
-    const lbBtn = card.querySelector('.card-lb-btn');
-    if (game.externalUrl) {
-      lbBtn.innerHTML = `${icon('cloud')}獨立雲端`;
-      lbBtn.setAttribute('aria-label', `開啟 ${game.title}（獨立雲端存檔）`);
-      lbBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        sound.playClick();
-        storage.recordPlay(game.id);
-        window.location.href = game.externalUrl;
-      });
-    } else {
-      lbBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        sound.playClick();
-        lbModal.open(game.id);
-      });
-    }
-
-    // 預先載入：滑鼠移入或手指按下時就開始下載遊戲模組
-    if (!game.externalUrl) {
-      const prefetch = () => loadGameFactory(game).catch(() => {});
-      card.addEventListener('pointerenter', prefetch, { once: true });
-      card.addEventListener('pointerdown', prefetch, { once: true });
-      card.addEventListener('focus', prefetch, { once: true });
-    }
-
-    card.addEventListener('click', () => openGame(game));
-
-    card.addEventListener('keydown', (e) => {
-      if (e.target !== card) return; // 卡片內的收藏、排行按鈕自行處理
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        openGame(game);
-      }
+  } else {
+    lbBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      sound.playClick();
+      lbModal.open(game.id);
     });
-
-    gameGrid.appendChild(card);
   }
+
+  // 預先載入：滑鼠移入或手指按下時就開始下載遊戲模組
+  if (!game.externalUrl) {
+    const prefetch = () => loadGameFactory(game).catch(() => {});
+    card.addEventListener('pointerenter', prefetch, { once: true });
+    card.addEventListener('pointerdown', prefetch, { once: true });
+    card.addEventListener('focus', prefetch, { once: true });
+  }
+
+  card.addEventListener('click', () => openGame(game));
+
+  card.addEventListener('keydown', (e) => {
+    if (e.target !== card) return; // 卡片內的收藏、排行按鈕自行處理
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      openGame(game);
+    }
+  });
+
+  return { card, favBtn, metaLabel: card.querySelector('.game-card-meta > span') };
 }
 
 categoryFilter.addEventListener('click', (e) => {
@@ -841,10 +854,16 @@ if ('serviceWorker' in navigator) {
     let refreshing = false;
     const hadController = Boolean(navigator.serviceWorker.controller);
 
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!hadController || refreshing) return;
+    const applyUpdate = () => {
+      // 正在玩遊戲或輸入文字時先不重新整理，等回到大廳再更新
+      if (refreshing || document.body.classList.contains('in-game') || document.activeElement?.matches('input, textarea')) return;
       refreshing = true;
       window.location.reload();
+    };
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController) return;
+      applyUpdate();
+      if (!refreshing) setInterval(applyUpdate, 3000);
     });
 
     navigator.serviceWorker

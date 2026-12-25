@@ -1,4 +1,4 @@
-const CACHE_NAME = 'arcade-hub-v171';
+const CACHE_NAME = 'arcade-hub-v172';
 
 const CORE_ASSETS = [
   './',
@@ -159,7 +159,8 @@ const CORE_ASSETS = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS))
+    // no-cache：向伺服器確認過才存，避免把瀏覽器暫存的舊檔存進新版本
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS.map((url) => new Request(url, { cache: 'no-cache' }))))
   );
   self.skipWaiting();
 });
@@ -177,20 +178,35 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// Network-first for same-origin HTML/JS/CSS only; NEVER intercept cross-origin APIs (Firebase/Firestore streaming)
+const CORE_URLS = new Set(CORE_ASSETS.map((url) => new URL(url, self.location.href).href));
+
+function fetchAndStore(request) {
+  return fetch(request, { cache: 'no-cache' }).then((response) => {
+    if (response && response.status === 200) {
+      const clone = response.clone();
+      caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+    }
+    return response;
+  });
+}
+
+// 大廳檔案：先用已存的版本立刻開啟，同時在背景更新；其他同網域檔案（例如水族箱）仍以網路為主
+// NEVER intercept cross-origin APIs (Firebase/Firestore streaming)
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   if (!event.request.url.startsWith(self.location.origin)) return;
 
-  event.respondWith(
-    fetch(event.request, { cache: 'no-cache' })
-      .then((response) => {
-        if (response && response.status === 200 && event.request.url.startsWith(self.location.origin)) {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-        }
-        return response;
-      })
-      .catch(() => caches.match(event.request))
-  );
+  if (CORE_URLS.has(event.request.url)) {
+    const fresh = fetchAndStore(event.request);
+    event.waitUntil(fresh.catch(() => {}));
+    event.respondWith(
+      caches
+        .open(CACHE_NAME)
+        .then((cache) => cache.match(event.request))
+        .then((cached) => cached || fresh)
+    );
+    return;
+  }
+
+  event.respondWith(fetchAndStore(event.request).catch(() => caches.match(event.request)));
 });
