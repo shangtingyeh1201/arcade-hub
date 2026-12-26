@@ -1,4 +1,4 @@
-const CACHE_NAME = 'arcade-hub-v173';
+const CACHE_NAME = 'arcade-hub-v175';
 
 const CORE_ASSETS = [
   './',
@@ -22,6 +22,10 @@ const CORE_ASSETS = [
   './games/_shared/canvas.js',
   './games/registry.js',
   './games/ns-stairs/index.js',
+  './games/fruit-slice/index.js',
+  './games/mahjong-merge/index.js',
+  './games/pipe-garden/index.js',
+  './games/temple-drum/index.js',
   './games/chick-home/index.js',
   './games/sheep-count/index.js',
   './games/rubber-band/index.js',
@@ -44,6 +48,9 @@ const CORE_ASSETS = [
   './games/night-mouse/index.js',
   './games/goldfish-scoop/index.js',
   './games/soft-serve/index.js',
+  './games/soft-serve/ink.js',
+  './games/soft-serve/sim.js',
+  './games/soft-serve/view.js',
   './games/snake/index.js',
   './games/brick-breaker/index.js',
   './games/candy-crush/index.js',

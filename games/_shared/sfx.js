@@ -104,6 +104,17 @@ export const sfx = {
   tick() {
     tone(440, 0.03, 'triangle', 0.05);
   },
+  note(freq, duration = 0.15, volume = 0.04) {
+    tone(freq, duration, 'triangle', volume);
+  },
+  drum() {
+    tone(170, 0.18, 'sine', 0.26, 55);
+    noiseBurst(0.05, 0.07);
+  },
+  gong() {
+    tone(523, 0.34, 'triangle', 0.1, 498);
+    tone(1244, 0.2, 'sine', 0.05, 1200);
+  },
   countdown(go = false) {
     tone(go ? 880 : 440, go ? 0.16 : 0.08, 'square', 0.08);
   }
