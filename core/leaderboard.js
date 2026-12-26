@@ -60,6 +60,36 @@ function queuePendingScore(item) {
   }
 }
 
+function readPendingScores() {
+  try {
+    const list = JSON.parse(localStorage.getItem(PENDING_SYNC_KEY) || '[]');
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+}
+
+/** 從待上傳清單移除一筆；每次都重讀清單，上傳途中新加入的紀錄才不會被蓋掉 */
+function removePendingScore(item) {
+  const list = readPendingScores();
+  const same = JSON.stringify(item);
+  const at = list.findIndex((x) => JSON.stringify(x) === same);
+  if (at < 0) return;
+  list.splice(at, 1);
+  try {
+    localStorage.setItem(PENDING_SYNC_KEY, JSON.stringify(list));
+  } catch {
+    // ignore
+  }
+}
+
+/** 同一台裝置可能有很多人玩：待上傳的分數只能記在原本那位玩家名下 */
+function isOwnScore(item, user) {
+  if (item?.uid && item.uid === user.uid) return true;
+  const key = item?.nicknameKey || nicknameToKey(item?.nickname || '');
+  return Boolean(key) && key === nicknameToKey(user.nickname || '');
+}
+
 export const leaderboard = {
   /**
    * 寫入玩家在指定遊戲的分數（同暱稱只保留最高分）
@@ -236,23 +266,10 @@ export const leaderboard = {
 
   async flushPending(user) {
     if (!user || user.mode !== 'cloud') return;
-    let list = [];
-    try {
-      list = JSON.parse(localStorage.getItem(PENDING_SYNC_KEY) || '[]');
-    } catch {
-      return;
-    }
-    if (!list.length) return;
-
-    const remaining = [];
-    for (const item of list) {
-      const res = await this.submitScore(item.gameId, user, item.score, item.meta);
-      if (!res.synced) remaining.push(item);
-    }
-    try {
-      localStorage.setItem(PENDING_SYNC_KEY, JSON.stringify(remaining));
-    } catch {
-      // ignore
+    for (const item of readPendingScores().filter((x) => isOwnScore(x, user))) {
+      // 送不出去時 submitScore 會自己放回清單，所以原本那筆一律拿掉
+      await this.submitScore(item.gameId, user, item.score, item.meta);
+      removePendingScore(item);
     }
   }
 };

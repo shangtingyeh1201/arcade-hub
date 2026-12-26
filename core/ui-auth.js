@@ -288,7 +288,7 @@ export function initAuthUI({ onLoginSuccess }) {
 
     if (isReg) {
       modalTitle.textContent = '建立新玩家帳號';
-      modalSubtitle.textContent = '挑選專屬頭像，開始挑戰 26 款街機小遊戲！';
+      modalSubtitle.textContent = '挑選專屬頭像，開始挑戰各款街機小遊戲！';
       avatarPreview.textContent = selectedAvatar;
       avatarPreview.classList.add('is-register');
       refreshAuthPolicy();

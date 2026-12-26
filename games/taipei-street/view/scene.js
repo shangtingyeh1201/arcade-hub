@@ -440,6 +440,9 @@ export class Scene {
 
   /** 進場前先把周圍區塊建好；onStep 回報進度 */
   async preload(city, onStep) {
+    // 街上蓋到一半的那塊先蓋完，兩塊同時蓋會互相弄亂
+    if (this.task) while (!this.task.next().done);
+    this.task = null;
     const todo = this.wanted(city.player);
     for (let i = 0; i < todo.length; i++) {
       const it = this.job(todo[i]);

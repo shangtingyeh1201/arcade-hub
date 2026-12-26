@@ -220,8 +220,8 @@ export function createSpaceInvadersGame(context) {
       marchFrame ^= 1;
       let hitEdge = false;
       for (const a of aliveAliens) {
-        if (a.diving || a.returning) continue;
-        if ((alienDir > 0 && a.x + 12 >= WIDTH - 14) || (alienDir < 0 && a.x - 12 <= 14)) {
+        // 俯衝中的也用編隊位置判斷，否則全部離隊時編隊會一路移到畫面外
+        if ((alienDir > 0 && a.homeX + 12 >= WIDTH - 14) || (alienDir < 0 && a.homeX - 12 <= 14)) {
           hitEdge = true;
           break;
         }

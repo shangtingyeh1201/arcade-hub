@@ -303,6 +303,8 @@ export function createTetrisGame(context) {
       dropTimer = 0;
       lockTimer = 0;
       lockResets = 0;
+      aiPlan = null;
+      if (collides(current)) finishGame(); // 頂端沒有位置了，和一般出塊一樣算結束
     } else {
       spawnNext();
       holdUsed = true;

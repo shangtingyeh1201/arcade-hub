@@ -152,7 +152,9 @@ export function createNsStairsGame(context) {
       springAnim: 0,
       fragileTimer: 0,
       broken: false,
-      usedGold: false
+      usedGold: false,
+      usedSpring: false,
+      visited: forcedType === 'start'
     };
   }
 
@@ -480,6 +482,13 @@ export function createNsStairsGame(context) {
     }
   }
 
+  /** 上樓梯的加分馬上算進總分，掉下去時才不會漏掉 */
+  function addBonus(points) {
+    bonusScore += points;
+    score = floorCount * 25 + bonusScore;
+    onScore(score);
+  }
+
   function updateUpMode(dt) {
     // Horizontal control
     const moveDir = (input.right ? 1 : 0) - (input.left ? 1 : 0) || pointerDir;
@@ -522,9 +531,13 @@ export function createNsStairsGame(context) {
             pl.springAnim = 1;
             player.vy = -670;
             combo++;
-            bonusScore += 40;
+            // 每個彈簧只加分一次，否則原地彈跳就能無限加分
+            if (!pl.usedSpring) {
+              pl.usedSpring = true;
+              addBonus(40);
+              addFloat('🚀 超級彈跳! +40', player.x, pl.y - 18, '#4ade80', 1.12);
+            }
             spawnParticles(player.x, pl.y, '#4ade80', 14, -100);
-            addFloat('🚀 超級彈跳! +40', player.x, pl.y - 18, '#4ade80', 1.12);
             triggerShake(4, 0.12);
             sfx.powerup();
           } else if (pl.type === 'gold') {
@@ -532,7 +545,7 @@ export function createNsStairsGame(context) {
             combo++;
             if (!pl.usedGold) {
               pl.usedGold = true;
-              bonusScore += 120;
+              addBonus(120);
               spawnParticles(player.x, pl.y, '#facc15', 18, -120);
               addFloat('💎 黃金飛衝! +120', player.x, pl.y - 20, '#facc15', 1.18);
               triggerShake(5, 0.15);
@@ -548,15 +561,17 @@ export function createNsStairsGame(context) {
             } else {
               spawnParticles(player.x, pl.y, '#e2e8f0', 6, -30);
             }
-            if (pl.id !== lastLandedId) {
+            // 連跳只算第一次踩到的平台，在兩塊平台間來回跳不會一直加分
+            if (!pl.visited) {
               combo++;
               if (combo >= 5 && combo % 5 === 0) {
-                bonusScore += 50;
+                addBonus(50);
                 addFloat(`🔥 連跳 x${combo}! +50`, player.x, pl.y - 16, '#fb923c', 1.08);
               }
             }
             sfx.jump();
           }
+          pl.visited = true;
           lastLandedId = pl.id;
           break;
         }

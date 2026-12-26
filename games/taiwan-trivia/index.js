@@ -73,23 +73,23 @@ export function createTaiwanTriviaGame(context) {
     locked = false;
 
     root.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.8rem;color:#94a3b8;">
+      <div class="quiz-head" style="display:flex;justify-content:space-between;align-items:center;font-size:0.8rem;color:#94a3b8;">
         <span style="background:#1e293b;padding:4px 10px;border-radius:999px;color:#fbbf24;font-weight:700;">
           ${q.category} · 第 ${index + 1}/${deck.length} 題
         </span>
         <span>🔥 連對 ${combo} · ⏱️ <strong id="tt-timer-sec" style="color:#f8fafc;">${TIME_PER_Q}s</strong></span>
       </div>
 
-      <div style="height:6px;background:#1e293b;border-radius:999px;overflow:hidden;">
+      <div class="quiz-timer" style="height:6px;background:#1e293b;border-radius:999px;overflow:hidden;">
         <div id="tt-timer-fill" style="width:100%;height:100%;background:#38bdf8;transition:width 0.2s linear;"></div>
       </div>
 
-      <div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:12px;padding:8px 4px;">
-        <div style="font-size:2.4rem;text-align:center;">🧋</div>
+      <div class="quiz-question">
+        <div class="quiz-emoji" style="font-size:2.4rem;text-align:center;">🧋</div>
         <h3 style="margin:0;font-size:1.08rem;line-height:1.5;text-align:center;">${q.question}</h3>
       </div>
 
-      <div id="tt-feedback" style="min-height:88px;font-size:0.82rem;text-align:center;color:#94a3b8;line-height:1.4;"></div>
+      <div id="tt-feedback" class="quiz-feedback"></div>
 
       <div id="tt-options" class="quiz-options">
         ${q.options

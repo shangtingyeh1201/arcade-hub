@@ -45,13 +45,19 @@ export function initLeaderboardModal(games, getCurrentUser) {
   const btnOpen = document.getElementById('btn-open-leaderboard');
   const btnClose = document.getElementById('lb-close');
 
+  // 水族箱在自己的頁面計分，不會有大廳的排行榜，不列進選單
   selectEl.innerHTML = games
+    .filter((g) => !g.externalUrl)
     .map((g) => `<option value="${g.id}">${escapeHtml(g.title)}</option>`)
     .join('');
 
+  let boardSeq = 0; // 快速切換遊戲時，只顯示最後選的那一款
+
   async function loadGameBoard(gameId) {
+    const seq = ++boardSeq;
     listEl.innerHTML = '<li class="lb-empty">載入排行榜中...</li>';
     const rows = await leaderboard.getTop(gameId, 10);
+    if (seq !== boardSeq) return;
     const user = getCurrentUser();
     renderLeaderboardRows(listEl, rows, user?.nickname || '', { canDelete: isAdminUser(user) });
   }
@@ -74,6 +80,10 @@ export function initLeaderboardModal(games, getCurrentUser) {
   btnClose.addEventListener('click', () => {
     sound.playClick();
     close();
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !modal.classList.contains('hidden')) close();
   });
 
   selectEl.addEventListener('change', () => {

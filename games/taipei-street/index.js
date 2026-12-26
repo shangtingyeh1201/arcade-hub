@@ -43,6 +43,10 @@ export function createTaipeiStreetGame(context) {
   let orbit = 0;
   let idle = 0;
   let big = null;
+  let hubPaused = false; // 載入途中也可能被暫停
+  let booting = false;
+  let enterSeq = 0;
+  let loading = Promise.resolve(); // 場景一次只載入一個
   const audio = new StreetAudio();
   const keys = { up: false, down: false, left: false, right: false, run: false, hand: false, jump: false };
   const stick = { x: 0, y: 0 };
@@ -83,6 +87,8 @@ export function createTaipeiStreetGame(context) {
 
   // ==================== 載入 ====================
   async function boot() {
+    if (booting) return; // 載入途中按重新開始時沿用同一次載入，避免疊出多套介面
+    booting = true;
     try {
       const [{ graph, scenery, shops, metro }, { Scene }] = await Promise.all([loadCity(loadScenery), import('./view/scene.js')]);
       if (dead) return;
@@ -105,6 +111,8 @@ export function createTaipeiStreetGame(context) {
       await enter('menu');
     } catch (err) {
       if (!dead) fail(err);
+    } finally {
+      booting = false;
     }
   }
 
@@ -124,10 +132,19 @@ export function createTaipeiStreetGame(context) {
   }
 
   /** 建立城市並把周圍街景準備好，再切換到選單或遊戲 */
-  async function enter(next) {
+  function enter(next) {
+    const seq = ++enterSeq;
+    // 載入途中又按重新開始：等前一次收尾再載入，同一塊街景才不會蓋兩次
+    loading = loading.catch(() => {}).then(() => prepare(next, seq));
+    return loading;
+  }
+
+  async function prepare(next, seq) {
+    const stale = () => dead || seq !== enterSeq; // 又重新開始了，這一次作廢
+    if (stale()) return;
     show('load');
     await stage('正在蓋房子', 0.55);
-    if (dead) return;
+    if (stale()) return;
     scene.quality(!touch && pick.quality === 'high');
     city = new City({
       ...net,
@@ -140,10 +157,11 @@ export function createTaipeiStreetGame(context) {
       clock: next === 'menu' ? 16.4 * 60 : pick.mode === 'day' ? DAY.start : 15 * 60
     });
     await scene.preload(city, (p) => progress('正在蓋房子', 0.55 + p * 0.3));
-    if (dead) return;
+    if (stale()) return;
     if (!scene.warmed) await stage('正在點亮街燈', 0.9);
+    if (stale()) return;
     await scene.warm(city);
-    if (dead) return;
+    if (stale()) return;
     hud.clear();
     orbit = 0;
     release();
@@ -151,9 +169,10 @@ export function createTaipeiStreetGame(context) {
     else {
       show('play');
       hud.toast(city.mode === 'day' ? '22:00 前盡量賺錢！' : '隨意逛逛吧', 'big', 2.4);
-      if (!touch) lock();
+      if (!touch && !hubPaused) lock();
     }
     loop.start();
+    if (hubPaused) loop.pause();
   }
 
   // ==================== 選單 ====================
@@ -352,10 +371,14 @@ export function createTaipeiStreetGame(context) {
   async function ride(st) {
     closeMap();
     if (!city.travel(st.id)) return;
+    const seq = enterSeq;
     show('load');
     await stage(`列車開往${st.name}`, 0.1);
-    await scene.preload(city, (p) => progress(`列車開往${st.name}`, 0.1 + p * 0.9));
-    if (dead) return;
+    if (dead || seq !== enterSeq) return;
+    const arrive = scene.preload(city, (p) => progress(`列車開往${st.name}`, 0.1 + p * 0.9));
+    loading = loading.catch(() => {}).then(() => arrive);
+    await arrive;
+    if (dead || seq !== enterSeq) return;
     show('play');
   }
 
@@ -733,10 +756,12 @@ export function createTaipeiStreetGame(context) {
   return {
     start() {
       root.classList?.remove('paused');
-      if (!net) boot();
+      hubPaused = false;
+      if (!scene || !hud) boot();
       else enter('menu').catch(fail);
     },
     pause() {
+      hubPaused = true;
       root.classList?.add('paused');
       release();
       unlock();
@@ -744,6 +769,7 @@ export function createTaipeiStreetGame(context) {
       audio.stop();
     },
     resume() {
+      hubPaused = false;
       root.classList?.remove('paused');
       if (mode === 'play' || mode === 'map') audio.start();
       loop.resume();

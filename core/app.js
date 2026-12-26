@@ -82,6 +82,7 @@ let searchQuery = '';
 let isPaused = false;
 let isGameOver = false;
 let deferredInstallPrompt = null;
+let overSeq = 0; // 排行榜結果只給最近一次結束的那一局
 
 // 圖示定義在 index.html 的 SVG symbol
 const icon = (name, cls = '') =>
@@ -426,7 +427,9 @@ async function launchGame(gameMeta) {
   gameoverOverlay.classList.add('hidden');
 
   configureMobileControls(gameMeta.controls || 'none');
-  orientationManager.lock(gameMeta.orientation || 'any');
+  const turned = orientationManager.lock(gameMeta.orientation || 'any');
+
+  markInGame();
 
   gameContainer.innerHTML = '';
 
@@ -451,6 +454,8 @@ async function launchGame(gameMeta) {
 
     sound.playGameOver();
     gameoverOverlay.classList.remove('hidden');
+    startOverGuard();
+    const overToken = ++overSeq;
 
     // 提交分數至雲端/本機獨立排行榜並刷新 Top 10
     const user = authService.getCurrentUser();
@@ -459,6 +464,7 @@ async function launchGame(gameMeta) {
       await leaderboard.submitScore(gameMeta.id, user, safeScore, metaText);
     }
     const topRows = await leaderboard.getTop(gameMeta.id, 10);
+    if (overToken !== overSeq) return; // 已經是下一局或別款遊戲的結束畫面
     renderLeaderboardRows(gameoverLbList, topRows, user?.nickname || '');
   };
 
@@ -501,6 +507,11 @@ async function launchGame(gameMeta) {
   activeGameInstance = instance;
   activeGameInstance.start();
 
+  // 方向鎖定有結果後再檢查一次：太早檢查時遊戲還沒建立，旋轉提示不會出現
+  turned.then(() => setTimeout(() => {
+    if (activeGameInstance === instance) orientationManager.check();
+  }, 300));
+
   // RWD: 確保所有遊戲（含既有未用 createRetroCanvas 的遊戲）皆能等比例撐滿舞台
   const mountedCanvas = gameContainer.querySelector('canvas');
   if (mountedCanvas) {
@@ -524,6 +535,7 @@ function pauseGame() {
   deliveredKeys.clear(); // 繼續遊戲時仍按住的按鍵可重新生效
   activeGameInstance.pause();
   pauseOverlay.classList.remove('hidden');
+  focusButton(btnResume);
 }
 
 function resumeGame() {
@@ -538,6 +550,7 @@ function restartGame() {
   if (!activeGameMeta || !activeGameInstance) return;
   isPaused = false;
   isGameOver = false;
+  endOverGuard();
   pauseOverlay.classList.add('hidden');
   gameoverOverlay.classList.add('hidden');
 
@@ -549,6 +562,9 @@ function restartGame() {
 
 function teardownActiveGame() {
   deliveredKeys.clear();
+  isPaused = false;
+  isGameOver = false;
+  endOverGuard();
   launchSeq++; // 讓尚在載入中的遊戲作廢
   if (activeGameInstance) {
     try {
@@ -578,7 +594,82 @@ function returnToLobby() {
   document.body.classList.remove('in-game');
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#141b2d');
 
+  // 用畫面上的按鈕離開時，把進遊戲那一筆瀏覽紀錄也退掉
+  if (history.state?.inGame) {
+    ownBack = true;
+    setTimeout(() => { ownBack = false; }, 800);
+    history.back();
+  }
+
   renderLobby();
+}
+
+// 手機的返回鍵先回大廳，不要直接離開網站：進遊戲時多留一筆瀏覽紀錄
+let ownBack = false;
+
+function markInGame() {
+  if (!history.state?.inGame) history.pushState({ inGame: true }, '');
+}
+
+window.addEventListener('popstate', () => {
+  if (ownBack) {
+    ownBack = false;
+    if (activeGameMeta) markInGame(); // 退回完成前又開了別款遊戲
+  } else if (activeGameMeta) {
+    returnToLobby();
+  }
+});
+
+// ==================== 暫停／結束畫面 ====================
+// 結束畫面剛跳出來時，手指可能還在連點：停手一下按鈕才生效，避免誤按把成績關掉
+const OVER_GUARD_MIN = 700;
+const OVER_GUARD_QUIET = 450;
+const OVER_GUARD_MAX = 3000;
+let overGuard = null; // { opened, timer }
+
+function startOverGuard() {
+  endOverGuard();
+  overGuard = { opened: performance.now(), timer: 0 };
+  gameoverOverlay.classList.add('just-opened');
+  extendOverGuard();
+}
+
+function extendOverGuard() {
+  if (!overGuard) return;
+  clearTimeout(overGuard.timer);
+  const now = performance.now();
+  const { opened } = overGuard;
+  const ready = Math.min(opened + OVER_GUARD_MAX, Math.max(opened + OVER_GUARD_MIN, now + OVER_GUARD_QUIET));
+  overGuard.timer = setTimeout(endOverGuard, Math.max(0, ready - now));
+}
+
+function endOverGuard() {
+  if (!overGuard) return;
+  clearTimeout(overGuard.timer);
+  overGuard = null;
+  gameoverOverlay.classList.remove('just-opened');
+  if (isGameOver) focusButton(btnPlayAgain);
+}
+
+gameoverOverlay.addEventListener('pointerdown', extendOverGuard);
+
+function focusButton(btn) {
+  btn.focus({ preventScroll: true });
+}
+
+/** 目前蓋在遊戲上的畫面，沒有就是 null */
+function openPanel() {
+  if (!orientationOverlay.classList.contains('hidden')) return orientationOverlay;
+  if (isPaused) return pauseOverlay;
+  return isGameOver ? gameoverOverlay : null;
+}
+
+/** Tab 只在這個畫面的按鈕之間移動，不會跑到後面 */
+function moveFocusInside(panel, back) {
+  const buttons = [...panel.querySelectorAll('button')].filter((b) => b.offsetWidth > 0);
+  if (!buttons.length) return;
+  const at = buttons.indexOf(document.activeElement);
+  buttons[at < 0 ? 0 : (at + (back ? buttons.length - 1 : 1)) % buttons.length].focus();
 }
 
 // ==================== Unified Input Bridge ====================
@@ -604,22 +695,42 @@ const KEY_TO_ACTION = {
 
 // 已送進遊戲的按鍵；長按產生的重複事件不再送出，避免連續硬降、連續放料等誤觸
 const deliveredKeys = new Set();
+// 在暫停／結束畫面按下、還沒放開的鍵：回到遊戲後先忽略，避免按 Enter 繼續時順便觸發動作
+const panelKeys = new Set();
 
 window.addEventListener('keydown', (e) => {
   if (!activeGameInstance) return;
 
   if (e.code === 'Escape' || e.code === 'KeyP') {
     e.preventDefault();
+    if (e.repeat) return; // 按住不放時不要一直切換
     if (isPaused) resumeGame();
     else pauseGame();
     return;
   }
 
   const action = KEY_TO_ACTION[e.code];
+  const panel = openPanel();
+  if (panel) {
+    // 暫停或結束畫面開著：鍵盤交給畫面上的按鈕
+    if (e.code === 'Tab') {
+      e.preventDefault();
+      moveFocusInside(panel, e.shiftKey);
+    } else if (action === 'action') {
+      if (e.repeat || overGuard) {
+        e.preventDefault();
+        extendOverGuard();
+      } else {
+        panelKeys.add(e.code);
+      }
+    }
+    return;
+  }
+
   if (action) {
     e.preventDefault();
+    if (panelKeys.has(e.code)) return;
     if (e.repeat && deliveredKeys.has(e.code)) return;
-    if (isPaused || isGameOver) return;
     deliveredKeys.add(e.code);
     dispatchGameInput(action, true);
   }
@@ -627,12 +738,21 @@ window.addEventListener('keydown', (e) => {
 
 window.addEventListener('keyup', (e) => {
   deliveredKeys.delete(e.code);
-  if (!activeGameInstance) return;
+  panelKeys.delete(e.code);
+  if (!activeGameInstance || openPanel()) return; // 按鈕要收得到空白鍵放開
   const action = KEY_TO_ACTION[e.code];
   if (action) {
     e.preventDefault();
     dispatchGameInput(action, false);
   }
+});
+
+// 切到別的視窗後收不到放開按鍵的通知，先全部放開，避免角色自己一直走
+window.addEventListener('blur', () => {
+  const held = [...deliveredKeys];
+  deliveredKeys.clear();
+  panelKeys.clear();
+  for (const code of held) dispatchGameInput(KEY_TO_ACTION[code], false);
 });
 
 // 虛擬按鍵（支援多指同時按住不脫手 + 十字鍵拇指滑動切換方向）
@@ -780,6 +900,10 @@ document.addEventListener('visibilitychange', () => {
 orientationManager.init((mismatch, required) => {
   if (!activeGameInstance || !mismatch) {
     orientationOverlay.classList.add('hidden');
+    if (isPaused && pauseOverlay.classList.contains('hidden')) {
+      pauseOverlay.classList.remove('hidden'); // 轉回來後由玩家自己按「繼續遊戲」
+      focusButton(btnResume);
+    }
     return;
   }
   orientationTitle.textContent = required === 'landscape' ? '請將手機轉為橫向' : '請將手機轉為直向';
@@ -788,10 +912,13 @@ orientationManager.init((mismatch, required) => {
       ? '這款遊戲針對橫向螢幕設計，旋轉後體驗更佳。'
       : '這款遊戲針對直向螢幕設計，旋轉後體驗更佳。';
   orientationOverlay.classList.remove('hidden');
+  pauseGame(); // 提示擋住畫面時，遊戲時間不能繼續走
+  pauseOverlay.classList.add('hidden');
 });
 
 btnDismissOrientation.addEventListener('click', () => {
   orientationManager.dismissOverlay();
+  resumeGame();
 });
 
 // ==================== HUD & Overlay Events ====================

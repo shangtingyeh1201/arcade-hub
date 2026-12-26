@@ -61,35 +61,36 @@ export class ChunkBuilder {
       if (s.elev) this.deck(m, s);
       else if (!s.tunnel) this.street(m, s);
       if (++i % 2 === 0) yield;
-      this.bind(cell);
+      this.bind(cell, m.sheet);
     }
     for (const w of this.walks.get(cell.k) || []) this.zebra(m.mark, w);
     for (const h of this.hooks.get(cell.k) || []) this.hookBox(m.mark, h);
     for (const p of cell.piers) this.pier(m.plain, p, p.z, p.hw, 1.3);
     for (const q of gantries) this.overhead(m, q);
     yield;
-    this.bind(cell);
+    this.bind(cell, m.sheet);
     if (rail) {
       for (const step of this.metro.build(this, m, rail)) {
         yield step;
-        this.bind(cell);
+        this.bind(cell, m.sheet);
       }
     }
     for (const lot of cell.lots) {
       this.house(m, walls[lot.style], lot);
       if (++i % 12 === 0) {
         yield;
-        this.bind(cell);
+        this.bind(cell, m.sheet);
       }
     }
     for (const o of cell.osm) this.tower(m, walls, o);
     return { ...m, walls };
   }
 
-  /** 多個 build 可能交錯執行，每次回來都重設原點 */
-  bind(cell) {
+  /** 多個 build 可能交錯執行，每次回來都重設原點和這一塊自己的招牌表 */
+  bind(cell, sheet) {
     this.ox = cell.x;
     this.oy = cell.y;
+    this.sheet = sheet;
   }
 
   /** 平面座標 → 區塊內的 three.js 座標 */

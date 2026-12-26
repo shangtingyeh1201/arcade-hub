@@ -39,6 +39,9 @@ export const orientationManager = {
     window.addEventListener('orientationchange', checkMismatch);
   },
 
+  /** 重新檢查目前方向（遊戲建立完成後由大廳呼叫） */
+  check: checkMismatch,
+
   async lock(orientation = 'any') {
     requiredOrientation = orientation;
     dismissedForSession = false;

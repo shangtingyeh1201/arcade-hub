@@ -742,6 +742,8 @@ input {
 }
 
 .game-hud {
+  position: relative;
+  z-index: 31; /* 暫停時工具列仍可使用 */
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
@@ -833,7 +835,7 @@ input {
 }
 
 .game-stage-wrapper {
-  position: relative;
+  /* 不設定位：暫停與結束畫面才能蓋住整個遊戲區（含虛擬按鍵），小手機也放得下 */
   flex: 1;
   min-height: 0;
   display: flex;
@@ -898,15 +900,76 @@ input {
   height: auto;
 }
 
+.quiz-question {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+}
+
+.quiz-feedback {
+  min-height: 86px;
+  color: #94a3b8;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  text-align: center;
+}
+
 .quiz-options {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
 }
 
-@media (max-width: 360px) {
+/* 矮螢幕：縮小圖片和留白，四個答案才不會被切到畫面外 */
+@media (max-height: 700px) {
+  .quiz-root {
+    gap: 6px;
+    padding: 8px 10px;
+  }
+  .quiz-question {
+    gap: 6px;
+  }
+  .quiz-question svg {
+    max-height: 104px;
+  }
+  .quiz-emoji {
+    display: none;
+  }
+  .quiz-feedback {
+    min-height: 72px;
+  }
+  .quiz-options button {
+    padding: 8px !important;
+  }
+}
+
+/* 手機橫放：題目在左、答案在右 */
+@media (max-height: 500px) and (orientation: landscape) {
+  .quiz-root {
+    max-width: 760px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto auto 1fr auto;
+    column-gap: 16px;
+  }
+  .quiz-head,
+  .quiz-timer {
+    grid-column: 1 / -1;
+  }
+  .quiz-question {
+    grid-column: 1;
+    grid-row: 3 / 5;
+  }
   .quiz-options {
-    grid-template-columns: 1fr;
+    grid-column: 2;
+    grid-row: 3;
+    align-content: center;
+  }
+  .quiz-feedback {
+    grid-column: 2;
+    grid-row: 4;
   }
 }
 
@@ -1046,18 +1109,28 @@ input {
   }
   .game-hud {
     grid-template-columns: auto minmax(0, 1fr) auto;
-    padding: 8px 8px 6px;
+    padding: 5px 8px 3px;
     gap: 6px;
   }
   .game-hud > .hud-btn span {
     display: none;
   }
+  /* 分數位數多時自動折成兩行；高度先留好，遊戲畫面才不會跳動 */
+  .hud-center {
+    min-height: 45px;
+    justify-content: center;
+    gap: 0;
+  }
   .hud-title {
     font-size: 0.84rem;
+    line-height: 1.25;
   }
   .hud-scores {
-    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0 8px;
     font-size: 0.74rem;
+    line-height: 1.15;
   }
   .hud-scores strong {
     font-size: 0.8rem;
@@ -1077,6 +1150,13 @@ input {
   }
   .game-stage-wrapper {
     padding: 4px;
+  }
+}
+
+@media (max-width: 340px) {
+  /* 放不下分數時收起重新開始，暫停畫面裡也有 */
+  #btn-restart-hud {
+    display: none;
   }
 }
 
@@ -1164,7 +1244,7 @@ input {
 .overlay-card {
   width: 100%;
   max-width: 340px;
-  max-height: 92dvh;
+  max-height: min(92dvh, 100%);
   overflow-y: auto;
   background: var(--bg-elevated);
   border-radius: 24px;
@@ -1175,6 +1255,96 @@ input {
 
 .overlay-card-wide {
   max-width: 400px;
+}
+
+#game-view .overlay {
+  padding: calc(var(--safe-top) + 68px) 16px calc(var(--safe-bottom) + 12px);
+}
+
+/* 結束畫面：位置不夠時只縮短排行榜，「再玩一次」和「返回大廳」一直看得到 */
+#gameover-overlay .overlay-card {
+  display: flex;
+  flex-direction: column;
+}
+
+#gameover-overlay .overlay-card > * {
+  flex-shrink: 0;
+}
+
+#gameover-overlay .new-record-badge {
+  align-self: center;
+}
+
+#gameover-overlay .gameover-lb-box {
+  flex-shrink: 1;
+  min-height: 86px;
+  margin-bottom: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+#gameover-overlay .lb-list {
+  min-height: 0;
+}
+
+/* 很矮的手機：省下標題，按鈕才不用捲動 */
+@media (max-height: 600px) and (max-width: 520px) {
+  #gameover-overlay h2 {
+    display: none;
+  }
+}
+
+/* 窄螢幕：七位數的分數不要斷成兩行 */
+@media (max-width: 380px) {
+  #gameover-overlay .score-box:first-child strong {
+    font-size: 1.4rem;
+  }
+}
+
+@media (max-width: 520px) {
+  #game-view .overlay {
+    padding: calc(var(--safe-top) + 60px) 12px calc(var(--safe-bottom) + 10px);
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  #game-view .overlay {
+    padding: calc(var(--safe-top) + 52px) 16px calc(var(--safe-bottom) + 6px);
+  }
+  #game-view .overlay-card {
+    max-width: 520px;
+    padding: 12px 18px;
+  }
+  #game-view .overlay-actions {
+    flex-direction: row;
+    margin-top: 8px;
+  }
+  #game-view .overlay-actions button {
+    min-height: 42px;
+  }
+  #gameover-overlay h2 {
+    display: none;
+  }
+  #gameover-overlay .new-record-badge {
+    margin-bottom: 6px;
+    padding: 3px 14px;
+  }
+  #gameover-overlay .score-summary {
+    margin: 0 0 8px;
+  }
+  #gameover-overlay .score-box {
+    padding: 8px 14px;
+  }
+  #gameover-overlay .overlay-desc {
+    margin-bottom: 8px;
+  }
+}
+
+/* 加到主畫面當 App 開時，工具列比較高 */
+@media (display-mode: standalone) {
+  #game-view .overlay {
+    padding-top: calc(var(--safe-top) + 78px);
+  }
 }
 
 .overlay-card h2 {
@@ -1242,6 +1412,13 @@ input {
   flex-direction: column;
   gap: 8px;
   margin-top: 10px;
+  transition: opacity 0.2s ease;
+}
+
+/* 結束畫面剛出現的片刻先不收點擊，避免連點誤觸 */
+.just-opened .overlay-actions {
+  opacity: 0.35;
+  pointer-events: none;
 }
 
 .btn-primary,

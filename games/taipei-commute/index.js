@@ -50,6 +50,7 @@ export function createTaipeiCommuteGame(context) {
   let busy = null;
   let scoreTimer = 0;
   let snapCam = true;
+  let hubPaused = false; // 下載道路的途中也可能被暫停
   const input = { up: false, down: false, left: false, right: false };
   const audio = new CommuteAudio();
 
@@ -385,6 +386,7 @@ export function createTaipeiCommuteGame(context) {
     layout();
     hud.toast(`${hhmm(world.clock)} 出發，09:00 前打卡`, '', 3);
     loop.start();
+    if (hubPaused) loop.pause();
   }
 
   function onEvent(kind, d) {
@@ -578,14 +580,17 @@ export function createTaipeiCommuteGame(context) {
 
   return {
     start() {
+      hubPaused = false;
       openMenu();
     },
     pause() {
+      hubPaused = true;
       release();
       loop.pause();
       audio.stop();
     },
     resume() {
+      hubPaused = false;
       if (mode !== 'ride') return;
       audio.start();
       loop.resume();

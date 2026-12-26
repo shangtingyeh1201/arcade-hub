@@ -109,18 +109,18 @@ export function createTaiwanShopGuessGame(context) {
     locked = false;
 
     root.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.8rem;color:#94a3b8;">
+      <div class="quiz-head" style="display:flex;justify-content:space-between;align-items:center;font-size:0.8rem;color:#94a3b8;">
         <span style="background:#1e293b;padding:4px 10px;border-radius:999px;color:#fbbf24;font-weight:700;">
           看圖猜店家 · 第 ${index + 1}/${deck.length} 題
         </span>
         <span>🔥 連對 ${combo} · ⏱️ <strong id="ts-timer-sec" style="color:#f8fafc;">${TIME_PER_Q}s</strong></span>
       </div>
 
-      <div style="height:6px;background:#1e293b;border-radius:999px;overflow:hidden;">
+      <div class="quiz-timer" style="height:6px;background:#1e293b;border-radius:999px;overflow:hidden;">
         <div id="ts-timer-fill" style="width:100%;height:100%;background:#38bdf8;transition:width 0.2s linear;"></div>
       </div>
 
-      <div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:10px;">
+      <div class="quiz-question">
         <div id="ts-svg-wrap"></div>
         <div id="ts-shop-hint" style="font-size:0.78rem;color:#38bdf8;text-align:center;"></div>
         <button id="ts-reveal-btn" type="button" style="align-self:center;border:1px solid rgba(148,163,184,0.3);background:#1e293b;color:#e2e8f0;border-radius:8px;padding:4px 10px;font-size:0.75rem;cursor:pointer;">
@@ -129,7 +129,7 @@ export function createTaiwanShopGuessGame(context) {
         <h3 style="margin:0;font-size:0.98rem;line-height:1.4;text-align:center;">請問這個招牌配色與幾何特徵是哪一家店？</h3>
       </div>
 
-      <div id="ts-feedback" style="min-height:84px;font-size:0.8rem;text-align:center;color:#94a3b8;"></div>
+      <div id="ts-feedback" class="quiz-feedback"></div>
 
       <div id="ts-options" class="quiz-options">
         ${shop.options
