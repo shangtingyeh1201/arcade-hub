@@ -1,4 +1,4 @@
-const CACHE_NAME = 'arcade-hub-v175';
+const CACHE_NAME = 'arcade-hub-v176';
 
 const CORE_ASSETS = [
   './',
@@ -22,6 +22,9 @@ const CORE_ASSETS = [
   './games/_shared/canvas.js',
   './games/registry.js',
   './games/ns-stairs/index.js',
+  './games/minesweeper/index.js',
+  './games/minesweeper/logic.js',
+  './games/minesweeper/view.js',
   './games/fruit-slice/index.js',
   './games/mahjong-merge/index.js',
   './games/pipe-garden/index.js',

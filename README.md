@@ -2,7 +2,7 @@
 
 這是一個零建置依賴（純 HTML5 / CSS / ES Modules）的 **PWA 小遊戲大廳**，串接 **Firebase Authentication + Firestore 雲端排行榜**（離線時自動降級為本機模式），可直接部署到 GitHub Pages 並在手機／電腦上遊玩。
 
-## 收錄遊戲（共 46 款）
+## 收錄遊戲（共 47 款）
 
 - **🕹️ 紅白機經典**
   - 🪜 小朋友上下樓梯 (`ns-stairs`)
@@ -16,6 +16,7 @@
   - 🐍 霓虹貪食蛇 (`snake`)
   - 🧱 霓虹打磚塊 (`brick-breaker`)
 - **🍬 休閒小品**
+  - 💣 踩地雷 高級版 (`minesweeper`)
   - 🀄 麻將合合樂 (`mahjong-merge`)
   - 🚰 水管接接樂 (`pipe-garden`)
   - 🐑 睡前數羊 (`sheep-count`)

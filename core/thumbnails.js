@@ -26,6 +26,30 @@ const star = (x, y, s, color) => {
 };
 
 const THUMB_SCENES = {
+  'minesweeper': `
+    <rect width="320" height="180" fill="#241a5c"/>
+    ${['##1..1##', '#F2..2F#', '##3..3##', '#F2..2##', '##1..1##']
+      .map((row, r) =>
+        [...row]
+          .map((c, k) => {
+            const x = k * 40;
+            const y = r * 40 - 10;
+            if (c === '#' || c === 'F') {
+              return `<rect x="${x + 1}" y="${y + 1}" width="38" height="38" rx="7" fill="#40239a"/><rect x="${x + 1}" y="${y + 1}" width="38" height="34" rx="7" fill="${(k + r) % 2 ? '#7d58f0' : '#7350e8'}"/><rect x="${x + 6}" y="${y + 4}" width="28" height="5" rx="2.5" fill="#fff" opacity="0.4"/>${c === 'F' ? `<path d="M${x + 15} ${y + 30}V${y + 8}" stroke="#fff4d0" stroke-width="3.5" stroke-linecap="round"/><path d="M${x + 16} ${y + 7}q10 0 17 7q-8 5-17 7z" fill="#ff3348"/>` : ''}`;
+            }
+            const floor = `<rect x="${x}" y="${y}" width="40" height="40" fill="${(k + r) % 2 ? '#ebe3d0' : '#f7f1e2'}"/>`;
+            return c === '.' ? floor : `${floor}<text x="${x + 20}" y="${y + 31}" font-size="31" font-weight="900" text-anchor="middle" fill="${['', '#1d5fe0', '#137a38', '#d92a1c'][c]}">${c}</text>`;
+          })
+          .join('')
+      )
+      .join('')}
+    <polygon points="${Array.from({ length: 28 }, (_, i) => {
+      const a = (i * Math.PI) / 14 - Math.PI / 2;
+      const r = i % 2 ? 56 : 78;
+      return `${(160 + Math.cos(a) * r).toFixed(1)},${(90 + Math.sin(a) * r).toFixed(1)}`;
+    }).join(' ')}" fill="#ff8a3c" stroke="#fff" stroke-width="4" stroke-linejoin="round"/><circle cx="160" cy="90" r="50" fill="#ffd45c"/>
+    <path d="M160 36v108M106 90h108M122 52l76 76M198 52l-76 76" stroke="#12162a" stroke-width="11" stroke-linecap="round"/><circle cx="160" cy="90" r="37" fill="#12162a"/><circle cx="154" cy="84" r="27" fill="#2c3456"/><circle cx="150" cy="79" r="17" fill="#4a5583"/><ellipse cx="145" cy="73" rx="9" ry="5.5" fill="#fff" transform="rotate(-38 145 73)"/>
+  `,
   'fruit-slice': `
     <rect width="320" height="180" fill="#84522f"/><path d="M0 45h320v45H0zM0 135h320v45H0z" fill="#7a4a2a"/><path d="M0 43h320v3H0zM0 89h320v3H0zM0 134h320v3H0z" fill="#5f381e"/>
     <g fill="#ff4d5a" opacity="0.4"><circle cx="150" cy="98" r="44"/><circle cx="92" cy="122" r="7"/><circle cx="214" cy="60" r="8"/><circle cx="206" cy="136" r="6"/></g>

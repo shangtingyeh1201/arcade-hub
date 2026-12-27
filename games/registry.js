@@ -32,6 +32,21 @@ export const GAMES = [
     hint: '點擊魚缸餵魚與收取寶石，支援雲端存檔、好友拜訪偷魚、魚市場寄售與愛心一番賞！'
   },
   {
+    id: 'minesweeper',
+    title: '踩地雷 高級版',
+    category: 'casual',
+    hot: true,
+    description: '30×16 的大盤面藏了 99 顆地雷！每一盤都推得出來、不用猜，卡住還有提示教你怎麼推，越快過關分數越高！',
+    icon: '💣',
+    theme: 'linear-gradient(135deg, #4a2fb0, #ffd45c)',
+    orientation: 'any',
+    controls: 'none',
+    nativeGestures: true,
+    hint: '左鍵翻開、右鍵插旗，點數字會自動翻開或插旗。踩到 3 次地雷就結束，安全的格子全部翻開就過關，越快分數越高。（鍵盤：方向鍵、空白鍵，F 插旗、H 提示）',
+    touchHint: '點一下翻開，長按插旗，點數字會自動翻開或插旗。可以拖曳和雙指縮放。踩到 3 次地雷就結束，越快過關分數越高。',
+    load: () => import('./minesweeper/index.js').then((m) => m.createMinesweeperGame)
+  },
+  {
     id: 'fruit-slice',
     title: '水果切切樂',
     category: 'reflex',
