@@ -67,6 +67,32 @@ function noiseBurst(duration = 0.14, volume = 0.1, delay = 0) {
   src.start(now);
 }
 
+let noiseBuf = null;
+
+/** 跟 noiseBurst 很像，但是共用同一段雜訊，連續放很多次也不會卡 */
+function hiss(duration, volume, delay = 0) {
+  const ctx = getCtx();
+  if (!ctx) return;
+  if (!noiseBuf || noiseBuf.sampleRate !== ctx.sampleRate) {
+    noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const data = noiseBuf.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  }
+  const src = ctx.createBufferSource();
+  src.buffer = noiseBuf;
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.value = 1200;
+  const gain = ctx.createGain();
+  const now = ctx.currentTime + delay;
+  gain.gain.setValueAtTime(volume, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+  src.connect(filter);
+  filter.connect(gain);
+  gain.connect(ctx.destination);
+  src.start(now, Math.random() * 0.2, duration);
+}
+
 export const sfx = {
   blip() {
     tone(660, 0.045, 'square', 0.06);
@@ -114,6 +140,18 @@ export const sfx = {
   gong() {
     tone(523, 0.34, 'triangle', 0.1, 498);
     tone(1244, 0.2, 'sine', 0.05, 1200);
+  },
+  /** 煙火爆開：低沉的一聲，後面跟著細細的劈啪聲 */
+  boom(size = 1) {
+    tone(118 + 30 * (1 - size), 0.26 + 0.14 * size, 'sine', 0.11 + 0.1 * size, 38);
+    hiss(0.16 + 0.2 * size, 0.05 + 0.06 * size);
+    for (let i = 0; i < 3; i++) tone(1500 + Math.random() * 1500, 0.025, 'square', 0.012, null, 0.16 + i * 0.05 + Math.random() * 0.04);
+  },
+  /** 全場歡呼：幾陣長短不同的掌聲疊在一起，再加上口哨 */
+  cheer() {
+    for (let i = 0; i < 6; i++) hiss(0.42 + Math.random() * 0.3, 0.05, i * 0.13);
+    tone(1500, 0.16, 'sine', 0.035, 2300, 0.12);
+    tone(2300, 0.2, 'sine', 0.035, 1500, 0.3);
   },
   countdown(go = false) {
     tone(go ? 880 : 440, go ? 0.16 : 0.08, 'square', 0.08);

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'arcade-hub-v178';
+const CACHE_NAME = 'arcade-hub-v179';
 
 const CORE_ASSETS = [
   './',
@@ -20,8 +20,21 @@ const CORE_ASSETS = [
   './games/_shared/sfx.js',
   './games/_shared/loop.js',
   './games/_shared/canvas.js',
+  './games/_shared/label.js',
   './games/registry.js',
   './games/ns-stairs/index.js',
+  './games/new-year-fireworks/index.js',
+  './games/new-year-fireworks/city.js',
+  './games/home-run/index.js',
+  './games/home-run/flight.js',
+  './games/home-run/players.js',
+  './games/home-run/stadium.js',
+  './games/billiards/index.js',
+  './games/billiards/physics.js',
+  './games/billiards/balls.js',
+  './games/snack-link/index.js',
+  './games/snack-link/art.js',
+  './games/snack-link/market.js',
   './games/minesweeper/index.js',
   './games/minesweeper/logic.js',
   './games/minesweeper/view.js',
