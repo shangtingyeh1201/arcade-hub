@@ -332,6 +332,21 @@ export const GAMES = [
     load: () => import('./pancake-cut/index.js').then((m) => m.createPancakeCutGame)
   },
   {
+    id: 'xinhai-tunnel',
+    title: '辛亥隧道：無盡的出口',
+    category: 'trivia',
+    hot: true,
+    description: '3D 恐怖解謎！深夜騎車進隧道，車子拋錨、路走不完，靠後照鏡和積水裡的倒影找出真正的出口，共有 3 種結局。',
+    icon: '🚇',
+    theme: 'linear-gradient(135deg, #14100c, #c8701a)',
+    orientation: 'any',
+    controls: 'none',
+    nativeGestures: true,
+    hint: 'WASD 移動、滑鼠看四周，E 互動、F 手電筒、V 切換視角、Tab 道具、H 提示，Shift 快走。含黑暗、閃光與驚嚇畫面，設定裡可改溫和模式。',
+    touchHint: '左下搖桿移動，右半邊滑動看四周，靠近物件會出現互動按鈕。含黑暗、閃光與驚嚇畫面，設定裡可改溫和模式。',
+    load: () => import('./xinhai-tunnel/index.js').then((m) => m.createXinhaiTunnelGame)
+  },
+  {
     id: 'night-elevator',
     title: '深夜電梯守則',
     category: 'trivia',

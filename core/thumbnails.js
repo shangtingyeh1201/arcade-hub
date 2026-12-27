@@ -26,6 +26,36 @@ const star = (x, y, s, color) => {
 };
 
 const THUMB_SCENES = {
+  'xinhai-tunnel': `
+    <defs>
+      <radialGradient id="xt" cx=".5" cy=".62" r=".75"><stop offset="0" stop-color="#e08a35"/><stop offset=".22" stop-color="#8a4a18"/><stop offset=".6" stop-color="#2c190c"/><stop offset="1" stop-color="#0b0705"/></radialGradient>
+      <linearGradient id="xr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7a431a"/><stop offset=".35" stop-color="#2a1a10"/><stop offset="1" stop-color="#0d0a08"/></linearGradient>
+    </defs>
+    <rect width="320" height="180" fill="url(#xt)"/>
+    ${[150, 112, 80, 54, 34]
+      .map((r, i) => `<path d="M${160 - r} 180V${112 - r * 0.12}A${r} ${r * 0.92} 0 0 1 ${160 + r} ${112 - r * 0.12}V180" fill="none" stroke="#0a0604" stroke-width="${7 - i}" opacity="${0.6 - i * 0.07}"/>`)
+      .join('')}
+    <path d="M0 180L146 108h28L320 180z" fill="url(#xr)"/>
+    <path d="M0 160L142 106h4L22 180H0zM320 160L178 106h-4L298 180h22z" fill="#54341d"/>
+    <path d="M157 112h2l-9 68h-8zM161 112h2l15 68h-8z" fill="#e7b25a" opacity=".8"/>
+    <ellipse cx="92" cy="164" rx="46" ry="8" fill="#e08a35" opacity=".34"/>
+    ${[[104, 34, 13], [216, 34, 13], [125, 59, 8], [195, 59, 8], [138, 77, 5], [182, 77, 5]]
+      .map(([x, y, s]) => `<ellipse cx="${x}" cy="${y}" rx="${s * 1.9}" ry="${s}" fill="#ff9d3c" opacity=".28"/><rect x="${x - s * 0.8}" y="${y - s * 0.22}" width="${s * 1.6}" height="${s * 0.44}" rx="${s * 0.2}" fill="#ffdca0"/>`)
+      .join('')}
+    <circle cx="160" cy="87" r="4.4" fill="#160d08"/><path d="M152 116l1.6-20q6.4-6 12.8 0l1.6 20z" fill="#160d08"/><path d="M154 101h12M155 107h10" stroke="#d9e84a" stroke-width="1.8"/>
+    <g>
+      <ellipse cx="238" cy="170" rx="34" ry="6" fill="#000" opacity=".5"/>
+      <rect x="231" y="142" width="14" height="30" rx="7" fill="#0b0b0c"/>
+      <path d="M217 118q21-12 42 0l-5 34q-16 8-32 0z" fill="#1c5a45"/><path d="M217 118q21-12 42 0l-1 6q-20-9-40 0z" fill="#fff" opacity=".22"/>
+      <rect x="228" y="136" width="20" height="7" rx="3.5" fill="#ff3b2a"/><ellipse cx="238" cy="139" rx="22" ry="10" fill="#ff3b2a" opacity=".25"/>
+      <path d="M212 118q-3-40 26-42 29 2 26 42-26 12-52 0z" fill="#a62a22"/><path d="M214 97q24 8 48 0v6q-24 8-48 0z" fill="#efe6d2"/>
+      <path d="M212 88q-14 10-10 24M264 88q14 10 10 24" stroke="#7d1f1a" stroke-width="10" stroke-linecap="round" fill="none"/>
+      <circle cx="238" cy="60" r="19" fill="#efe6d2"/><path d="M234 41.500h8v37h-8z" fill="#c8382c"/><path d="M219 60a19 19 0 0 0 38 0 22 24 0 0 1-38 0z" fill="#000" opacity=".22"/>
+      <path d="M205 112l-9-20M271 112l9-20" stroke="#111" stroke-width="3"/><ellipse cx="194" cy="87" rx="11" ry="8" fill="#0c0c0e"/><ellipse cx="282" cy="87" rx="11" ry="8" fill="#0c0c0e"/>
+      <ellipse cx="194" cy="87" rx="8.500" ry="5.800" fill="#4a2a16"/><ellipse cx="282" cy="87" rx="8.500" ry="5.800" fill="#4a2a16"/>
+      <circle cx="282" cy="84.500" r="1.900" fill="#bfe6ff"/><path d="M278.500 92q3.500-8 7 0z" fill="#bfe6ff"/>
+    </g>
+  `,
   'minesweeper': `
     <rect width="320" height="180" fill="#241a5c"/>
     ${['##1..1##', '#F2..2F#', '##3..3##', '#F2..2##', '##1..1##']

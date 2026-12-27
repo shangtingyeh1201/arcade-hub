@@ -1,4 +1,4 @@
-const CACHE_NAME = 'arcade-hub-v176';
+const CACHE_NAME = 'arcade-hub-v178';
 
 const CORE_ASSETS = [
   './',
@@ -141,6 +141,8 @@ const CORE_ASSETS = [
   './games/taipei-commute/view/renderer.js',
   './games/taipei-commute/view/sprites.js',
   './games/taipei-commute/view/style.js',
+  './games/xinhai-tunnel/index.js',
+  './games/xinhai-tunnel/game.js',
   './games/tetris/index.js',
   './games/fc-bubble-bobble/index.js',
   './games/fc-bubble-bobble/sprites.js',

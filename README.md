@@ -2,7 +2,7 @@
 
 這是一個零建置依賴（純 HTML5 / CSS / ES Modules）的 **PWA 小遊戲大廳**，串接 **Firebase Authentication + Firestore 雲端排行榜**（離線時自動降級為本機模式），可直接部署到 GitHub Pages 並在手機／電腦上遊玩。
 
-## 收錄遊戲（共 47 款）
+## 收錄遊戲（共 48 款）
 
 - **🕹️ 紅白機經典**
   - 🪜 小朋友上下樓梯 (`ns-stairs`)
@@ -49,6 +49,7 @@
   - 🏮 平溪天燈 (`sky-lantern`)
   - 🍱 便當夾菜王 (`bento-rush`)
   - 💰 夜市找零王 (`night-change`)
+  - 🚇 辛亥隧道：無盡的出口 (`xinhai-tunnel`)
   - 🛗 深夜電梯守則 (`night-elevator`)
   - 🎣 夜市撈金魚 (`goldfish-scoop`)
   - 🏙️ 台北街頭 3D (`taipei-street`)
@@ -68,6 +69,10 @@ npm run check
 npm run dev
 # 或使用 Python：python -m http.server 8080
 ```
+
+## 辛亥隧道的原始碼
+
+`games/xinhai-tunnel/game.js` 是建置後的檔案，請不要直接修改。原始碼是另一個專案（桌面的「恐怖遊戲」資料夾），改完後在那裡執行 `npm run build:hub`，再把 `dist-hub/game.js` 複製過來，並更新 `sw.js` 的版本號。3D 引擎共用大廳的 `vendor/three.module.min.js`。
 
 ## 台北通勤機車的路網資料
 
