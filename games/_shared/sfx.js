@@ -70,7 +70,7 @@ function noiseBurst(duration = 0.14, volume = 0.1, delay = 0) {
 let noiseBuf = null;
 
 /** 跟 noiseBurst 很像，但是共用同一段雜訊，連續放很多次也不會卡 */
-function hiss(duration, volume, delay = 0) {
+function hiss(duration, volume, delay = 0, cutoff = 1200) {
   const ctx = getCtx();
   if (!ctx) return;
   if (!noiseBuf || noiseBuf.sampleRate !== ctx.sampleRate) {
@@ -82,7 +82,7 @@ function hiss(duration, volume, delay = 0) {
   src.buffer = noiseBuf;
   const filter = ctx.createBiquadFilter();
   filter.type = 'lowpass';
-  filter.frequency.value = 1200;
+  filter.frequency.value = cutoff;
   const gain = ctx.createGain();
   const now = ctx.currentTime + delay;
   gain.gain.setValueAtTime(volume, now);
@@ -152,6 +152,16 @@ export const sfx = {
     for (let i = 0; i < 6; i++) hiss(0.42 + Math.random() * 0.3, 0.05, i * 0.13);
     tone(1500, 0.16, 'sine', 0.035, 2300, 0.12);
     tone(2300, 0.2, 'sine', 0.035, 1500, 0.3);
+  },
+  /** 硬東西互撞的「叩」一聲：v 是力道 0～1，pitch 越大聲音越脆 */
+  knock(v = 0.6, pitch = 1) {
+    const f = (900 + Math.random() * 420) * pitch;
+    tone(f, 0.03 + 0.035 * v, 'triangle', 0.03 + 0.1 * v, f * 0.5);
+    hiss(0.03 + 0.05 * v, 0.03 + 0.09 * v, 0, 1800 + 1600 * pitch);
+  },
+  /** 重的東西在地上滾的隆隆聲 */
+  rumble(duration = 0.3, volume = 0.05) {
+    hiss(duration, volume, 0, 170);
   },
   countdown(go = false) {
     tone(go ? 880 : 440, go ? 0.16 : 0.08, 'square', 0.08);

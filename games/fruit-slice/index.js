@@ -1,6 +1,7 @@
 import { createRetroCanvas } from '../_shared/canvas.js';
 import { createGameLoop } from '../_shared/loop.js';
 import { sfx } from '../_shared/sfx.js';
+import { createSheet } from '../_shared/sheet.js';
 
 /**
  * 水果切切樂 (Fruit Slice)
@@ -367,11 +368,7 @@ export function createFruitSliceGame(context) {
   }
 
   // 攤位木板背景只畫一次
-  const scene = document.createElement('canvas');
-  scene.width = canvas.width;
-  scene.height = canvas.height;
-  {
-    const g = scene.getContext('2d');
+  const scene = createSheet(canvas.width, canvas.height, 1, (g) => {
     g.setTransform(canvas.width / WIDTH, 0, 0, canvas.height / HEIGHT, 0, 0);
     for (let i = 0; i < 6; i++) {
       g.fillStyle = i % 2 ? '#7a4a2a' : '#84522f';
@@ -388,7 +385,7 @@ export function createFruitSliceGame(context) {
         g.stroke();
       }
     }
-  }
+  });
 
   function render() {
     ctx.textBaseline = 'alphabetic';

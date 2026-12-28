@@ -456,6 +456,12 @@ export function createTaipeiCommuteGame(context) {
     minimap.draw(world, 1 / 60);
   }
   const loop = createGameLoop({ update, render });
+  // 暫停或打卡結算時畫面不會自己更新：顯示卡重新啟動把它清空後，補畫一次
+  canvas.addEventListener('contextrestored', () => {
+    if (loop.isRunning() && !loop.isPaused()) return;
+    minimap.timer = 0;
+    render();
+  });
 
   function finish() {
     loop.stop();

@@ -104,6 +104,7 @@ export function createTaipeiStreetGame(context) {
       } catch {
         throw new Error('這個瀏覽器無法啟用 WebGL，請更新瀏覽器或開啟硬體加速。');
       }
+      canvas.addEventListener('webglcontextrestored', relight); // 要排在 three.js 自己的復原之後
       hud = new Hud(root, map, touch);
       root.insertBefore(hud.el, panel);
       if (touch) add(hud.mapBox, mapKey);
@@ -289,6 +290,7 @@ export function createTaipeiStreetGame(context) {
       finish();
     });
     btn('回到街上', closeMap);
+    c.addEventListener('contextrestored', draw); // 顯示卡重新啟動會清空地圖
     let drag = null;
     c.addEventListener('pointerdown', (e) => {
       capture(c, e.pointerId);
@@ -573,6 +575,12 @@ export function createTaipeiStreetGame(context) {
     scene.render(city, dt, mode === 'menu' ? { orbit } : null);
   }
   const loop = createGameLoop({ update, render, maxDt: 0.05 });
+  // 手機切走再回來或顯示卡重新啟動後，環境反光要重做，不然整條街會變暗
+  function relight() {
+    if (dead) return;
+    scene.relight();
+    if (!loop.isRunning() || loop.isPaused()) render();
+  }
 
   function layout() {
     const w = root.clientWidth;

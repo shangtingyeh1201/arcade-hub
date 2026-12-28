@@ -1,6 +1,8 @@
 /**
  * 貓咪消消樂 — 貓咪方塊、森林木牌與特效素材（全部向量自繪，預先畫成貼圖）
  */
+import { createSheet } from '../_shared/sheet.js';
+
 const TAU = Math.PI * 2;
 export const CELL = 42;
 const N = 8;
@@ -633,15 +635,10 @@ function paintIce(g, level) {
 }
 
 export function createArt(L, K) {
-  const make = (w, h, paint, centered) => {
-    const c = document.createElement('canvas');
-    c.width = Math.ceil(w * K);
-    c.height = Math.ceil(h * K);
-    const g = c.getContext('2d');
-    g.setTransform(K, 0, 0, K, centered ? c.width / 2 : 0, centered ? c.height / 2 : 0);
+  const make = (w, h, paint, centered) => createSheet(w, h, K, (g) => {
+    if (centered) g.setTransform(K, 0, 0, K, Math.ceil(w * K) / 2, Math.ceil(h * K) / 2);
     paint(g);
-    return c;
-  };
+  });
   const S = 52;
   const sprite = (paint) => make(S, S, paint, true);
   const cats = CATS.map((_, i) => Object.fromEntries(['idle', 'blink', 'happy'].map((m) => [m, sprite((g) => paintCat(g, i, m))])));
@@ -660,8 +657,16 @@ export function createArt(L, K) {
   return {
     /** 每關棋盤形狀不同，換關時重畫一次底圖 */
     setBoard(mask) {
+      let first = true;
       scene = make(L.W, L.H, (g) => {
-        g.drawImage(backdrop, 0, 0, L.W, L.H);
+        if (first) g.drawImage(backdrop, 0, 0, L.W, L.H);
+        else {
+          // 圖被清掉要重畫時，backdrop 可能也還是空的，所以直接重畫底圖
+          g.save();
+          paintBackdrop(g, L);
+          g.restore();
+        }
+        first = false;
         paintBoard(g, L, mask);
       });
     },

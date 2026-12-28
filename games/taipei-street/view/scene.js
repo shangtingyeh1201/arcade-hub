@@ -8,7 +8,7 @@ import { steerHands } from './cockpit.js';
 import { RoadDetail } from './road.js';
 import { cellOf } from '../city/blocks.js';
 import { SITES } from '../city/sites.js';
-import { facades, signAtlas, asphalt, pavement, halo, badge, underShade } from './textures.js';
+import { SOFT, facades, signAtlas, asphalt, pavement, halo, badge, underShade } from './textures.js';
 import { ChunkBuilder, areaGeometry, routeDots } from './chunks.js';
 import { vehicleGeometries, cockpit } from './models.js';
 import { Crowd } from './crowd.js';
@@ -75,6 +75,13 @@ export class Scene {
     this.makeWorld();
     this.makeMovers();
     this.quality(hq);
+  }
+
+  /** 顯示卡重新啟動後，貼圖和模型會自動重傳，只有現場算出來的環境反光要重做 */
+  relight() {
+    this.envMap = this.makeEnvMap(this.gl);
+    this.scene.environment = this.envMap;
+    this.gl.shadowMap.needsUpdate = true;
   }
 
   /** 高畫質：接觸陰影、光暈與相機色調。隨時可以切換 */
@@ -308,7 +315,7 @@ export class Scene {
     const c = document.createElement('canvas');
     c.width = 4;
     c.height = 64;
-    const g = c.getContext('2d');
+    const g = c.getContext('2d', SOFT);
     const l = g.createLinearGradient(0, 0, 0, 64);
     l.addColorStop(0, '#000');
     l.addColorStop(1, '#fff');

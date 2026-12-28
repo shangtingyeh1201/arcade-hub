@@ -2,6 +2,8 @@
  * 夜市投籃機的立體場景：透視投影、機台與電玩間背景（靜態部分只畫一次）、LED 字與籃球貼圖
  * 世界座標：x 向右、y 向上、z 向深處；z=0 是機台前緣
  */
+import { createSheet } from '../_shared/sheet.js';
+
 export const WORLD = {
   halfW: 0.9, // 球道半寬
   wallZ: 2.06, // 籃板與背牆的碰撞面
@@ -78,18 +80,13 @@ export function drawLed(g, value, cx, cy, h, color, digits = 2) {
 /** 籃球貼圖：紋路可旋轉，光影固定不轉 */
 export function createBallSprites() {
   const S = 160;
-  const make = (draw) => {
-    const cv = document.createElement('canvas');
-    cv.width = S;
-    cv.height = S;
-    const g = cv.getContext('2d');
+  const make = (draw) => createSheet(S, S, 1, (g) => {
     g.translate(S / 2, S / 2);
     g.beginPath();
     g.arc(0, 0, S / 2 - 1, 0, TAU);
     g.clip();
     draw(g, S / 2);
-    return cv;
-  };
+  });
   const skin = (color) => make((g, r) => {
     g.fillStyle = color;
     g.fillRect(-r, -r, r * 2, r * 2);

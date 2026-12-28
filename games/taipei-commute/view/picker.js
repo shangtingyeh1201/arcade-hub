@@ -24,6 +24,8 @@ export class Picker {
     this.route = null;
     this.marks = [];
     this.pointers = new Map();
+    // 路網圖平常不會一直重畫：顯示卡重新啟動把它清空後，要自己補畫
+    canvas.addEventListener('contextrestored', () => this.draw());
     this.regions = SNAPSHOT_REGIONS.map(([s, w, n, e]) => [...toXY(w, s), ...toXY(e, n)]);
     canvas.addEventListener('pointerdown', (e) => this.down(e));
     canvas.addEventListener('pointermove', (e) => this.move(e));

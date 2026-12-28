@@ -784,7 +784,7 @@ export function drawBall(g, L, x, y, r, trail) {
 
 // ---------- 點陣計分板 ----------
 
-let dotPattern = null;
+let dotPattern = null; // 有些裝置重新啟動顯示卡會清掉花紋，下次用到再做一次
 function dmdMask(g, x, y, w, h) {
   if (dotPattern === null) {
     const c = document.createElement('canvas');
@@ -795,6 +795,7 @@ function dmdMask(g, x, y, w, h) {
     q.fillRect(0, 3, 4, 1);
     q.fillRect(3, 0, 1, 4);
     dotPattern = g.createPattern(c, 'repeat') || false;
+    c.addEventListener?.('contextrestored', () => (dotPattern = null));
   }
   if (!dotPattern) return;
   g.save();

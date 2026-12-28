@@ -1,6 +1,8 @@
 /**
  * 坦克大戰 — 戰場地形、戰車與主視覺素材（全部向量自繪，預先畫成貼圖）
  */
+import { createSheet } from '../_shared/sheet.js';
+
 const TAU = Math.PI * 2;
 export const TILE = 28;
 export const FIELD = TILE * 13;
@@ -561,15 +563,10 @@ function title(g, x, y, size, align) {
 // ---------- 組裝 ----------
 
 export function createArt(L, K) {
-  const make = (w, h, paint, centered) => {
-    const c = document.createElement('canvas');
-    c.width = Math.ceil(w * K);
-    c.height = Math.ceil(h * K);
-    const g = c.getContext('2d');
-    g.setTransform(K, 0, 0, K, centered ? c.width / 2 : 0, centered ? c.height / 2 : 0);
+  const make = (w, h, paint, centered) => createSheet(w, h, K, (g) => {
+    if (centered) g.setTransform(K, 0, 0, K, Math.ceil(w * K) / 2, Math.ceil(h * K) / 2);
     paint(g);
-    return c;
-  };
+  });
   const T = TILE;
   const tile = {
     brick: make(T, T, (g) => paintBrick(g, false)),

@@ -34,6 +34,23 @@ export function createRetroCanvas(container, width, height, { pixelated = false 
 
   const ctx = canvas.getContext('2d');
   ctx.setTransform(backingScale, 0, 0, backingScale, 0, 0);
+  // 暫停或結束時畫面不會自己更新：圖清掉又重畫好之後，請遊戲迴圈補畫一次（redrawStill 由 loop.js 提供）
+  let refreshTimer = 0;
+  canvas.refreshSoon = () => {
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(() => canvas.isConnected && canvas.redrawStill?.(), 120);
+  };
+  globalThis.stageCanvas = canvas;
+  // 顯示卡重新啟動後，畫布的縮放設定會被清掉，要再設一次
+  const restore = () => {
+    ctx.setTransform(backingScale, 0, 0, backingScale, 0, 0);
+    canvas.refreshSoon();
+  };
+  canvas.addEventListener?.('contextrestored', restore);
+  // 有些瀏覽器（例如 iPhone 的 Safari）可能不會通知：那就在切回來時做一次
+  const silent = typeof HTMLElement !== 'undefined' && !('oncontextrestored' in HTMLElement.prototype);
+  const onBack = () => document.hidden || restore();
+  if (silent) document.addEventListener('visibilitychange', onBack);
   container.appendChild(canvas);
 
   const resize = () => fitCanvasToContainer(canvas, container);
@@ -50,6 +67,7 @@ export function createRetroCanvas(container, width, height, { pixelated = false 
   canvas.remove = () => {
     if (ro) ro.disconnect();
     window.removeEventListener('resize', resize);
+    if (silent) document.removeEventListener('visibilitychange', onBack);
     origRemove();
   };
 

@@ -2,6 +2,7 @@ import { createRetroCanvas } from '../_shared/canvas.js';
 import { createGameLoop } from '../_shared/loop.js';
 import { sfx } from '../_shared/sfx.js';
 import { createLabels } from '../_shared/label.js';
+import { createSheet } from '../_shared/sheet.js';
 import { CAM_Y, paintStadium, project, SIGNS, wallAt } from './stadium.js';
 import { drawBatter, drawPitcher } from './players.js';
 import { fly } from './flight.js';
@@ -344,30 +345,22 @@ export function createHomeRunGame(context) {
   }
 
   // 打擊鏡頭一張、環景一張，都只畫一次
-  const plate = document.createElement('canvas');
-  plate.width = canvas.width;
-  plate.height = canvas.height;
-  {
-    const g = plate.getContext('2d');
+  const plate = createSheet(canvas.width, canvas.height, 1, (g) => {
     g.setTransform(scale, 0, 0, canvas.height / HEIGHT, 0, 0);
     paintStadium(g, NEAR, WIDTH / 2, HORIZON, WIDTH, HEIGHT);
-  }
+  });
   const PAN = { w: 880, h: 760, u: 440, v: 500 };
-  const pan = document.createElement('canvas');
   const panScale = Math.min(2, scale);
-  pan.width = Math.round(PAN.w * panScale);
-  pan.height = Math.round(PAN.h * panScale);
-  {
-    const g = pan.getContext('2d');
+  const pan = createSheet(Math.round(PAN.w * panScale), Math.round(PAN.h * panScale), 1, (g) => {
     g.setTransform(panScale, 0, 0, panScale, 0, 0);
     paintStadium(g, FAR, PAN.u, PAN.v, PAN.w, PAN.h);
-  }
+  });
 
   // 計分板的字在比數變動時才重畫
-  const board = document.createElement('canvas');
-  board.width = 480;
-  board.height = 250;
   let boardKey = '';
+  const board = createSheet(480, 250, 1, () => {
+    boardKey = ''; // 圖被清掉後，下次畫到時重寫
+  });
 
   function drawScoreboard() {
     const s = SIGNS[2];

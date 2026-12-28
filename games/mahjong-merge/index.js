@@ -1,6 +1,7 @@
 import { createRetroCanvas } from '../_shared/canvas.js';
 import { createGameLoop } from '../_shared/loop.js';
 import { sfx } from '../_shared/sfx.js';
+import { createSheet } from '../_shared/sheet.js';
 
 /**
  * 麻將合合樂 (Mahjong Merge)
@@ -219,15 +220,15 @@ export function createMahjongMergeGame(context) {
     const pad = 4;
     const full = SIZE + pad * 2;
     if (!faces[lv]) {
-      const face = document.createElement('canvas');
-      face.width = face.height = Math.ceil((full * canvas.width) / WIDTH);
-      const main = ctx;
-      ctx = face.getContext('2d');
-      ctx.setTransform(face.width / full, 0, 0, face.width / full, 0, 0);
-      ctx.translate(full / 2, full / 2);
-      paintTile(lv);
-      ctx = main;
-      faces[lv] = face;
+      const side = Math.ceil((full * canvas.width) / WIDTH);
+      faces[lv] = createSheet(side, side, 1, (g) => {
+        const main = ctx;
+        ctx = g;
+        ctx.setTransform(side / full, 0, 0, side / full, 0, 0);
+        ctx.translate(full / 2, full / 2);
+        paintTile(lv);
+        ctx = main;
+      });
     }
     const w = full * s;
     ctx.drawImage(faces[lv], x + SIZE / 2 - w / 2, y + SIZE / 2 - w / 2, w, w);
@@ -255,11 +256,7 @@ export function createMahjongMergeGame(context) {
   }
 
   // 桌面與格子不會變，只畫一次
-  const table = document.createElement('canvas');
-  table.width = canvas.width;
-  table.height = canvas.height;
-  {
-    const g = table.getContext('2d');
+  const table = createSheet(canvas.width, canvas.height, 1, (g) => {
     g.setTransform(canvas.width / WIDTH, 0, 0, canvas.height / HEIGHT, 0, 0);
     g.fillStyle = '#12523c';
     g.fillRect(0, 0, WIDTH, HEIGHT);
@@ -281,7 +278,7 @@ export function createMahjongMergeGame(context) {
         g.fill();
       }
     }
-  }
+  });
 
   function render() {
     ctx.textBaseline = 'alphabetic';

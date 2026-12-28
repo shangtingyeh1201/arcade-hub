@@ -1,6 +1,7 @@
 import { createRetroCanvas } from '../_shared/canvas.js';
 import { createGameLoop } from '../_shared/loop.js';
 import { sfx } from '../_shared/sfx.js';
+import { createSheet } from '../_shared/sheet.js';
 
 /**
  * 水管接接樂 (Pipe Garden)
@@ -244,11 +245,7 @@ export function createPipeGardenGame(context) {
   }
 
   // 天空、菜園、木板底只畫一次
-  const scene = document.createElement('canvas');
-  scene.width = canvas.width;
-  scene.height = canvas.height;
-  {
-    const g = scene.getContext('2d');
+  const scene = createSheet(canvas.width, canvas.height, 1, (g) => {
     g.setTransform(canvas.width / WIDTH, 0, 0, canvas.height / HEIGHT, 0, 0);
     g.fillStyle = '#bfe7f7';
     g.fillRect(0, 0, WIDTH, HEIGHT);
@@ -272,7 +269,7 @@ export function createPipeGardenGame(context) {
     g.beginPath();
     g.roundRect(BX, BY, BOARD, BOARD, 6);
     g.fill();
-  }
+  });
 
   function render() {
     ctx.textBaseline = 'alphabetic';

@@ -2,6 +2,8 @@
  * 吞噬黑洞的美術：迷你小鎮地面（只畫一次）與所有物件貼圖
  * 物件以半徑 1 為單位繪製，原點是物件中心，畫好後存成貼圖重複使用
  */
+import { createSheet } from '../_shared/sheet.js';
+
 export const FONT = '-apple-system, "Segoe UI", "Noto Sans TC", "Microsoft JhengHei", sans-serif';
 
 const TAU = Math.PI * 2;
@@ -280,11 +282,7 @@ export function createSprites(sizes) {
   for (const [name, r] of Object.entries(sizes)) {
     const k = Math.max(28, r * 3.4);
     bank[name] = ART[name].colors.map((colors) => {
-      const make = (muted) => {
-        const cv = document.createElement('canvas');
-        cv.width = Math.ceil(HALF_W * 2 * k);
-        cv.height = Math.ceil((TOP + BOTTOM) * k);
-        const g = cv.getContext('2d');
+      const make = (muted) => createSheet(HALF_W * 2, TOP + BOTTOM, k, (g) => {
         g.setTransform(k, 0, 0, k, HALF_W * k, TOP * k);
         ART[name].draw(g, colors);
         if (muted) {
@@ -292,8 +290,7 @@ export function createSprites(sizes) {
           g.fillStyle = 'rgba(122,132,170,0.62)';
           g.fillRect(-HALF_W, -TOP, HALF_W * 2, TOP + BOTTOM);
         }
-        return cv;
-      };
+      });
       return { normal: make(false), muted: make(true) };
     });
   }

@@ -1,6 +1,7 @@
 /**
  * 1986 Arcade / FC Bubble Bobble 像素精靈圖（參考 D:\泡泡龍\js\arcade\renderer.js）
  */
+import { createSheet } from '../_shared/sheet.js';
 
 const PALETTE = {
   '.': null,
@@ -111,19 +112,17 @@ function getSpriteCanvas(key) {
   const rows = SPRITES[key];
   const h = rows.length;
   const w = rows[0].length;
-  const off = document.createElement('canvas');
-  off.width = w;
-  off.height = h;
-  const octx = off.getContext('2d');
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const col = PALETTE[rows[y][x]];
-      if (col) {
-        octx.fillStyle = col;
-        octx.fillRect(x, y, 1, 1);
+  const off = createSheet(w, h, 1, (octx) => {
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const col = PALETTE[rows[y][x]];
+        if (col) {
+          octx.fillStyle = col;
+          octx.fillRect(x, y, 1, 1);
+        }
       }
     }
-  }
+  });
   spriteCache.set(key, off);
   return off;
 }

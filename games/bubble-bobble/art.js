@@ -1,6 +1,8 @@
 /**
  * 泡泡龍 — 海島風畫面素材（全部以向量自繪，預先畫成貼圖以節省效能）
  */
+import { createSheet } from '../_shared/sheet.js';
+
 const TAU = Math.PI * 2;
 export const FONT = '"Arial Rounded MT Bold", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif';
 
@@ -239,12 +241,11 @@ export function createBubbleSprites(r, scale) {
   const sheets = {};
   for (const [name, paint] of [['island', paintBubble], ['retro', paintRetro]]) {
     sheets[name] = new Map(keys.map((key) => {
-      const c = document.createElement('canvas');
-      c.width = c.height = Math.ceil((r + PAD) * 2 * scale);
-      const g = c.getContext('2d');
-      g.setTransform(scale, 0, 0, scale, c.width / 2, c.height / 2);
-      paint(g, key, r);
-      return [key, c];
+      const side = Math.ceil((r + PAD) * 2 * scale);
+      return [key, createSheet(side, side, 1, (g) => {
+        g.setTransform(scale, 0, 0, scale, side / 2, side / 2);
+        paint(g, key, r);
+      })];
     }));
   }
   return (g, theme, cell, x, y, radius = r) => {

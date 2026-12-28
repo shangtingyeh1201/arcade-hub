@@ -2,6 +2,7 @@ import { createRetroCanvas } from '../_shared/canvas.js';
 import { createGameLoop } from '../_shared/loop.js';
 import { sfx } from '../_shared/sfx.js';
 import { createLabels } from '../_shared/label.js';
+import { createSheet } from '../_shared/sheet.js';
 import { CAT, CLOCK, SNACKS } from './art.js';
 import { paintMarket } from './market.js';
 
@@ -464,15 +465,7 @@ export function createSnackLinkGame(context) {
   // 描邊字只描一次，之後貼圖就好
   const label = createLabels(ctx, scale, '#1d1138');
 
-  const layer = (w, h, draw) => {
-    const c = document.createElement('canvas');
-    c.width = Math.ceil(w * scale);
-    c.height = Math.ceil(h * scale);
-    const g = c.getContext('2d');
-    g.setTransform(scale, 0, 0, scale, 0, 0);
-    draw(g);
-    return c;
-  };
+  const layer = (w, h, draw) => createSheet(w, h, scale, draw);
   // 背景和每一種小吃牌都只畫一次
   const market = layer(WIDTH, HEIGHT, (g) => {
     paintMarket(g, WIDTH, HEIGHT);

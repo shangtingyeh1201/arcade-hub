@@ -1,6 +1,7 @@
 import { createRetroCanvas } from '../_shared/canvas.js';
 import { createGameLoop } from '../_shared/loop.js';
 import { sfx } from '../_shared/sfx.js';
+import { createSheet } from '../_shared/sheet.js';
 import { WORLD, FONT, createScene, createBallSprites, drawLed } from './scene.js';
 
 /**
@@ -28,15 +29,11 @@ export function createArcadeHoopsGame(context) {
   const { canvas, ctx, toLocalCoords } = createRetroCanvas(container, WIDTH, HEIGHT);
   const { project, unprojectX, drawStatic, drawBulbs, roundRect } = createScene(WIDTH, HEIGHT);
   const sprites = createBallSprites();
-  const backdrop = document.createElement('canvas');
-  backdrop.width = canvas.width;
-  backdrop.height = canvas.height;
-  {
-    const g = backdrop.getContext('2d');
+  const backdrop = createSheet(canvas.width, canvas.height, 1, (g) => {
     const k = canvas.width / WIDTH;
     g.setTransform(k, 0, 0, k, 0, 0);
     drawStatic(g);
-  }
+  });
   const calm = Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 
   let timeLeft = DURATION;

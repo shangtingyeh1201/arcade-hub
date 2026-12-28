@@ -1,6 +1,7 @@
 import { createRetroCanvas } from '../_shared/canvas.js';
 import { createGameLoop } from '../_shared/loop.js';
 import { sfx } from '../_shared/sfx.js';
+import { createSheet } from '../_shared/sheet.js';
 
 /**
  * 經典俄羅斯方塊 (Retro Tetris)
@@ -500,10 +501,12 @@ export function createTetrisGame(context) {
   const sprites = new Map();
   function getSprite(color) {
     if (sprites.has(color)) return sprites.get(color);
-    const cv = document.createElement('canvas');
-    cv.width = SPRITE;
-    cv.height = SPRITE;
-    const g = cv.getContext('2d');
+    const cv = createSheet(SPRITE, SPRITE, 1, (g) => paintSprite(g, color));
+    sprites.set(color, cv);
+    return cv;
+  }
+
+  function paintSprite(g, color) {
     const S = SPRITE;
     const e = S * 0.17;
     const face = (pts, fill) => {
@@ -529,8 +532,6 @@ export function createTetrisGame(context) {
     g.fillStyle = shine;
     g.fillRect(e, e, S - e * 2, S - e * 2);
     g.restore();
-    sprites.set(color, cv);
-    return cv;
   }
 
   function drawCell(px, py, size, color) {
@@ -565,11 +566,7 @@ export function createTetrisGame(context) {
 
   // ===== 靜態機殼（發光外框、面板、格線）：只畫一次 =====
   const STRIP = 20;
-  function buildHousing() {
-    const cv = document.createElement('canvas');
-    cv.width = canvas.width;
-    cv.height = canvas.height;
-    const g = cv.getContext('2d');
+  function paintHousing(g) {
     const k = canvas.width / WIDTH;
     g.setTransform(k, 0, 0, k, 0, 0);
     const bw = COLS * CELL;
@@ -631,9 +628,8 @@ export function createTetrisGame(context) {
       g.lineTo(BOARD_X + bw, BOARD_Y + r * CELL);
     }
     g.stroke();
-    return cv;
   }
-  const housing = buildHousing();
+  const housing = createSheet(canvas.width, canvas.height, 1, paintHousing);
 
   // ===== 全畫面動態背景：隨等級換色的光點海面 =====
   const PALETTES = [
@@ -669,6 +665,11 @@ export function createTetrisGame(context) {
     size: 0.016 + (i % 3) * 0.008
   }));
   let bgSkip = 0;
+  // 暫停時顯示卡重新啟動，背景也要補畫一次
+  bgCanvas.addEventListener?.('contextrestored', () => {
+    bgSkip = 0;
+    canvas.refreshSoon?.();
+  });
 
   function renderBackdrop() {
     if (bgSkip++ % 2) return; // 背景半速更新即可，減輕手機負擔

@@ -694,11 +694,14 @@ export function createMinesweeperGame(context) {
   canvas.addEventListener('contextmenu', onContextMenu);
   window.addEventListener('keydown', onKeyDown);
 
-  const onResize = () => {
-    if (!view.resize()) return;
+  const redraw = () => {
     dirty = true;
     if (!live() && st.known) render();
   };
+  const onResize = () => {
+    if (view.resize()) redraw();
+  };
+  view.whenWiped?.(redraw);
   let watcher = null;
   if (typeof ResizeObserver !== 'undefined') {
     watcher = new ResizeObserver(onResize);

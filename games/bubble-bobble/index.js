@@ -1,6 +1,7 @@
 import { createRetroCanvas } from '../_shared/canvas.js';
 import { createGameLoop } from '../_shared/loop.js';
 import { sfx } from '../_shared/sfx.js';
+import { createSheet } from '../_shared/sheet.js';
 import { getSpecialStageForLevel } from './stages.js';
 import {
   FONT, PALETTE, createBubbleSprites, disc, drawBackdrop, drawBeam, drawBlast, drawCanopy,
@@ -591,13 +592,11 @@ export function createBubbleBobbleGame(context) {
 
   function getBackdrop() {
     if (!backdrops[theme]) {
-      const c = document.createElement('canvas');
-      c.width = canvas.width;
-      c.height = canvas.height;
-      const g = c.getContext('2d');
-      g.setTransform(SCALE, 0, 0, SCALE, 0, 0);
-      drawBackdrop(g, theme, WIDTH, HEIGHT, WALL_W, TOP_BAR, DANGER_Y + 6);
-      backdrops[theme] = c;
+      const skin = theme;
+      backdrops[skin] = createSheet(canvas.width, canvas.height, 1, (g) => {
+        g.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+        drawBackdrop(g, skin, WIDTH, HEIGHT, WALL_W, TOP_BAR, DANGER_Y + 6);
+      });
     }
     return backdrops[theme];
   }

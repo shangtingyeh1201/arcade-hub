@@ -1,5 +1,6 @@
 import * as THREE from '../../../vendor/three.module.min.js';
 import { Mesher, tint } from './mesher.js';
+import { SOFT } from './textures.js';
 
 /** 車輛損毀的畫面：車身凹陷與刮痕（著色器）、火花、碎片、煙霧、擋風玻璃裂痕 */
 const NAMES = ['dentA', 'dentB', 'dentC'];
@@ -92,7 +93,7 @@ function crackTexture() {
   const c = document.createElement('canvas');
   c.width = 1024;
   c.height = 512;
-  const g = c.getContext('2d');
+  const g = c.getContext('2d', SOFT);
   let seed = 5;
   const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   for (const [cx, cy, size] of [[735, 190, 330], [180, 330, 210]]) {

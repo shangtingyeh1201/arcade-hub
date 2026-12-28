@@ -10,7 +10,7 @@ import { leaderboard } from './leaderboard.js';
 import { initAuthUI } from './ui-auth.js';
 import { initLeaderboardModal, renderLeaderboardRows } from './ui-leaderboard.js';
 import { initAdminUI } from './ui-admin.js';
-import { renderGameThumbnail } from './thumbnails.js';
+import { flattenThumbnail, renderGameThumbnail } from './thumbnails.js';
 
 // ==================== DOM References ====================
 const lobbyView = document.getElementById('lobby-view');
@@ -211,10 +211,36 @@ function renderLobby() {
   // 順序沒變就不動畫面
   const unchanged = cards.length === gameGrid.children.length && cards.every((card, i) => card === gameGrid.children[i]);
   if (!unchanged) gameGrid.replaceChildren(...cards);
+  flattenCovers();
 }
 
 // 卡片只建立一次，之後只更新收藏與最高分
 const gameCards = new Map();
+
+// 首頁閒下來時，一張一張把封面拍成圖片，捲動才會順
+const newCovers = [];
+let flattening = false;
+
+function flattenCovers() {
+  if (flattening || !newCovers.length) return;
+  flattening = true;
+  const later = window.requestIdleCallback ? (fn) => window.requestIdleCallback(fn, { timeout: 2000 }) : (fn) => setTimeout(fn, 80);
+  const step = async () => {
+    // 玩遊戲或切到別的分頁時先不做
+    if (document.hidden || document.body.classList.contains('in-game')) {
+      setTimeout(step, 1500);
+      return;
+    }
+    const img = newCovers.shift();
+    if (!img) {
+      flattening = false;
+      return;
+    }
+    await flattenThumbnail(img).catch(() => {});
+    later(step);
+  };
+  later(step);
+}
 
 function getGameCard(game) {
   let entry = gameCards.get(game.id);
@@ -253,6 +279,9 @@ function createGameCard(game) {
       </div>
     </div>
   `;
+
+  const cover = card.querySelector('.game-thumb-svg');
+  if (cover) newCovers.push(cover);
 
   const favBtn = card.querySelector('.card-fav-btn');
   favBtn.addEventListener('click', (e) => {

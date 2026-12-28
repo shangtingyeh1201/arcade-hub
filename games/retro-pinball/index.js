@@ -1,6 +1,7 @@
 import { createRetroCanvas } from '../_shared/canvas.js';
 import { createGameLoop } from '../_shared/loop.js';
 import { sfx } from '../_shared/sfx.js';
+import { createSheet } from '../_shared/sheet.js';
 import {
   createLayout, drawAlien, drawBall, drawBumper, drawFlipper, drawFloat, drawLabel, drawLight, drawPanel,
   drawPlunger, drawReactor, drawRescue, drawShield, drawTarget, drawWall, drawWormhole, paintStatic
@@ -57,26 +58,22 @@ export function createRetroPinballGame(context) {
     { x1: 286, y1: 565, x2: 246, y2: 635, sling: true }
   ];
 
-  const backdrop = document.createElement('canvas');
-  backdrop.width = canvas.width;
-  backdrop.height = canvas.height;
-  {
+  const backdrop = createSheet(canvas.width, canvas.height, 1, (g) => {
     const k = canvas.width / L.W;
-    const g = backdrop.getContext('2d');
     g.setTransform(k, 0, 0, k, 0, 0);
     paintStatic(g, L, k, WALLS);
-  }
+  });
 
   // 計分板另存一張圖，每秒只重畫約 12 次，減輕手機負擔
   const PANEL_PAD = 10;
   const panelBox = { x: L.panel.x - PANEL_PAD, y: L.panel.y - PANEL_PAD, w: L.panel.w + PANEL_PAD * 2, h: L.panel.h + PANEL_PAD * 2 };
-  const panelCanvas = document.createElement('canvas');
   const panelScale = canvas.width / L.W;
-  panelCanvas.width = Math.ceil(panelBox.w * panelScale);
-  panelCanvas.height = Math.ceil(panelBox.h * panelScale);
-  const panelCtx = panelCanvas.getContext('2d');
-  panelCtx.setTransform(panelScale, 0, 0, panelScale, -panelBox.x * panelScale, -panelBox.y * panelScale);
   let panelTick = -1;
+  const panelCanvas = createSheet(panelBox.w, panelBox.h, panelScale, (g) => {
+    g.setTransform(panelScale, 0, 0, panelScale, -panelBox.x * panelScale, -panelBox.y * panelScale);
+    panelTick = -1; // 圖被清掉後，下一格就重畫內容
+  });
+  const panelCtx = panelCanvas.getContext('2d');
 
   // 獎勵關畫面在檯面區置中的位置
   const bonusView = (() => {

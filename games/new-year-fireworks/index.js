@@ -2,6 +2,7 @@ import { createRetroCanvas } from '../_shared/canvas.js';
 import { createGameLoop } from '../_shared/loop.js';
 import { sfx } from '../_shared/sfx.js';
 import { createLabels } from '../_shared/label.js';
+import { createSheet } from '../_shared/sheet.js';
 import { paintCity, paintCrowd, TIERS, TOWER_X, WATER } from './city.js';
 
 /**
@@ -395,15 +396,7 @@ export function createNewYearFireworksGame(context) {
   // 描邊字只描一次，之後貼圖就好
   const label = createLabels(ctx, scale, '#0d1236');
 
-  const layer = (w, h, k, draw) => {
-    const c = document.createElement('canvas');
-    c.width = Math.ceil(w * k);
-    c.height = Math.ceil(h * k);
-    const g = c.getContext('2d');
-    g.setTransform(k, 0, 0, k, 0, 0);
-    draw?.(g);
-    return c;
-  };
+  const layer = (w, h, k, draw) => createSheet(w, h, k, (g) => draw?.(g));
   // 不會變的背景只畫一次；煙火畫在會慢慢變暗的一層，才有拖尾
   const city = layer(WIDTH, HEIGHT, scale, (g) => paintCity(g, WIDTH, HEIGHT));
   const crowd = layer(WIDTH, 90, scale, (g) => {

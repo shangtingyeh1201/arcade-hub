@@ -2,6 +2,7 @@ import { createRetroCanvas } from '../_shared/canvas.js';
 import { createGameLoop } from '../_shared/loop.js';
 import { sfx } from '../_shared/sfx.js';
 import { createLabels } from '../_shared/label.js';
+import { createSheet } from '../_shared/sheet.js';
 import { createTable, CUSHIONS, POCKETS, R, TABLE_L, TABLE_W } from './physics.js';
 import { createBallArt } from './balls.js';
 
@@ -261,11 +262,7 @@ export function createBilliardsGame(context) {
   const label = createLabels(ctx, scale, '#10231c');
 
   // 球檯不會變，只畫一次
-  const scene = document.createElement('canvas');
-  scene.width = canvas.width;
-  scene.height = canvas.height;
-  {
-    const g = scene.getContext('2d');
+  const scene = createSheet(canvas.width, canvas.height, 1, (g) => {
     g.setTransform(scale, 0, 0, canvas.height / HEIGHT, 0, 0);
     const poly = (pts) => {
       g.beginPath();
@@ -375,7 +372,7 @@ export function createBilliardsGame(context) {
     g.strokeStyle = '#4a5280';
     g.lineWidth = 1.5;
     g.stroke();
-  }
+  });
 
   /** 球桿：尖端在 (0,0)，往右延伸 */
   function drawStick(x, y, angle, gap) {

@@ -43,6 +43,21 @@ export function createView(container) {
   });
   container.appendChild(canvas);
 
+  // 手機切走再回來或顯示卡重新啟動時，瀏覽器可能把圖都清掉：存起來的圖全部丟掉，整張重畫
+  let onWiped = null;
+  function wiped(e) {
+    if (e && e.target !== canvas && ![sheet?.image, plan?.image, minimap].includes(e.target)) return; // 已經換掉的舊圖
+    sheet = plan = minimap = null;
+    stale = true;
+    onWiped?.();
+  }
+  const watch = (c) => c.addEventListener?.('contextrestored', wiped);
+  watch(canvas);
+  // 有些瀏覽器（例如 iPhone 的 Safari）可能不會通知圖被清掉了：那就在切回來時重畫一次
+  const silent = typeof HTMLElement !== 'undefined' && !('oncontextrestored' in HTMLElement.prototype);
+  const onBack = () => document.hidden || wiped();
+  if (silent) document.addEventListener('visibilitychange', onBack);
+
   let cw = 0;
   let ch = 0;
   let dpr = 1;
@@ -523,6 +538,7 @@ export function createView(container) {
     const s = Math.max(8, Math.round(large * dpr));
     if (sheet && sheet.skin === skinId && (sheet.s === s || (pinching && sheet.s >= EASY * dpr))) return sheet;
     const image = document.createElement('canvas');
+    watch(image);
     const cell = s + 2;
     image.width = cell * SPRITES;
     image.height = cell;
@@ -819,6 +835,7 @@ export function createView(container) {
     if (full > 4.2e6) plan = null;
     else if (!plan || plan.pic !== pic || plan.flip !== flip || plan.laid.length !== st.known.length) {
       const image = plan?.image || document.createElement('canvas');
+      if (!plan) watch(image);
       image.width = cols * pic.s;
       image.height = rows * pic.s;
       plan = { image, g: image.getContext('2d'), pic, flip, laid: new Int16Array(cols * rows).fill(-1) };
@@ -1078,6 +1095,7 @@ export function createView(container) {
     const full = cam.s <= fit + 0.5;
     if (!minimap || minimap.width !== cols) {
       minimap = document.createElement('canvas');
+      watch(minimap);
       minimap.width = cols;
       minimap.height = rows;
       minimap.seen = -1;
@@ -1299,6 +1317,9 @@ export function createView(container) {
     touch,
     setBoard,
     resize,
+    whenWiped(fn) {
+      onWiped = fn;
+    },
     draw,
     tick,
     boom,
@@ -1344,6 +1365,8 @@ export function createView(container) {
     },
     grid: () => ({ cols, rows }),
     destroy() {
+      onWiped = null;
+      if (silent) document.removeEventListener('visibilitychange', onBack);
       canvas.remove();
     }
   };

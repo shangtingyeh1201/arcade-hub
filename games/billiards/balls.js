@@ -1,3 +1,4 @@
+import { createSheet } from '../_shared/sheet.js';
 import { R } from './physics.js';
 
 /**
@@ -120,10 +121,12 @@ export function createBallArt(scale) {
   function sprite(b) {
     let art = arts.get(b);
     if (!art) {
-      const canvas = document.createElement('canvas');
-      canvas.width = canvas.height = size;
+      // 顯示卡重新啟動會把球清掉，花紋的資料還在，再貼上去就好
+      let img = null;
+      const canvas = createSheet(size, size, 1, (pen) => img && pen.putImageData(img, 0, 0));
       const g = canvas.getContext('2d');
-      art = { canvas, g, img: g.createImageData(size, size), color: rgb(COLORS[b.n > 8 ? b.n - 8 : b.n]), mask: b.n ? numberMask(b.n) : null };
+      img = g.createImageData(size, size);
+      art = { canvas, g, img, color: rgb(COLORS[b.n > 8 ? b.n - 8 : b.n]), mask: b.n ? numberMask(b.n) : null };
       arts.set(b, art);
       b.turn = 1;
     }

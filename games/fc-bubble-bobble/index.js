@@ -881,6 +881,11 @@ export function createFcBubbleBobbleGame(context) {
     }
   };
 
+  // 暫停時顯示卡重新啟動會清空畫面，補畫最後的樣子（由 canvas.js 呼叫）
+  canvas.redrawStill = () => {
+    if (paused || !running) render();
+  };
+
   canvas.addEventListener('pointerdown', onPointerDown);
   window.addEventListener('pointerup', onPointerUp);
   window.addEventListener('pointercancel', onPointerUp);

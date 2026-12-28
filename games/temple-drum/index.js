@@ -1,6 +1,7 @@
 import { createRetroCanvas } from '../_shared/canvas.js';
 import { createGameLoop } from '../_shared/loop.js';
 import { sfx } from '../_shared/sfx.js';
+import { createSheet } from '../_shared/sheet.js';
 
 /**
  * 廟會打鼓 (Temple Drum)
@@ -206,11 +207,7 @@ export function createTempleDrumGame(context) {
   }
 
   // 廟埕背景與兩條音軌只畫一次
-  const scene = document.createElement('canvas');
-  scene.width = canvas.width;
-  scene.height = canvas.height;
-  {
-    const g = scene.getContext('2d');
+  const scene = createSheet(canvas.width, canvas.height, 1, (g) => {
     g.setTransform(canvas.width / WIDTH, 0, 0, canvas.height / HEIGHT, 0, 0);
     g.fillStyle = '#2a1744';
     g.fillRect(0, 0, WIDTH, HEIGHT);
@@ -244,7 +241,7 @@ export function createTempleDrumGame(context) {
       g.roundRect(x - 42, TOP + 30, 84, HIT_Y - TOP + 14, 20);
       g.fill();
     }
-  }
+  });
 
   function lantern(x, y, r) {
     const a = Math.sin(time * 1.6 + x) * 0.08;
@@ -295,18 +292,17 @@ export function createTempleDrumGame(context) {
 
   // 音符先畫好，之後直接貼圖，速度快時才不會卡
   const noteFaces = COLORS.map((c) => {
-    const face = document.createElement('canvas');
-    face.width = face.height = Math.ceil((64 * canvas.width) / WIDTH);
-    const g = face.getContext('2d');
-    g.setTransform(face.width / 64, 0, 0, face.width / 64, 0, 0);
-    disc(g, 32, 35, 27, c.dark);
-    disc(g, 32, 32, 27, '#ffffff');
-    disc(g, 32, 32, 23, c.main);
-    g.font = '900 21px sans-serif';
-    g.textAlign = 'center';
-    g.fillStyle = '#ffffff';
-    g.fillText(c.word, 32, 40);
-    return face;
+    const side = Math.ceil((64 * canvas.width) / WIDTH);
+    return createSheet(side, side, 1, (g) => {
+      g.setTransform(side / 64, 0, 0, side / 64, 0, 0);
+      disc(g, 32, 35, 27, c.dark);
+      disc(g, 32, 32, 27, '#ffffff');
+      disc(g, 32, 32, 23, c.main);
+      g.font = '900 21px sans-serif';
+      g.textAlign = 'center';
+      g.fillStyle = '#ffffff';
+      g.fillText(c.word, 32, 40);
+    });
   });
 
   function drawNote(n) {
