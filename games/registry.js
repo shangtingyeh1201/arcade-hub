@@ -809,24 +809,24 @@ export const GAMES = [
     id: 'taiwan-trivia',
     title: '台灣小知識大挑戰',
     category: 'trivia',
-    description: '夜市美食、台灣地標與在地冷知識 60 題隨機抽考，限時 15 秒搶答！',
+    description: '跟黑熊騎機車環島 12 站，每站答一題！150 多題圖片題、地圖題，還有刪兩個、換一題可以求救。',
     icon: '🧋',
     theme: 'linear-gradient(135deg, #14b8a6, #6366f1)',
     orientation: 'any',
     controls: 'none',
-    hint: '每題限時 15 秒，可用滑鼠點擊或鍵盤 1–4 作答，連對可累積倍率加分！',
+    hint: '點選項作答（鍵盤 1–4），越快越高分，連對還會加倍；三種求救每局各用一次。',
     load: () => import('./taiwan-trivia/index.js').then((m) => m.createTaiwanTriviaGame)
   },
   {
     id: 'taiwan-shop-guess',
     title: '看圖猜台灣店家',
     category: 'trivia',
-    description: '20 家台灣經典連鎖店自繪招牌幾何配色，3 階段逐步揭曉搶答！',
+    description: '鐵捲門慢慢拉開，看店裡賣什麼猜店名！連鎖店加巷口老店共 54 家，還要幫老闆找回招牌。',
     icon: '🏪',
     theme: 'linear-gradient(135deg, #f59e0b, #ec4899)',
     orientation: 'any',
     controls: 'none',
-    hint: '觀察招牌配色與幾何特徵，越早階段猜對加分越多，可用滑鼠點擊或鍵盤 1–4 作答！',
+    hint: '看商品猜店名（鍵盤 1–4），招牌亮之前猜對加分最多；三種求救每局各用一次。',
     load: () => import('./taiwan-shop-guess/index.js').then((m) => m.createTaiwanShopGuessGame)
   },
   {

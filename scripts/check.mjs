@@ -26,7 +26,13 @@ console.log(`✅ 語法檢查通過：共 ${files.length} 個檔案`);
 // 2. Smoke-test game registry & interface contract with minimal DOM mock
 const noop = () => {};
 const mockEl = () => ({
-  style: {},
+  style: { setProperty: noop, removeProperty: noop },
+  classList: { add: noop, remove: noop, toggle: noop, contains: () => false },
+  dataset: {},
+  clientWidth: 360,
+  clientHeight: 480,
+  offsetWidth: 360,
+  offsetHeight: 480,
   width: 360,
   height: 480,
   appendChild: noop,
@@ -34,8 +40,11 @@ const mockEl = () => ({
   setAttribute: noop,
   addEventListener: noop,
   removeEventListener: noop,
-  querySelector: () => null,
+  // 用 innerHTML 排版的遊戲會馬上找自己放進去的元件，要像真的瀏覽器一樣找得到
+  querySelector: () => mockEl(),
   querySelectorAll: () => [],
+  getTotalLength: () => 100,
+  getPointAtLength: () => ({ x: 0, y: 0 }),
   getBoundingClientRect: () => ({ left: 0, top: 0, width: 360, height: 480 }),
   getContext: () =>
     new Proxy(

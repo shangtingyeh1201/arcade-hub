@@ -1,4 +1,4 @@
-const CACHE_NAME = 'arcade-hub-v183';
+const CACHE_NAME = 'arcade-hub-v184';
 
 const CORE_ASSETS = [
   './',
@@ -201,10 +201,12 @@ const CORE_ASSETS = [
   './games/reflex-duel/index.js',
   './games/speed-mash/index.js',
   './games/road-fighter/index.js',
+  './games/_shared/quiz.js',
+  './games/_shared/taiwan-art.js',
   './games/taiwan-trivia/index.js',
   './games/taiwan-trivia/questions.js',
   './games/taiwan-shop-guess/index.js',
-  './games/taiwan-shop-guess/shop-logos.js',
+  './games/taiwan-shop-guess/shops.js',
   './icons/icon-180.png',
   './icons/icon-192.png',
   './icons/icon-512.png'

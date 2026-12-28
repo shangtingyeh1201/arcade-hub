@@ -1,224 +1,211 @@
+import { createQuiz, recent } from '../_shared/quiz.js';
+import { pic, svg } from '../_shared/taiwan-art.js';
 import { sfx } from '../_shared/sfx.js';
-import { buildQuizDeck } from './questions.js';
+import { buildDeck, STOPS } from './questions.js';
 
 /**
- * 10. 台灣小知識大挑戰 (Taiwan Trivia — 台灣小知識為主)
- * 內建 60 題夜市美食、台灣地標、冷知識與在地文化問答，限時 15 秒搶答與連對加分
+ * 台灣小知識大挑戰
+ * 騎著小機車環島 12 站，每一站答一題；題目配圖片，有的用圖片當選項，有的看地圖猜縣市。
  */
-export function createTaiwanTriviaGame(context) {
-  const { container, onScore, onGameOver } = context;
+const SECONDS = 15;
 
-  const TIME_PER_Q = 15;
-  let deck = [];
-  let index = 0;
-  let score = 0;
-  let combo = 0;
-  let correctCount = 0;
-  let timeLeft = TIME_PER_Q;
-  let locked = false;
-  let paused = false;
-  let running = false;
-  let timerId = null;
-  let advanceIn = 0; // 答題後倒數換下一題（秒），由同一個計時器驅動，暫停時也會停
+// 台灣本島的海岸線（經度、緯度，順時針），自己照地理位置描的簡單輪廓
+const COAST = [
+  [121.54, 25.3], [121.62, 25.25], [121.69, 25.21], [121.75, 25.16], [121.84, 25.13], [121.93, 25.13], [122.0, 25.01], [121.93, 24.95], [121.83, 24.86], [121.82, 24.72], [121.87, 24.59], [121.86, 24.47], [121.77, 24.32], [121.66, 24.12], [121.63, 23.98], [121.58, 23.8], [121.53, 23.6], [121.5, 23.46],
+  [121.46, 23.32], [121.38, 23.1], [121.3, 22.96], [121.17, 22.76], [121.02, 22.61], [120.91, 22.36], [120.9, 22.18], [120.87, 21.99], [120.85, 21.9], [120.78, 21.95], [120.73, 21.92], [120.7, 22.06], [120.67, 22.22], [120.59, 22.37], [120.46, 22.45], [120.32, 22.53], [120.26, 22.64], [120.21, 22.8],
+  [120.16, 22.94], [120.07, 23.05], [120.05, 23.15], [120.1, 23.27], [120.14, 23.38], [120.13, 23.52], [120.17, 23.66], [120.19, 23.8], [120.29, 23.88], [120.36, 24.0], [120.42, 24.11], [120.51, 24.26], [120.59, 24.4], [120.69, 24.52], [120.79, 24.66], [120.9, 24.77], [120.94, 24.88], [121.04, 25.02],
+  [121.17, 25.1], [121.3, 25.14], [121.4, 25.17], [121.45, 25.24]
+];
+const ISLES = [[119.57, 23.57, 5], [121.49, 22.66, 2.6], [121.55, 22.05, 3.6], [120.37, 22.34, 2.4], [121.95, 24.84, 2.4]];
+const MX = (lon) => (lon - 119.4) * 91.6;
+const MY = (lat) => (25.4 - lat) * 100;
+const MAP_W = 262;
+const MAP_H = 366;
+const spots = STOPS.map((s) => [MX(s.lon), MY(s.lat)]);
 
-  const root = document.createElement('div');
-  root.className = 'quiz-root';
-  container.appendChild(root);
-
-  function stopTimer() {
-    if (timerId !== null) {
-      clearInterval(timerId);
-      timerId = null;
-    }
+/** 把點連成圓滑的線 */
+function smooth(pts, close) {
+  const n = pts.length;
+  const at = (i) => (close ? pts[(i + n) % n] : pts[Math.max(0, Math.min(n - 1, i))]);
+  const f = (v) => v.toFixed(1);
+  let d = `M${f(pts[0][0])} ${f(pts[0][1])}`;
+  for (let i = 0; i < (close ? n : n - 1); i++) {
+    const [a, b, c, e] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+    d += `C${f(b[0] + (c[0] - a[0]) / 6)} ${f(b[1] + (c[1] - a[1]) / 6)} ${f(c[0] - (e[0] - b[0]) / 6)} ${f(c[1] - (e[1] - b[1]) / 6)} ${f(c[0])} ${f(c[1])}`;
   }
+  return d + (close ? 'z' : '');
+}
+const LAND = smooth(COAST.map(([a, b]) => [MX(a), MY(b)]), true);
+const ROAD = smooth([...spots, spots[0]], false);
+/** 中央山脈的小山 */
+const PEAKS = [[121.42, 24.62], [121.22, 24.36], [121.36, 24.2], [121.1, 24.05], [121.2, 23.82], [120.98, 23.55], [121.12, 23.42], [120.86, 23.2], [120.98, 23.02], [120.76, 22.72]];
 
-  function startTimer() {
-    stopTimer();
-    timerId = setInterval(() => {
-      if (!running || paused) return;
-      if (locked) {
-        if (advanceIn > 0) {
-          advanceIn -= 0.25;
-          if (advanceIn <= 0) goNext();
-        }
-        return;
-      }
-      timeLeft = Math.max(0, timeLeft - 0.25);
+function scene() {
+  let el;
+  let maps = [];
+  let bike;
+  let road;
+  let pin;
+  let cardEl;
+  let label;
+  let dots = [];
+  let marks = [];
+  let at = 0; // 小機車目前在第幾站（可以是小數）
+  let goal = 0;
+  let steps = [];
+  let q = null;
 
-      const bar = root.querySelector('#tt-timer-fill');
-      const secEl = root.querySelector('#tt-timer-sec');
-      if (bar) {
-        bar.style.width = `${(timeLeft / TIME_PER_Q) * 100}%`;
-        bar.style.background = timeLeft <= 5 ? '#ef4444' : '#38bdf8';
-      }
-      if (secEl) secEl.textContent = `${Math.ceil(timeLeft)}s`;
-
-      if (timeLeft <= 0) {
-        handleAnswer(null);
-      }
-    }, 250);
-  }
-
-  function renderQuestion() {
-    if (index >= deck.length) {
-      stopTimer();
-      running = false;
-      sfx.win();
-      onGameOver(score, `答對 ${correctCount} / ${deck.length} 題`);
-      return;
-    }
-
-    const q = deck[index];
-    timeLeft = TIME_PER_Q;
-    locked = false;
-
-    root.innerHTML = `
-      <div class="quiz-head" style="display:flex;justify-content:space-between;align-items:center;font-size:0.8rem;color:#94a3b8;">
-        <span style="background:#1e293b;padding:4px 10px;border-radius:999px;color:#fbbf24;font-weight:700;">
-          ${q.category} · 第 ${index + 1}/${deck.length} 題
-        </span>
-        <span>🔥 連對 ${combo} · ⏱️ <strong id="tt-timer-sec" style="color:#f8fafc;">${TIME_PER_Q}s</strong></span>
-      </div>
-
-      <div class="quiz-timer" style="height:6px;background:#1e293b;border-radius:999px;overflow:hidden;">
-        <div id="tt-timer-fill" style="width:100%;height:100%;background:#38bdf8;transition:width 0.2s linear;"></div>
-      </div>
-
-      <div class="quiz-question">
-        <div class="quiz-emoji" style="font-size:2.4rem;text-align:center;">🧋</div>
-        <h3 style="margin:0;font-size:1.08rem;line-height:1.5;text-align:center;">${q.question}</h3>
-      </div>
-
-      <div id="tt-feedback" class="quiz-feedback"></div>
-
-      <div id="tt-options" class="quiz-options">
-        ${q.options
-          .map(
-            (opt, i) => `
-          <button class="tt-opt-btn" data-opt="${opt}" type="button" style="
-            padding:12px 10px;
-            border-radius:12px;
-            border:1px solid rgba(148,163,184,0.28);
-            background:#172033;
-            color:#f8fafc;
-            font-size:0.88rem;
-            font-weight:700;
-            cursor:pointer;
-          ">${i + 1}. ${opt}</button>
-        `
-          )
-          .join('')}
-      </div>
-    `;
-
-    root.querySelectorAll('.tt-opt-btn').forEach((btn) => {
-      btn.addEventListener('click', () => handleAnswer(btn.dataset.opt));
-    });
-  }
-
-  function handleAnswer(selected) {
-    if (locked || !running || paused) return;
-    locked = true;
-    const q = deck[index];
-    const isCorrect = selected === q.answer;
-    const fb = root.querySelector('#tt-feedback');
-
-    root.querySelectorAll('.tt-opt-btn').forEach((btn) => {
-      const val = btn.dataset.opt;
-      btn.disabled = true;
-      if (val === q.answer) {
-        btn.style.background = '#15803d';
-        btn.style.borderColor = '#4ade80';
-      } else if (val === selected) {
-        btn.style.background = '#be123c';
-        btn.style.borderColor = '#fb7185';
-      }
-    });
-
-    if (isCorrect) {
-      combo++;
-      correctCount++;
-      const timeBonus = Math.ceil(timeLeft) * 10;
-      const mult = 1 + Math.min(4, combo - 1) * 0.2;
-      const pts = Math.round((100 + timeBonus) * mult);
-      score += pts;
-      onScore(score);
-      sfx.coin();
-      if (fb) {
-        fb.style.color = '#4ade80';
-        fb.textContent = `✅ 答對！+${pts} 分（${q.explain}）`;
-      }
-    } else {
-      combo = 0;
-      sfx.hurt();
-      if (fb) {
-        fb.style.color = '#fda4af';
-        fb.textContent = `${selected === null ? '⏰ 時間到！' : '❌ 答錯了！'}正解：${q.answer}（${q.explain}）`;
-      }
-    }
-
-    // 答錯多留時間看解說；也可按「下一題」或空白鍵直接跳過
-    advanceIn = isCorrect ? 2.5 : 4;
-    if (fb) {
-      const next = document.createElement('button');
-      next.type = 'button';
-      next.textContent = '下一題 ▶';
-      next.style.cssText =
-        'display:block;margin:8px auto 0;padding:8px 18px;min-height:36px;border-radius:999px;border:1px solid rgba(148,163,184,0.4);background:#1e293b;color:#f8fafc;font-weight:700;cursor:pointer;';
-      next.addEventListener('click', goNext);
-      fb.appendChild(next);
-    }
-  }
-
-  function goNext() {
-    if (!locked || !running || paused) return;
-    advanceIn = 0;
-    index++;
-    renderQuestion();
-  }
-
-  const onKeyDown = (e) => {
-    if (!running || paused || locked) return;
-    const num = Number(e.key);
-    if (num >= 1 && num <= 4) {
-      const q = deck[index];
-      if (q && q.options[num - 1]) {
-        handleAnswer(q.options[num - 1]);
-      }
-    }
+  const place = (s) => {
+    const i = Math.min(steps.length - 2, Math.floor(s));
+    const len = steps[i] + (steps[i + 1] - steps[i]) * (s - i);
+    const a = road.getPointAtLength(len);
+    const b = road.getPointAtLength(Math.min(steps.at(-1), len + 2));
+    bike.setAttribute('transform', `translate(${a.x.toFixed(1)} ${(a.y - 13).toFixed(1)}) scale(${b.x < a.x - 0.05 ? -0.36 : 0.36} .36)`);
   };
-
-  window.addEventListener('keydown', onKeyDown);
+  function paintDots(i) {
+    dots.forEach((d, k) => {
+      d.setAttribute('fill', marks[k] === true ? '#35b56a' : marks[k] === false ? '#f0655a' : k === i ? '#ffc62e' : '#ffffff');
+      d.setAttribute('r', k === i ? 9 : 6.5);
+    });
+  }
+  const show = (name) => {
+    cardEl.innerHTML = svg(pic(name));
+  };
 
   return {
-    start() {
-      stopTimer();
-      advanceIn = 0;
-      deck = buildQuizDeck();
-      index = 0;
-      score = 0;
-      combo = 0;
-      correctCount = 0;
-      running = true;
-      paused = false;
-      onScore(0);
-      renderQuestion();
-      startTimer();
+    mount(root) {
+      el = root;
+      el.style.setProperty('--qz-fly', '88%');
+      el.innerHTML = `<style>
+        .tt-map{position:absolute;left:0;top:0;height:100%;width:44%;display:block}
+        .qz-stage.tall .tt-map{width:62%;left:1%}
+        .qz-stage.tall .tt-card{top:auto;bottom:4%;width:48%}
+        .tt-card{position:absolute;right:3%;top:0;bottom:0;width:52%;display:flex;align-items:center;justify-content:center}
+        .tt-pic{width:min(100%,var(--tt-pic,200px));aspect-ratio:1;background:#fff;border-radius:22px;box-shadow:0 6px 0 rgba(30,70,90,.2);padding:9px;transform:rotate(2deg);animation:tt-drop .4s both}
+        .tt-pic svg{width:100%;height:100%;display:block}
+        .tt-stop{position:absolute;right:8px;top:8px;background:#ffb02e;color:#4a2f0a;font-weight:900;border-radius:99px;padding:4px 14px;font-size:1rem;white-space:nowrap;box-shadow:0 3px 0 rgba(120,70,0,.3)}
+        .tt-wave{animation:tt-wave 4s ease-in-out infinite;will-change:transform}
+        .tt-pin{animation:tt-pin 1s ease-in-out infinite}
+        .qz-stage.big .tt-map{width:100%;left:0}
+        .qz-stage.big .tt-pic{display:none}
+        .qz-stage.big .tt-stop{right:auto;left:8px}
+        @keyframes tt-drop{from{opacity:0;transform:rotate(-9deg) translateY(-26px)}}
+        @keyframes tt-wave{50%{transform:translateX(9px)}}
+        @keyframes tt-pin{50%{transform:translateY(-6px)}}
+      </style><svg class="tt-map" viewBox="0 0 ${MAP_W} ${MAP_H}" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg" style="overflow:visible">
+        <defs><linearGradient id="ttSea" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8fdcf2"/><stop offset="1" stop-color="#4fb8e0"/></linearGradient><linearGradient id="ttLand" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#b8e07a"/><stop offset=".55" stop-color="#7cc863"/><stop offset="1" stop-color="#5cb06a"/></linearGradient></defs>
+        <rect x="-900" y="-900" width="2100" height="2200" fill="url(#ttSea)"/>
+        <path d="${LAND}" fill="none" stroke="#d8f6ff" stroke-width="15" stroke-linejoin="round" opacity=".75"/><path d="${LAND}" fill="url(#ttLand)" stroke="#f6e6b0" stroke-width="4.5" stroke-linejoin="round"/>
+        ${ISLES.map(([a, b, r]) => `<circle cx="${MX(a).toFixed(1)}" cy="${MY(b).toFixed(1)}" r="${r + 1.5}" fill="#7cc863" stroke="#f6e6b0" stroke-width="2"/>`).join('')}
+        ${PEAKS.map(([a, b], i) => `<g transform="translate(${MX(a).toFixed(1)} ${MY(b).toFixed(1)})"><path d="M-14 10L0-14 14 10z" fill="${i % 2 ? '#4a9460' : '#3f8656'}"/><path d="M0-14L-5-5l3-1 2 3 2-3 3 1z" fill="#fff"/></g>`).join('')}
+        <path class="tt-road" d="${ROAD}" fill="none" stroke="#fff" stroke-width="3.5" stroke-dasharray="2 8" stroke-linecap="round"/>
+        ${spots.map(([x, y]) => `<circle class="tt-dot" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="6.5" fill="#fff" stroke="#3a5a48" stroke-width="2.5"/>`).join('')}
+        <g class="tt-bike">${pic('scooter')}<circle cx="-14" cy="-32" r="15" fill="#2b2a30"/><circle cx="-25" cy="-44" r="6" fill="#2b2a30"/><circle cx="-3" cy="-44" r="6" fill="#2b2a30"/><path d="M-30-34q0-17 16-17t16 17z" fill="#e8323f"/><circle cx="-8" cy="-29" r="2.5" fill="#fff"/></g><g class="tt-flag"></g>
+      </svg><svg class="tt-map tt-wave" viewBox="0 0 ${MAP_W} ${MAP_H}" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg" style="overflow:visible;pointer-events:none"><g fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".6">${[[14, 60], [30, 150], [6, 250], [40, 330], [222, 200], [236, 290], [190, 350], [300, 60], [330, 180], [420, 110], [390, 260], [-90, 100], [-120, 220], [-70, 310], [470, 210]].map(([x, y]) => `<path d="M${x} ${y}q6-6 12 0t12 0"/>`).join('')}</g></svg><div class="tt-card"><div class="tt-pic"></div></div><div class="tt-stop"></div>`;
+      maps = [...el.querySelectorAll('.tt-map')]; // 地圖和海浪各一層，海浪動的時候地圖不用重畫
+      road = el.querySelector('.tt-road');
+      bike = el.querySelector('.tt-bike');
+      pin = el.querySelector('.tt-flag');
+      cardEl = el.querySelector('.tt-pic');
+      label = el.querySelector('.tt-stop');
+      dots = [...el.querySelectorAll('.tt-dot')];
+      // 每一站在路線上的長度：沿著線找離站點最近的位置
+      const total = road.getTotalLength();
+      let from = 0;
+      steps = spots.map(([x, y], i) => {
+        if (!i) return 0;
+        let bestAt = from;
+        let near = 1e9;
+        for (let s = from + 2; s < total; s += 2) {
+          const p = road.getPointAtLength(s);
+          const d = Math.hypot(p.x - x, p.y - y);
+          if (d < near) [near, bestAt] = [d, s];
+          else if (near < 4 && d > 20) break;
+        }
+        from = bestAt;
+        return bestAt;
+      });
+      steps.push(total);
     },
-    pause() {
-      paused = true;
+    reset() {
+      at = goal = 0;
+      marks = [];
     },
-    resume() {
-      paused = false;
+    resize(w, h) {
+      const tall = w < h * 1.25; // 高的框框：地圖撐滿高度，圖片放在右下角的海上
+      el.classList.toggle('tall', tall);
+      el.style.setProperty('--tt-pic', `${Math.round(Math.max(64, Math.min(h * (tall ? 0.5 : 0.7), w * 0.5)))}px`);
     },
-    destroy() {
-      running = false;
-      stopTimer();
-      window.removeEventListener('keydown', onKeyDown);
-      root.remove();
+    show(next, i) {
+      q = next;
+      goal = i;
+      if (i > 0 && at < i) sfx.note?.(520, 0.12, 0.05);
+      const big = !!q.pin || q.options.some((o) => o.pic);
+      el.classList.toggle('big', big);
+      for (const m of maps) m.setAttribute('viewBox', big ? `0 0 ${MAP_W} ${MAP_H}` : `46 0 204 ${MAP_H}`);
+      bike.style.opacity = q.pin ? 0.3 : 1; // 看地圖猜縣市時，小機車不要擋到旗子
+      label.textContent = `第 ${i + 1} 站　${STOPS[i].name}`;
+      if (!big) {
+        cardEl.style.animation = 'none';
+        show(q.pic);
+        void cardEl.offsetWidth;
+        cardEl.style.animation = '';
+      }
+      pin.innerHTML = q.pin ? `<g transform="translate(${MX(q.pin[0]).toFixed(1)} ${(MY(q.pin[1]) - 22).toFixed(1)}) scale(.5)"><g class="tt-pin">${pic('flagpin')}</g></g>` : '';
+      paintDots(i);
+      place(at);
     },
-    handleInput(action, pressed) {
-      if (action === 'action' && pressed) goNext();
-    }
+    move(dt) {
+      if (at >= goal) return;
+      at = Math.min(goal, at + dt * 1.1);
+      place(at);
+    },
+    tick(_, left, dt) {
+      this.move(dt);
+    },
+    idle(dt) {
+      this.move(dt);
+    },
+    answered(x, ok, i) {
+      marks[i] = ok;
+      paintDots(i);
+      if (x.show && !el.classList.contains('big')) {
+        show(x.show);
+        cardEl.style.animation = 'none';
+        void cardEl.offsetWidth;
+        cardEl.style.animation = '';
+      }
+    },
+    stamp: (x) => svg(pic(x.options[x.answer].pic ? x.pics2 : x.pin ? 'flagpin' : x.show || x.pic))
   };
+}
+
+export function createTaiwanTriviaGame(context) {
+  const seen = recent('trivia', 90);
+  const deck = () =>
+    buildDeck(seen.list()).map((q) => ({
+      ...q,
+      pics2: q.options[q.answer].pic, // 成績單上用正解的那張圖
+      options: q.options.map((o) => ({ label: o.label, pic: o.pic ? svg(pic(o.pic)) : '' }))
+    }));
+  return createQuiz(context, {
+    look: { bg: 'linear-gradient(180deg,#d3f1fb,#d9f2c4)', main: '#16879c' },
+    mascot: 'bear',
+    seconds: SECONDS,
+    scene: scene(),
+    buildDeck: deck,
+    // 換一題：換成同一站的另一題，或通用題
+    spare(q, now, i) {
+      for (let k = 0; k < 30; k++) {
+        const other = deck()[i];
+        if (!now.some((x) => x.key === other.key)) return other;
+      }
+      return null;
+    },
+    onSeen: (q) => seen.add(q.key),
+    report({ correct, total, best }) {
+      const title = correct === total ? '台灣活字典！' : correct >= 10 ? '環島達人！' : correct >= 6 ? '台灣通！' : '再環島一次吧！';
+      return { title, line: `環島 ${total} 站，答對 ${correct} 題，最多連對 ${best} 題`, text: `答對 ${correct} / ${total} 題` };
+    }
+  });
 }
