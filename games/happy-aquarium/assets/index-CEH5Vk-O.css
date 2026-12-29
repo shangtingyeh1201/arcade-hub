@@ -262,3 +262,243 @@
 .aq-hero img{position:absolute;left:0;top:7px;width:100%;height:144px;object-fit:contain;filter:drop-shadow(0 5px 8px rgba(8,30,70,.35))}
 .aq-hero b{position:absolute;right:8px;top:8px;padding:3px 10px;border-radius:999px;background:linear-gradient(180deg,#ffe88a,#f3ac1f);color:#4a2500;font-size:13px;font-weight:900;box-shadow:0 2px 6px rgba(20,30,60,.35)}
 @media (prefers-reduced-motion:no-preference){.aq-titan:hover .aq-hero img{transform:scale(1.05)}.aq-hero img{transition:transform .25s ease}}
+
+/* aq-fix 2026-12-28 魚缸總覽、一鍵餵飽、手機選單 */
+.aqo{width:min(1040px,100%);max-height:100%;display:flex;flex-direction:column;overflow:hidden;padding:0}
+.aqo-sub{font-size:12.5px;font-weight:650;color:#cfe9f7;margin-top:2px}
+.aqo-bar{display:flex;gap:10px;padding:12px 16px 10px;flex-shrink:0;border-bottom:1px solid var(--line)}
+.aqo-bar .hud-btn{min-height:44px;padding:8px 18px;font-size:14px}
+.aqo-num{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:20px;padding:0 6px;border-radius:999px;background:#fff;color:#0b5563;font-size:12px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.aqo-list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:grid;grid-template-columns:repeat(auto-fill,minmax(214px,1fr));gap:12px;padding:14px 16px 18px;align-content:start;grid-auto-rows:max-content}
+.aqo-card{position:relative;display:flex;flex-direction:column;padding:0;overflow:hidden;border-radius:16px;border:2px solid var(--line);background:#fff;color:var(--ink-dark);text-align:left;font:inherit;cursor:pointer;transition:transform .14s ease,border-color .14s ease}
+.aqo-card:hover{transform:translateY(-2px);border-color:var(--teal)}
+.aqo-card:focus-visible{outline:3px solid #0ea5e9;outline-offset:2px}
+.aqo-card.now{border-color:#f59e0b}
+.aqo-pic{position:relative;display:block;aspect-ratio:300/130;background:#0e4a66;overflow:hidden}
+.aqo-pic canvas{display:block;width:100%!important;height:100%!important;object-fit:cover;border-radius:0}
+.aqo-fish{position:absolute;left:8px;right:8px;bottom:4px;display:flex;gap:2px;filter:drop-shadow(0 2px 3px rgba(4,24,46,.45))}
+.aqo-now,.aqo-marks i{position:absolute;top:7px;font-style:normal}
+.aqo-now{left:7px;padding:2px 9px;border-radius:999px;background:#f59e0b;color:#3b1d00;font-size:11.5px;font-weight:800}
+.aqo-marks{position:absolute;top:6px;right:6px;display:flex;gap:4px}
+.aqo-marks i{position:static;display:grid;place-items:center;width:25px;height:25px;border-radius:50%;background:rgba(6,30,48,.62);font-size:13px}
+.aqo-body{display:flex;flex-direction:column;gap:6px;padding:8px 10px 10px}
+.aqo-name{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.aqo-name strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:750}
+.aqo-name small{flex-shrink:0;font-size:12px;font-weight:650;color:#51707e;font-variant-numeric:tabular-nums}
+.aqo-chips{display:flex;flex-wrap:wrap;gap:5px;min-height:23px}
+.aqo-chip{padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:700;line-height:1.55;white-space:nowrap}
+.aqo-chip.bad{background:#fde2e1;color:#a11a1a}.aqo-chip.warn{background:#fdeccb;color:#824a00}.aqo-chip.gem{background:#dff1fb;color:#0a5a80}.aqo-chip.gold{background:#ffd75e;color:#4d3200}.aqo-chip.ok{background:#dcf4e6;color:#17623a}.aqo-chip.none{background:#e9eef1;color:#4a5f6a}
+.aqo-add{justify-content:center;gap:10px;padding:16px 14px;border-style:dashed;border-color:#8bb3c2;background:#f1f8fb;min-height:150px}
+.aqo-add>strong{font-size:15px;font-weight:750}
+.aqo-add>span{display:flex;flex-direction:column;gap:5px}
+.aqo-new{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;font-weight:650}
+.aqo-new i,.aqo-new em{font-style:normal}.aqo-new em{color:#7a4a05;font-variant-numeric:tabular-nums}
+.aqo-alarm{position:absolute;top:-6px;right:-6px;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#e11d48;border:2px solid #fff;color:#fff;font-size:12px;font-weight:900;line-height:1}
+.aqf-back{z-index:46}
+.aqf{width:min(470px,100%);max-height:100%;display:flex;flex-direction:column;overflow:hidden;padding:0}
+.aqf-body{overflow-y:auto;padding:16px 18px 18px;display:flex;flex-direction:column;gap:14px;color:var(--ink-dark)}
+.aqf-lead{margin:0;font-size:15px;line-height:1.6;font-weight:600}.aqf-lead strong{font-weight:800}
+.aqf-table{width:100%;border-collapse:collapse;font-size:13.5px;font-variant-numeric:tabular-nums}
+.aqf-table th{padding:4px 6px 6px;text-align:right;font-size:12px;font-weight:650;color:#51707e}
+.aqf-table td{padding:8px 6px;text-align:right;border-top:1px solid var(--line);font-weight:650;white-space:nowrap}
+.aqf-table th:first-child,.aqf-table td:first-child{text-align:left;padding-left:0}.aqf-table th:last-child,.aqf-table td:last-child{padding-right:0}
+.aqf-table .low{color:#b42318}
+.aqf-btns{display:flex;flex-wrap:wrap;gap:8px}
+.aqf-btns .hud-btn{flex:1 1 160px;justify-content:center;min-height:46px;font-size:14px;white-space:nowrap}
+.aqf-note{margin:0;font-size:12.5px;line-height:1.6;color:#51707e;font-weight:600}
+/* 左側功能：電腦和平板照舊一整排；手機和摺疊機收進「選單」 */
+.aqm-list{display:contents}
+.side-dock-left .aqm-btn,.aqm-tool.side-icon-btn,.aqm-veil{display:none}
+@media(max-width:720px),(max-height:540px)and (orientation:landscape){
+.side-dock-left.aqm{display:block;overflow:visible;max-height:none;padding:0}
+.side-dock-left .aqm-btn{display:flex;width:50px;height:50px;min-height:0;padding:0;justify-content:center;gap:1px;border-radius:14px}
+.aqm-btn svg{width:22px;height:22px}
+.aqm.open{z-index:34}
+.aqm-list{display:none}
+.aqm.open .aqm-veil{display:block;position:fixed;inset:0;background:rgba(4,24,46,.42)}
+.aqm.open .aqm-btn{position:relative;background:var(--teal);border-color:#fff}
+.aqm.open .aqm-list{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;position:absolute;left:0;top:calc(100% + 8px);width:min(352px,calc(100vw - 16px));padding:12px;border-radius:20px;background:var(--paper);border:1px solid var(--line);box-shadow:var(--lift)}
+.aqm.open .aqm-list .side-icon-btn,.aqm.open .aqm-tool.side-icon-btn{display:flex;width:auto;min-width:0;min-height:62px;padding:7px 2px 6px;gap:4px;justify-content:center;border-radius:14px}
+.aqm.open .aqm-list .side-label{font-size:11.5px!important;line-height:1.2!important;letter-spacing:0!important;white-space:nowrap}
+.aqm.open .aqm-list .side-icon-btn>span[aria-hidden]{font-size:22px!important}
+.aqm.open .aqm-tool.side-icon-btn{background:var(--mist);color:var(--ink-dark);border-color:var(--line)}
+.bottom-dock .aqm-out{display:none}
+}
+/* 摺疊機展開：上方資訊列有三排，選單往下讓；平板：工具列少了缸名才排得成一排（缸名在左上角就有） */
+@media(min-width:641px)and (max-width:720px)and (min-height:541px){.side-dock-left.aqm{top:176px}}
+@media(min-width:721px)and (max-width:1000px)and (min-height:541px){.bottom-dock .dock-hint,.bottom-dock .dock-divider{display:none}}
+@media(min-width:721px)and (max-width:800px)and (min-height:541px){.bottom-dock{gap:5px;padding:6px 9px}.bottom-dock .hud-btn{padding:6px 9px;font-size:12px}}
+@media(max-width:640px)and (orientation:portrait){.ui-hide-btn,.hub-home-btn{bottom:calc(max(8px,env(safe-area-inset-bottom)) + 104px)}}
+@media(max-width:640px){
+.aqo-bar{padding:10px 12px 9px;gap:8px}
+.aqo-bar .hud-btn{flex:1 1 0;justify-content:center;padding:8px 6px;font-size:13.5px;white-space:nowrap}
+.aqo-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;padding:10px 10px 16px}
+.aqo-pic{aspect-ratio:300/112}
+.aqo-body{padding:6px 7px 8px;gap:4px}
+.aqo-name{gap:4px}.aqo-name strong{font-size:13.5px}.aqo-name small{font-size:11.5px}
+.aqo-chips{gap:3px;min-height:20px}.aqo-chip{padding:1px 6px;font-size:11px}
+.aqo-marks{top:4px;right:4px;gap:3px}.aqo-marks i{width:22px;height:22px;font-size:12px}
+.aqo-now{top:5px;left:5px;font-size:11px;padding:1px 7px}
+.aqo-fish{left:4px;right:4px;gap:0}
+.aqo-add{grid-column:1/-1;min-height:0}
+}
+@media(max-width:640px)and (max-height:770px)and (orientation:portrait){.ui-hide-btn{left:8px}.hub-home-btn{left:auto;right:8px}}
+@media(max-height:540px)and (orientation:landscape){
+.side-dock-left .aqm-btn{width:46px;height:44px}
+.bottom-dock .dock-divider{display:none}
+.aqm.open .aqm-list{grid-template-columns:repeat(6,1fr);width:min(500px,calc(100vw - 80px));top:0;left:calc(100% + 8px);gap:7px;padding:10px}
+.aqm.open .aqm-list .side-icon-btn{min-height:56px}
+.aqo-bar{padding:7px 12px}.aqo-bar .hud-btn{min-height:36px;font-size:13px;padding:5px 14px}
+.aqo-list{grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:9px;padding:10px 12px 14px}
+.aqf-body{padding:10px 14px 12px;gap:9px}.aqf-table td{padding:5px 6px}
+}
+/* 平板：幣值很大、缸名很長時，上方資訊列也排得下，不會蓋到兩側按鈕 */
+@media(min-width:641px)and (max-width:1100px)and (min-height:541px){
+.top-hud .bgm-btn-label{display:none}
+.top-hud .wallet-stat,.top-hud .wallet-level{padding:0 9px}
+.aqua-bubble-btn.tank-control.aqt-wide:first-child{max-width:112px}
+}
+@media(min-width:641px)and (max-width:760px)and (min-height:541px){
+.top-hud:has(.aqt-wide)~.side-dock-left{top:176px}
+.top-hud:has(.aqt-wide)~.side-dock-right{top:134px}
+}
+/* 很矮的手機橫放：右側五顆按鈕排兩欄，不用捲動就看得到倉庫 */
+@media(max-height:350px)and (orientation:landscape){.side-dock-right{display:grid;grid-template-columns:auto auto;gap:5px}}
+/* 餵食列旁邊透明的地方不要擋住魚缸和按鈕 */
+.feed-quick-shell{pointer-events:none}.feed-quick-bar{pointer-events:auto}
+/* 魚缸按鈕：四個字的名稱（神獸殿堂）也要排成一行 */
+.aqua-bubble-btn.tank-control:first-child:not(.aqt-wide){width:auto;min-width:62px;padding-inline:8px}
+.tank-control:first-child .tank-switch-name{white-space:nowrap}
+
+/* aq-fix 2026-12-29 自動飼料機設定頁、飼料大包購買、撒一把 */
+.aqd-back{z-index:46}
+.aqd{width:min(960px,100%);max-height:100%;display:flex;flex-direction:column;overflow:hidden;padding:0}
+.aqd-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;padding:14px 16px 18px;align-items:start;color:var(--ink-dark)}
+.aqd-col{display:flex;flex-direction:column;gap:12px;min-width:0}
+.aqd-box{display:flex;flex-direction:column;gap:8px;padding:13px 14px;border-radius:16px;background:#fff;border:1px solid var(--line)}
+.aqd-box.amber{background:#fff8e8;border-color:#e9c67a}.aqd-box.red{background:#fdefee;border-color:#e9a6a1}
+.aqd-big{font-size:20px;line-height:1.3;font-weight:800;letter-spacing:.01em}
+.aqd-box.red .aqd-big{color:#a11a1a}.aqd-box.amber .aqd-big{color:#7a4500}
+.aqd-p,.aqd-note{margin:0;line-height:1.6;font-weight:600}.aqd-p{font-size:14px}.aqd-note{font-size:12.5px;color:#47636a}
+.aqd-note .low,.aqd-table .low{color:#a11a1a;font-weight:750}
+.aqd-bar{position:relative;height:14px;border-radius:999px;background:#dde9ec;overflow:hidden}
+.aqd-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:999px;background:var(--teal);transition:width .4s ease}
+.aqd-bar i.plus{background:#8fd0c4}
+.aqd-box.red .aqd-bar i:not(.plus){background:#c2413a}
+.aqd-scale{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:-3px;font-size:11.5px;font-weight:650;color:#47636a}
+.aqd-scale .key{display:inline-flex;align-items:center;gap:5px}.aqd-scale .key::before{content:"";width:12px;height:8px;border-radius:4px;background:#8fd0c4}
+.aqd-table{margin:2px 0}.aqd-table td{padding:6px}.aqd-table td:first-child{white-space:nowrap}
+.aqd-fill{width:100%;justify-content:center;min-height:44px;font-size:14px;white-space:normal}
+.aqd-head{display:flex;align-items:center;gap:8px;min-height:30px}
+.aqd-head strong{font-size:15px;font-weight:800;white-space:nowrap}.aqd-head span{flex:1;min-width:0;font-size:12.5px;font-weight:600;color:#47636a}
+.aqd-lab{margin-top:2px;font-size:13px;font-weight:750}
+.aqd-chips{display:flex;flex-wrap:wrap;gap:7px}
+.aqd-chip{min-height:38px;padding:6px 13px;border-radius:12px;border:1px solid var(--line);background:var(--mist);color:var(--ink-dark);font:inherit;font-size:13.5px;font-weight:700;white-space:nowrap;cursor:pointer}
+.aqd-chip:hover{border-color:var(--teal)}
+.aqd-chip.on{background:var(--teal);border-color:var(--teal);color:#fff}
+.aqd-chip:focus-visible,.aqd-sw:focus-visible,.aqd-name:focus-visible,.aqd-gear:focus-visible{outline:3px solid #0ea5e9;outline-offset:2px}
+.aqd .aqd-sw{position:relative;flex-shrink:0;width:52px;min-width:52px;height:30px;min-height:30px;padding:0;border:0;border-radius:999px;background:#9fb4ba;cursor:pointer;transition:background .16s ease}
+.aqd-sw i{position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(4,24,46,.35);transition:transform .16s ease}
+.aqd .aqd-sw.on{background:#15803d}.aqd-sw.on i{transform:translateX(22px)}
+.aqd-sw::after{content:"";position:absolute;inset:-7px -4px}
+.aqd-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.aqd-row{padding:8px 0;border-top:1px solid var(--line)}
+.aqd-row:first-child{border-top:0;padding-top:2px}
+.aqd-line{display:flex;align-items:center;gap:10px}
+.aqd-name{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.aqd-name:disabled{cursor:default;color:inherit;opacity:1}
+.aqd-name strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:750}
+.aqd-name small{font-size:12.5px;line-height:1.45;font-weight:600;color:#47636a}.aqd-name small.warn{color:#824a00}.aqd-name small.bad{color:#a11a1a}
+.aqd-gear{flex-shrink:0;min-height:34px;padding:5px 11px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--ink-dark);font:inherit;font-size:12.5px;font-weight:700;white-space:nowrap;cursor:pointer}
+.aqd-gear.on{background:var(--mist)}
+.aqd-buy{flex-shrink:0;min-height:36px;padding:6px 12px;font-size:12.5px;white-space:nowrap}
+.aqd-more{display:flex;flex-direction:column;gap:9px;margin:9px 0 3px;padding:10px;border-radius:12px;background:var(--mist)}
+.aqd-more .aqd-chip:not(.on){background:#fff}
+.aqd-more .aqd-chip{min-height:34px;padding:5px 11px;font-size:12.5px}
+.aqd-mark{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:#e11d48;color:#fff;font-size:12px;font-weight:900;line-height:1}
+.aqm-btn .aqd-mark,.aqm-tool .aqd-mark{position:absolute;top:-6px;right:-6px;width:20px;height:20px;border:2px solid #fff}
+.aqm-tool.side-icon-btn{position:relative}
+.aqd-packs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;width:100%}
+.aqd-packs .hud-btn{flex-direction:column;justify-content:center;gap:1px;min-width:0;min-height:48px;padding:6px 4px;line-height:1.25}
+.aqd-packs b{font-size:14px;font-weight:800}.aqd-packs small{font-size:11.5px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.feed-quick-hint .bad{color:#fecaca}
+@media(max-width:720px){
+.aqd-body{grid-template-columns:minmax(0,1fr);gap:10px;padding:10px 10px 16px}
+.aqd-col{gap:10px}
+.aqd-box{padding:12px}
+}
+@media(max-height:540px)and (orientation:landscape){
+.aqd-body{padding:9px 12px 12px;gap:9px}.aqd-col{gap:9px}.aqd-box{padding:10px 12px;gap:6px}
+.aqd-big{font-size:17px}
+}
+/* 手機直拿：上排永遠只有一行。缸名、玩家名字太長就縮成「…」，選單和好友按鈕才不會蓋到貝幣 */
+@media(max-width:640px)and (orientation:portrait){
+.aqua-bubble-btn.tank-control:first-child:not(.aqt-wide),.aqua-bubble-btn.tank-control.aqt-wide:first-child{flex:1 1 62px;max-width:max-content}
+.tank-control:first-child .aqt-own{max-width:94px;align-self:stretch;text-align:center}
+.tank-control~.hud-btn{flex:1 1 44px;max-width:max-content;overflow:hidden;text-overflow:ellipsis}
+.tank-control~.hud-btn.secondary:last-child{display:block}
+.tank-control~.hud-btn[title^="管理員"]{flex:0 0 auto;padding-inline:7px}
+.tank-control~.hud-btn[title^="管理員"]~.hud-btn:last-child{padding-inline:7px}
+.tank-control~.hud-btn.active:last-child{flex:0 0 auto}
+}
+@media(prefers-reduced-motion:reduce){.aqd-bar i,.aqd-sw,.aqd-sw i{transition:none}}
+
+/* ===== 2026-12-29 飼料機的造型和位置 ===== */
+.aqs-pick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.aqs-tile{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;min-width:0;padding:7px 2px 8px;border:2px solid transparent;border-radius:14px;background:linear-gradient(180deg,#cfeaf7,#e9f6fb);color:var(--ink-dark);font:inherit;cursor:pointer;transition:border-color .14s ease,background .14s ease}
+.aqs-tile i,.aqs-tile em{display:grid;place-items:center;width:100%;max-width:78px;aspect-ratio:1;transition:transform .18s cubic-bezier(.3,1.6,.5,1)}
+.aqs-tile i{background:url(./feeder-art/thumbs.webp) 0 0/700% 100% no-repeat}
+.aqs-tile span{font-size:13px;font-weight:750;line-height:1.25;white-space:nowrap}
+.aqs-tile:hover{border-color:#8fc9d6}.aqs-tile:hover i,.aqs-tile:hover em{transform:translateY(-2px) scale(1.05)}
+.aqs-tile:active i,.aqs-tile:active em{transform:scale(.94)}
+.aqs-tile.on{border-color:var(--teal);background:linear-gradient(180deg,#c6efe4,#effaf6)}
+.aqs-tile.on::after{content:"✓";position:absolute;top:5px;right:5px;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--teal);color:#fff;font-size:12px;font-weight:900}
+.aqs-tile:focus-visible{outline:3px solid #0ea5e9;outline-offset:2px}
+.aqs-pick.small{gap:6px}
+@media(min-width:1000px){.aqs-pick.small{grid-template-columns:repeat(8,minmax(0,1fr));gap:5px}}
+.aqs-pick.small .aqs-tile{height:46px;padding:2px;border-radius:12px;justify-content:center}
+.aqs-pick.small .aqs-tile i{width:38px}.aqs-pick.small .aqs-tile.on::after{top:-5px;right:-5px;width:17px;height:17px;font-size:10px}
+.aqs-go{flex-shrink:0;min-height:40px;padding:6px 13px;font-size:13px;white-space:nowrap}
+.canvas-stage.aqs-grab{cursor:grab!important}.canvas-stage.aqs-hold{cursor:grabbing!important}
+.aqs-bar{position:absolute;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:30;display:flex;align-items:center;gap:16px;width:max-content;max-width:calc(100% - 20px);padding:10px 12px 10px 20px;border-radius:20px;background:#0f2f3d;border:1px solid rgba(255,255,255,.16);box-shadow:0 10px 30px rgba(2,20,36,.42);color:#fff}
+.aqs-bar p{margin:0;font-size:14.5px;font-weight:600;line-height:1.45}.aqs-bar p b{font-weight:800;color:#ffe08a}
+.aqs-acts{display:flex;gap:8px}.aqs-acts .hud-btn{min-height:42px;padding:8px 15px;white-space:nowrap}
+@media(max-width:640px){
+.aqs-bar{left:8px;right:8px;bottom:max(8px,env(safe-area-inset-bottom));transform:none;width:auto;max-width:none;flex-direction:column;align-items:stretch;gap:9px;padding:11px 10px 10px;text-align:center}
+.aqs-acts .hud-btn{flex:1;justify-content:center;min-height:44px;padding:8px 4px;font-size:13.5px}
+.aqs-pick{gap:7px}.aqs-go{min-height:44px}
+}
+.bottom-dock.aqs-off{visibility:hidden}
+@media(prefers-reduced-motion:reduce){.aqs-tile,.aqs-tile i,.aqs-tile em{transition:none}}
+.aqs-shop{position:relative;flex-shrink:0;width:104px;height:64px}
+.aqs-shop i{position:absolute;bottom:0;width:52px;height:52px;background:url(./feeder-art/thumbs.webp) 0 0/700% 100% no-repeat}
+.aqs-shop i:nth-child(1){left:0;background-position:16.667% 0}.aqs-shop i:nth-child(3){right:0;background-position:66.667% 0}.aqs-shop i:nth-child(2){left:22px;width:62px;height:62px;z-index:1}
+@media(max-width:400px){.aqs-shop{width:84px}.aqs-shop i:nth-child(1),.aqs-shop i:nth-child(3){width:42px;height:42px}.aqs-shop i:nth-child(2){left:15px;width:56px;height:56px}}
+
+/* aq-fix 2026-12-29 入門飼料機、成長飼料、長效飼料 */
+.aqn-kinds{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.aqd-more .aqn-kinds{margin:0}
+.aqn-kind{display:flex;flex-direction:column;gap:5px;padding:10px 11px;border-radius:13px;border:1.5px solid var(--line);background:#fff}
+.aqn-kind strong{font-size:14px;font-weight:800}
+.aqn-kind p{flex:1;margin:0;font-size:12.5px;line-height:1.5;font-weight:600;color:#47636a}
+.aqn-kind .hud-btn{width:100%;min-height:40px;justify-content:center;font-size:13.5px;white-space:normal}
+.aqn-kind.no{background:var(--mist)}
+.aqn-up{display:flex;align-items:center;gap:10px}
+.aqn-up p{flex:1;min-width:0}
+.aqn-up .hud-btn{flex-shrink:0;min-height:38px;font-size:12.5px;white-space:nowrap}
+.aqn-tag{margin-left:6px;padding:1px 8px;border-radius:999px;background:#dcf4e6;color:#17623a;font-size:11.5px;font-weight:750;font-style:normal;vertical-align:1px}
+.aqn-fx{display:flex;flex-direction:column;gap:9px;padding-top:14px;border-top:1px solid var(--line)}
+.aqn-fx-h{font-size:14px;font-weight:800}
+.aqn-fx-row{display:flex;align-items:center;gap:10px}
+.aqn-fx-row>i{flex-shrink:0;display:grid;place-items:center;width:38px;height:38px;border-radius:12px;font-style:normal;font-size:19px}
+.aqn-fx-row>div{flex:1;min-width:0}
+.aqn-fx-row b{font-size:13.5px;font-weight:800}
+.aqn-fx-row p{margin:1px 0 0;font-size:12.5px;line-height:1.45;font-weight:600;color:#47636a}
+.aqn-fx-row .hud-btn{flex-shrink:0;min-height:42px;padding:7px 12px;font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.aqo-chip.moon{background:#e4e7fd;color:#3730a3}.aqo-chip.leaf{background:#dcf4e6;color:#17623a}
+@media(max-width:430px){
+.aqn-fx-row{flex-wrap:wrap}
+.aqn-fx-row .hud-btn{flex:1 1 100%;justify-content:center}
+.aqn-up{flex-wrap:wrap}.aqn-up .hud-btn{flex:1 1 100%;justify-content:center}
+}
+@media(max-width:350px){.aqf table{font-size:12.5px}.aqf th,.aqf td{padding-left:2px!important;padding-right:2px!important}}
