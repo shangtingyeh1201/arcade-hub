@@ -833,12 +833,12 @@ export const GAMES = [
     id: 'snake',
     title: '霓虹貪食蛇',
     category: 'retro',
-    description: '吃果實衝 COMBO、搶限時金色果實，還有緩速與護盾道具幫你撐更久！',
+    description: '彩虹蛇吃水果闖六關：果園、沙灘、夜市、雪地到銀河！三顆心，連吃越多分數越高。',
     icon: '🐍',
     theme: 'linear-gradient(135deg, #0ea5e9, #22c55e)',
     orientation: 'portrait',
     controls: 'dpad',
-    hint: '方向鍵、底部十字鍵或滑動畫面轉向；4 秒內連吃可累積 COMBO，護盾能抵擋一次撞擊！',
+    hint: '滑動、十字鍵、方向鍵，或點蛇的旁邊來轉彎；快快連吃加分，金鳳梨分數最多！',
     load: () => import('./snake/index.js').then((m) => m.createSnakeGame)
   },
   {
