@@ -2,7 +2,7 @@
 
 這是一個零建置依賴（純 HTML5 / CSS / ES Modules）的 **PWA 小遊戲大廳**，串接 **Firebase Authentication + Firestore 雲端排行榜**（離線時自動降級為本機模式），可直接部署到 GitHub Pages 並在手機／電腦上遊玩。
 
-## 收錄遊戲（共 60 款）
+## 收錄遊戲（共 61 款）
 
 - **🕹️ 紅白機經典**
   - 🪜 小朋友上下樓梯 (`ns-stairs`)
@@ -54,6 +54,7 @@
   - 🏃 手速極限衝刺賽 (`speed-mash`)
   - 🏎️ 公路賽車競速 (`road-fighter`)
 - **🧋 台灣特色**
+  - 🏎️ 台灣疾速：環島競飆 (`taiwan-racer`)
   - 🃏 過年大老二 (`big-two`)
   - ♟️ 台灣暗棋 (`dark-chess`)
   - 🎆 跨年煙火 101 (`new-year-fireworks`)
@@ -110,6 +111,40 @@ npm run test:taipei
 - `view/post.js`：電腦版「高畫質」的接觸陰影、光暈與調色，跑不動時會自動降級；`view/grime.js`：水痕與污漬；`view/trees.js`：行道樹。
 - `sim/makes.js`：車款規格（廠牌只用文字，不放商標）；`sim/drive.js`：四輪車抓地力、甩尾與變速箱；`view/cockpit.js`：駕駛艙。
 - `npm run test:street`：無畫面模擬測試。
+
+## 台灣疾速：環島競飆
+
+3D 賽車，四條賽道照真實道路 1:1 製作，路形、路寬、比例都不放大也不拉直。車輛、場景、貼圖與音效全部由程式產生，沒有外部模型、圖片或音檔，離線可玩。
+
+| 賽道 | 真實路段 | 長度 | 路寬（中位） |
+| --- | --- | --- | --- |
+| 北宜九彎十八拐 | 台 9 線 62.6～67.6 公里 | 5.0 公里 | 約 7.0 公尺 |
+| 東北角濱海公路 | 台 2 線 80～88 公里（南雅、鼻頭、龍洞） | 8.3 公里 | 約 8.7 公尺 |
+| 台北信義—市民環線 | 市民高架、建國高架、信義路、基隆路地下道（照單行方向） | 一圈 9.3 公里 | 約 7.0 公尺 |
+| 武嶺高山公路 | 台 14 甲 25.8～31.3 公里 | 5.5 公里 | 約 5.7 公尺 |
+
+- 北宜、東北角、武嶺的路形與路寬由國土測繪中心正射影像量得，存在 `scripts/racer/survey/`（影像本身不放進專案）；台北用 OpenStreetMap 路線，路寬同樣由影像量得。
+- 標線尺寸照《道路交通標誌標線號誌設置規則》；里程牌、隧道、橋、路口、紅綠燈、護欄的位置在 `scripts/racer/marks.mjs`。
+- 和現實不同的地方：路口用注水護欄封起來，另外加了起終點拱門和看台；樹蔭下與隧道內的邊線是推估的；沒有資料的樓房高度是推估的，店招是虛構的；台北路口轉角略為修圓；山區岔路落在陡坡上的路段不畫出來。
+
+- `tracks/`：賽道清單、來源定義、公尺制投影與中心線；`tracks/data/*.json` 是 GeoJSON 快照（道路、街道與樓房 © OpenStreetMap contributors，ODbL；高度 AWS Terrain Tiles）。
+- `world/`：`road.js` 路面、`surfaces.js` 標線、`paint.js` 路口標線、`rails.js` 護欄、`plates.js` 標誌、`town.js` 街道與樓房、`props.js` 隧道與紅綠燈、`city.js` 台北街景。
+- `vehicles/`：四台車的外型、輪框、輪胎、排氣管、塗裝與數值（`specs.js`）；`physics/`：車輛動力與碰撞；`ai/`：走線與對手駕駛；`race/`：規則、計分與畫面整合；`camera/`、`audio/`、`world/`、`components/`：視角、音效、場景與介面。
+- `npm run test:racer`：無畫面自動測試（賽道、改裝、規則、對手跑完全程）。只跑一組可用 `node scripts/test-taiwan-racer.mjs race:coast`。
+
+新增一條賽道：
+
+1. 在 `tracks/sources.js` 加一筆。例如台 2 甲陽金公路：
+
+   ```js
+   { id: 'yangjin', bbox: [25.14, 121.53, 25.24, 121.66], match: '"highway"]["ref"~"2甲"', legs: [{ from: [121.548, 25.156], to: [121.605, 25.205] }], trim: [500, 5500], width: 6.6, maxGrade: 0.11 }
+   ```
+
+   `bbox` 是抓取範圍，`from`、`to` 是起點與終點的 [經度, 緯度]，`width` 是兩側邊線之間的真實路寬。市區單行道改用 `via`，每個欄位的說明寫在檔案開頭。
+2. 執行 `npm run snapshot:racer -- --only <id>`，產生 `tracks/data/<id>.json`（不需要 API Key）。
+3. 在 `tracks/index.js` 補上名稱、氛圍（`dusk` 黃昏、`noon` 正午、`night` 夜晚、`dawn` 清晨）、圈數與標準時間 `par`。
+4. 想更像真的，就在 `scripts/racer/marks.mjs` 補上里程牌、標線、路口和護欄的位置，再執行一次步驟 2；沒寫的話會用雙黃線、白邊線和依地形決定的護欄。
+5. 把新的 JSON 加進 `sw.js` 的快取清單並提高版本號，再把 id 加到 `scripts/test-taiwan-racer.mjs` 的 `IDS`，執行 `node scripts/test-taiwan-racer.mjs race:<id>`。`par` 填在「高手」和「新手」冠軍秒數之間，建議接近「進階」。
 
 ## Firebase Firestore 安全規則
 

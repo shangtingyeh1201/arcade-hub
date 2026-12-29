@@ -51,6 +51,7 @@ const pauseGameHint = document.getElementById('pause-game-hint');
 const btnResume = document.getElementById('btn-resume');
 const btnRestartPause = document.getElementById('btn-restart-pause');
 const btnExitPause = document.getElementById('btn-exit-pause');
+const btnHomePause = document.getElementById('btn-home-pause');
 
 const gameoverOverlay = document.getElementById('gameover-overlay');
 const gameoverBadge = document.getElementById('gameover-badge');
@@ -60,6 +61,7 @@ const gameoverMetaEl = document.getElementById('gameover-meta');
 const gameoverLbList = document.getElementById('gameover-lb-list');
 const btnPlayAgain = document.getElementById('btn-play-again');
 const btnExitGameover = document.getElementById('btn-exit-gameover');
+const btnHomeGameover = document.getElementById('btn-home-gameover');
 
 const orientationOverlay = document.getElementById('orientation-overlay');
 const orientationTitle = document.getElementById('orientation-title');
@@ -482,6 +484,7 @@ async function launchGame(gameMeta) {
     gameoverBadge.classList.toggle('hidden', !isNewRecord);
 
     sound.playGameOver();
+    showHomeButton(btnHomeGameover);
     gameoverOverlay.classList.remove('hidden');
     startOverGuard();
     const overToken = ++overSeq;
@@ -563,6 +566,7 @@ function pauseGame() {
   isPaused = true;
   deliveredKeys.clear(); // 繼續遊戲時仍按住的按鍵可重新生效
   activeGameInstance.pause();
+  showHomeButton(btnHomePause);
   pauseOverlay.classList.remove('hidden');
   focusButton(btnResume);
 }
@@ -587,6 +591,25 @@ function restartGame() {
   hudScore.textContent = '0';
   hudBest.textContent = String(stats.highScore);
   activeGameInstance.start();
+}
+
+/** 有自己主頁的遊戲（選用的 home()）才顯示「回遊戲主頁」 */
+function showHomeButton(btn) {
+  btn?.classList.toggle('hidden', typeof activeGameInstance?.home !== 'function');
+}
+
+/** 回到遊戲自己的主頁，不離開遊戲 */
+function goGameHome() {
+  sound.playClick();
+  deliveredKeys.clear();
+  if (typeof activeGameInstance?.home !== 'function') return;
+  isPaused = false;
+  isGameOver = false;
+  endOverGuard();
+  pauseOverlay.classList.add('hidden');
+  gameoverOverlay.classList.add('hidden');
+  hudScore.textContent = '0';
+  activeGameInstance.home();
 }
 
 function teardownActiveGame() {
@@ -984,6 +1007,8 @@ btnRestartPause.addEventListener('click', () => {
   restartGame();
 });
 btnExitPause.addEventListener('click', returnToLobby);
+btnHomePause?.addEventListener('click', goGameHome);
+btnHomeGameover?.addEventListener('click', goGameHome);
 btnPlayAgain.addEventListener('click', () => {
   sound.playClick();
   restartGame();

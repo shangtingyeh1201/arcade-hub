@@ -32,6 +32,21 @@ export const GAMES = [
     hint: '點擊魚缸餵魚與收取寶石，支援雲端存檔、好友拜訪偷魚、魚市場寄售與愛心一番賞！'
   },
   {
+    id: 'taiwan-racer',
+    title: '台灣疾速：環島競飆',
+    category: 'trivia',
+    hot: true,
+    description: '用真實台灣道路當賽道的 3D 賽車！北宜九彎十八拐、東北角海岸、信義夜景、武嶺雲海，四台跑車隨你改裝，和五位對手一路飆到終點。',
+    icon: '🏎️',
+    theme: 'linear-gradient(135deg, #14181b, #e2231a)',
+    orientation: 'any',
+    controls: 'none',
+    nativeGestures: true,
+    hint: 'W／↑ 油門，S／↓ 煞車，A D／← → 轉彎，Shift 或空白鍵噴射氮氣，E 手煞車甩尾，C 切換視角，R 復位，P 或 Esc 暫停。甩尾會累積氮氣，出彎再噴最快。',
+    touchHint: '左邊方向盤轉彎，右邊踩油門、煞車、甩尾和噴射。甩尾會累積氮氣，出彎再噴最快。',
+    load: () => import('./taiwan-racer/index.js').then((m) => m.createTaiwanRacerGame)
+  },
+  {
     id: 'big-two',
     title: '過年大老二',
     category: 'trivia',

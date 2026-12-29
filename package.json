@@ -12,8 +12,10 @@
     "snapshot:south": "node scripts/build-street-south.mjs",
     "snapshot:real": "node scripts/build-street-real.mjs",
     "snapshot:metro": "node scripts/build-street-metro.mjs",
+    "snapshot:racer": "node scripts/build-racer-tracks.mjs",
     "build:people": "node scripts/build-street-people.mjs",
     "test:taipei": "node scripts/test-taipei-commute.mjs",
-    "test:street": "node scripts/test-taipei-street.mjs"
+    "test:street": "node scripts/test-taipei-street.mjs",
+    "test:racer": "node scripts/test-taiwan-racer.mjs"
   }
 }

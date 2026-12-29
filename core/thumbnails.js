@@ -56,6 +56,38 @@ const THUMB_SCENES = {
       <circle cx="282" cy="84.500" r="1.900" fill="#bfe6ff"/><path d="M278.500 92q3.500-8 7 0z" fill="#bfe6ff"/>
     </g>
   `,
+  // 台灣疾速：夕陽下的山路髮夾彎，跑車噴著藍焰衝出來
+  'taiwan-racer': `
+    <defs>
+      <linearGradient id="g-rc-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a4f8f"/><stop offset="0.6" stop-color="#e78a63"/><stop offset="1" stop-color="#ffd48c"/></linearGradient>
+      <linearGradient id="g-rc-red" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff6a4d"/><stop offset="0.45" stop-color="#dc2418"/><stop offset="1" stop-color="#83100b"/></linearGradient>
+      <linearGradient id="g-rc-jet" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3fbff"/><stop offset="0.35" stop-color="#53b4ff"/><stop offset="1" stop-color="#2a4bff" stop-opacity="0"/></linearGradient>
+    </defs>
+    <rect width="320" height="180" fill="url(#g-rc-sky)"/>
+    <circle cx="232" cy="66" r="17" fill="#fff0c4"/><circle cx="232" cy="66" r="30" fill="#ffe2a0" opacity="0.3"/>
+    <path d="M0 84l38-26 34 18 46-40 44 34 40-22 52 30 66-24v60H0z" fill="#6c5f86"/>
+    <path d="M0 102l54-24 48 18 58-22 70 24 90-28v50H0z" fill="#47506a"/>
+    <path d="M0 180V96c26 2 52 10 74 24 20 14 24 34 8 60z" fill="#3a5230"/><path d="M0 180v-58c22 4 42 14 54 28 8 10 8 20 4 30z" fill="#2b3f25"/>
+    <path d="M320 180v-76c-34 2-66 10-88 22 20 14 36 34 44 54z" fill="#45603a"/>
+    <path d="M58 180c30-30 34-46 14-62 40-10 92-14 142-14 22 0 20 10 6 16 34 12 62 34 74 60z" fill="#33363b"/>
+    <path d="M58 180c30-30 34-46 14-62l9-2c22 18 18 38-9 64z" fill="#e8e8e4"/>
+    <path d="M62 176l10-11 11 3-9 12H58zM84 150l5-10 11 1-5 12zM92 131l-2-8 9-2 3 9z" fill="#dc2418"/>
+    <path d="M166 180c4-24 6-44 10-60l3 0c-3 18-3 38-5 60zM178 180c2-24 3-42 5-60h3c-1 18-1 38 0 60z" fill="#ffc61a"/>
+    <path d="M214 104c22 0 20 10 6 16l100 44v-10l-88-36c14-8 10-16-8-19z" fill="#d6d9dc"/><path d="M214 104c22 0 20 10 6 16l100 44v-4l-94-41c12-8 6-14-12-15z" fill="#8f979e"/>
+    <path d="M126 150l-7 30h18l-3-30zM196 150l3 30h18l-7-30z" fill="url(#g-rc-jet)"/>
+    <ellipse cx="168" cy="155" rx="62" ry="7" fill="#000" opacity="0.42"/>
+    <rect x="112" y="128" width="20" height="27" rx="6" fill="#101214"/><rect x="204" y="128" width="20" height="27" rx="6" fill="#101214"/>
+    <path d="M128 104c4-12 14-18 40-18s36 6 40 18l6 10h-92z" fill="#a5170f"/><path d="M135 106c4-10 12-14 33-14s29 4 33 14l2 6h-70z" fill="#16202c"/><path d="M139 104c4-7 11-9 25-9l-10 15h-18z" fill="#8fb6d8" opacity="0.5"/>
+    <path d="M108 128c0-10 8-16 18-17 12-2 72-2 84 0 10 1 18 7 18 17v15c0 6-4 9-10 9H118c-6 0-10-3-10-9z" fill="url(#g-rc-red)"/>
+    <path d="M160 88h6l-3 26h-9zM170 88h6l6 26h-9z" fill="#fff" opacity="0.92"/><path d="M116 116c14-3 90-3 104 0" fill="none" stroke="#fff" stroke-width="2" opacity="0.5" stroke-linecap="round"/>
+    <rect x="102" y="97" width="132" height="6" rx="3" fill="#191c1f"/><path d="M126 102h6l2 10h-6zM204 102h6l-2 10h-6z" fill="#191c1f"/><rect x="104" y="98" width="128" height="1.800" rx="0.900" fill="#fff" opacity="0.4"/>
+    <path d="M116 137h104v8c0 4-3 7-7 7h-90c-4 0-7-3-7-7z" fill="#17191c"/>
+    ${[123, 139, 197, 213].map((x) => `<circle cx="${x}" cy="128" r="6.500" fill="#4a0805"/><circle cx="${x}" cy="128" r="4.600" fill="#ff4a35"/><circle cx="${x}" cy="128" r="1.900" fill="#ffd9cf"/>`).join('')}
+    <rect x="152" y="139" width="32" height="10" rx="1.500" fill="#f4f5f2"/><path d="M157 142v4M162 142v4M168 142v4M173 142v4M179 142v4" stroke="#22262a" stroke-width="2"/>
+    <circle cx="129" cy="149" r="4.600" fill="#c9d1d9"/><circle cx="129" cy="149" r="3" fill="#dff3ff"/><circle cx="207" cy="149" r="4.600" fill="#c9d1d9"/><circle cx="207" cy="149" r="3" fill="#dff3ff"/>
+    <path d="M36 52c-12-7-23-13-23-28 0-8 2-13 4-16 7 2 13 1 19-3 6 4 12 5 19 3 2 3 4 8 4 16 0 15-11 21-23 28z" fill="#1657b8" stroke="#fff" stroke-width="3" stroke-linejoin="round"/><path d="M41 22a5 5 0 1 0-1 4c0 6-2 10-6 13" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
+    <path d="M22 92l3-14 4 14M286 118l4-16 4 16" stroke="#2c4425" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <g fill="#fff" opacity="0.6"><path d="M4 128l58-6-58 9zM316 134l-52-12 52 16zM8 160l44-10-44 14z"/></g>`,
   'big-two': `
     <defs><radialGradient id="b2t" cx=".5" cy=".4" r=".8"><stop offset="0" stop-color="#36a273"/><stop offset="1" stop-color="#0d4f38"/></radialGradient><linearGradient id="b2c" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#efe8d8"/></linearGradient></defs>
     <rect width="320" height="180" fill="#a5141f"/><g fill="none" stroke="#ffcf6e" stroke-width="1.6" opacity=".25">${Array.from({ length: 27 }, (_, i) => `<path d="M${(i % 9) * 40 + (Math.floor(i / 9) % 2 ? 20 : 0) - 18} ${Math.floor(i / 9) * 20 + 18}a18 18 0 0 1 36 0"/>`).join('')}</g>
