@@ -1366,3 +1366,33 @@ body:has(.feed-quick-shell) .bottom-dock{display:none}
 @media(max-width:389px){.aqnk-head{gap:6px;padding-left:10px}.aqnk-head h2{font-size:16px}.aqnk-hearts{padding:6px 9px;font-size:13.5px;gap:4px}.tech .aqnk-heroes figcaption span{display:none}.tech .aqnk-heroes figcaption{padding:3px}.tech .aqnk-heroes figcaption b{min-width:34px}}
 
 .aqnk-coin{display:inline-flex}.aqnk-coin svg{width:100%;height:100%}
+
+/* 2026-12-31 收件夾 */
+.aqml{width:min(620px,100%);max-height:100%;padding:0;overflow:hidden;display:flex;flex-direction:column;background:#0c3a66;border:1px solid #bfeaff80;border-radius:26px;box-shadow:inset 0 1.5px #ffffff80,0 18px 44px #020e2099;color:#eaf6ff}
+.aqml-head{display:flex;align-items:center;gap:10px;padding:10px 12px 10px 16px;flex-shrink:0}
+.aqml-head h2{flex:1;margin:0;font-size:21px;font-weight:900;color:#fff}.aqml-head .aqsx-i{width:32px;height:32px}
+.aqml-x{width:44px;height:44px;border-radius:50%;border:2px solid #bfeaff;background:#06294d;color:#fff;font-size:17px;font-weight:900;cursor:pointer}
+.aqml-body{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:2px 14px 16px;scrollbar-color:#5aa4dc transparent}
+.aqml p,.aqml h3{margin:0}
+.aqml-gift{position:relative;overflow:hidden;flex-shrink:0;display:flex;flex-direction:column;align-items:center;gap:9px;padding:18px 16px 16px;border-radius:22px;text-align:center;color:#fff;background:radial-gradient(ellipse 80% 60% at 50% 0,#ff6a4d 0,transparent 70%),linear-gradient(180deg,#d3232f,#8f0f2a);box-shadow:inset 0 0 0 2px #ffd46b,inset 0 0 0 6px #a5142c}
+.aqml-from{font-size:14.5px;color:#ffe6c2;font-weight:700}.aqml-from b{color:#fff;font-size:17px}.aqml time{margin-left:8px;font-size:12.5px;font-weight:700;opacity:.85;white-space:nowrap}
+.aqml-gift h3{font-size:clamp(25px,7vw,34px);line-height:1.2;font-weight:900;color:#ffe48a;text-shadow:0 2px 0 #6d0a1f}
+.aqml-text{max-width:30em;font-size:15px;line-height:1.65;color:#fff}
+.aqml-tiles{width:100%;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.aqml-tiles div{display:flex;flex-direction:column;align-items:center;gap:2px;padding:12px 4px 10px;border-radius:16px;background:#fff7e3;color:#7a1024}
+.aqml-tiles strong{font-size:clamp(16px,4.8vw,22px);font-weight:900;white-space:nowrap}.aqml-tiles span{font-size:13px;font-weight:800;color:#8f3b2c}
+.aqml-go{width:100%;max-width:330px;min-height:54px;border:0;border-radius:18px;background:linear-gradient(180deg,#ffe27a,#ffb21f);box-shadow:inset 0 2px #fff8d6,0 4px 0 #b4560b;color:#6d1408;font:inherit;font-size:19px;font-weight:900;cursor:pointer}
+.aqml-go:active{transform:translateY(3px);box-shadow:inset 0 2px #fff8d6,0 1px 0 #b4560b}.aqml-go:disabled{opacity:.75;cursor:default}
+.aqml-gift small{font-size:13px;color:#ffe1cf}.aqml-done{padding:11px 18px;border-radius:14px;background:#6d0a1f;color:#ffe9b0;font-weight:800;font-size:15px}
+.aqml-note{flex-shrink:0;display:flex;gap:12px;padding:13px 14px;border-radius:18px;background:#12507f}
+.aqml-note.new{background:#176097}
+.aqml-note>div{min-width:0;flex:1}.aqml-ic{font-size:27px;line-height:1.2}
+.aqml-nt{display:flex;align-items:center;flex-wrap:wrap;gap:3px 7px;margin-bottom:3px!important}.aqml-nt strong{font-size:16.5px;color:#fff}.aqml-nt time{margin-left:auto}
+.aqml-nt u{text-decoration:none;padding:1px 7px;border-radius:999px;background:#e11d48;color:#fff;font-size:12px;font-weight:900}
+.aqml-note p{font-size:14.5px;line-height:1.6;color:#d8ecfb}.aqml-none{padding:34px 0;text-align:center;color:#d8ecfb}
+.aqml-pop{position:absolute;left:50%;top:52%;width:0;height:0;pointer-events:none;z-index:2}
+.aqml-pop i{position:absolute;width:11px;height:11px;margin:-5px;border-radius:3px;background:var(--c);opacity:0;animation:aqml-pop 1.1s cubic-bezier(.15,.7,.3,1) both}
+.aqml.modal-card .party .aqml-tiles div{animation:aqml-in .45s cubic-bezier(.2,.8,.3,1)}
+@keyframes aqml-pop{0%{opacity:1;transform:rotate(var(--a)) translateX(10px)}100%{opacity:0;transform:rotate(var(--a)) translateX(calc(var(--d)*1.7)) rotate(200deg)}}
+@keyframes aqml-in{0%{transform:scale(1.14)}100%{transform:none}}
+@media (prefers-reduced-motion:reduce){.aqml-pop{display:none}.aqml.modal-card .party .aqml-tiles div{animation:none}}
