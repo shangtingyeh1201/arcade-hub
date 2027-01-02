@@ -348,5 +348,41 @@ service cloud.firestore {
         || (request.resource.data.type in ['try', 'steal', 'gem_steal'] && ownsAqAccount(request.resource.data.thief));
       allow update, delete: if isAqAdmin();
     }
+
+    // ==================== 歡樂台灣麻將的連線房間 ====================
+    // mj_rooms/{房主}：房間；in/{玩家}：玩家寫給房主；out/{玩家}：房主寫給玩家（只有本人看得到自己的牌）
+    function isHubPlayer() {
+      return request.auth != null
+        && request.auth.token.email.matches('u_.+@arcade-hub[.]local');
+    }
+
+    match /mj_rooms/{hostUid} {
+      allow read: if isHubPlayer();
+      allow create, update: if isHubPlayer()
+        && request.auth.uid == hostUid
+        && request.resource.data.host == hostUid
+        && request.resource.data.code.matches('[0-9]{4}')
+        && request.resource.data.name.size() <= 16;
+      allow delete: if request.auth != null && request.auth.uid == hostUid;
+
+      match /in/{uid} {
+        allow read, delete: if request.auth != null
+          && (request.auth.uid == hostUid || request.auth.uid == uid);
+        allow create, update: if isHubPlayer()
+          && request.auth.uid == uid
+          && request.resource.data.d.size() <= 2000
+          && request.resource.data.sdp.size() <= 20000;
+      }
+
+      match /out/{uid} {
+        allow read: if request.auth != null
+          && (request.auth.uid == hostUid || request.auth.uid == uid);
+        allow create, update: if isHubPlayer()
+          && request.auth.uid == hostUid
+          && request.resource.data.d.size() <= 20000
+          && request.resource.data.sdp.size() <= 20000;
+        allow delete: if request.auth != null && request.auth.uid == hostUid;
+      }
+    }
   }
 }

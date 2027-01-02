@@ -31,12 +31,23 @@ function makeStrength(hand, seen, others) {
 
 /**
  * hand 手牌、table 桌上的牌（自己先出是 null）、first 第一手、seen 出過的牌、
- * others 其他三家剩幾張（下一家排第一個）、noise 失誤的程度。回傳要出的牌，不出是 null
+ * others 其他三家剩幾張（下一家排第一個）、rival 桌上這手牌的主人剩幾張、noise 失誤的程度。回傳要出的牌，不出是 null
  */
-export function choose(hand, { table, first, seen, others, noise = 0 }) {
+export function choose(hand, { table, first, seen, others, rival = 13, noise = 0 }) {
   const every = listAll(hand);
-  const options = every.filter((p) => beats(p, table) && (!first || p.cards.includes(0)));
+  let options = every.filter((p) => beats(p, table) && (!first || p.cards.includes(0)));
   if (!options.length) return null;
+  const out = options.find((p) => p.cards.length === hand.length);
+  if (out) return out;
+  // 有人剩最後一張：先出時不送單張；下一家剩一張時，單張要頂最大的
+  const danger = others.includes(1);
+  if (danger && !table && options.some((p) => p.type !== 'single')) options = options.filter((p) => p.type !== 'single');
+  if (others[0] === 1 || (danger && !table)) {
+    const top = Math.max(...options.filter((p) => p.type === 'single').map((p) => p.key));
+    options = options.filter((p) => p.type !== 'single' || p.key === top);
+  }
+  // 桌上的牌是剩一張的人出的，或下一家剩一張：壓得過就不能放他走
+  const must = table && (rival === 1 || (others[0] === 1 && table.type === 'single'));
   const strength = makeStrength(hand, seen, others);
   const at = new Map(hand.map((c, i) => [c, i]));
   const maskOf = (cards) => cards.reduce((m, c) => m | (1 << at.get(c)), 0);
@@ -59,14 +70,13 @@ export function choose(hand, { table, first, seen, others, noise = 0 }) {
   // 還早就先留大牌；有人快出完了就要搶
   const save = least <= 2 ? -0.6 : least <= 5 ? -0.05 : 0.25;
   let best = null;
-  let low = table ? need(all) + gauss() * noise : 1e9;
+  let low = table && !must ? need(all) + gauss() * noise : 1e9;
   for (const p of options) {
     const rest = all & ~maskOf(p.cards);
-    if (!rest) return p;
     const s = strength(p);
     let v = need(rest) - 0.85 * s + save * s;
     if (!table) v -= 0.04 * p.cards.length;
-    if (p.type === 'single' && others[0] === 1) v += 2.2 * (1 - s); // 下一家剩一張，不要放小單張
+    if (p.type === 'single' && danger) v += 1.2 * (1 - s); // 有人剩一張，單張盡量出大一點
     if (s > 0.95 && need(rest) < 1 && classify(hand.filter((c) => !p.cards.includes(c)))) v -= 20;
     v += gauss() * noise;
     if (v < low) {

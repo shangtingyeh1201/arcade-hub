@@ -131,82 +131,78 @@ export function drawBack(g, w, h) {
   g.fillText('福', w / 2, h / 2 + 1);
 }
 
-/** 過年的客廳：紅牆、春聯、圓桌、瓜子和橘子 */
-export function drawRoom(g, W, H) {
+/** 過年的客廳：紅牆、燈籠、圓桌、瓜子和橘子；v 是版面（手機直的、電腦橫的） */
+export function drawRoom(g, v) {
+  const { W, H, table: T, rail } = v;
   const rnd = ((s) => () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646)(88);
-  const wall = g.createLinearGradient(0, 0, 0, 260);
+  const waves = (from, to, color) => {
+    g.strokeStyle = color;
+    g.lineWidth = 1.4;
+    for (let y = from, i = 0; y < to; y += 26, i++) {
+      for (let x = i % 2 ? 13 : 0; x < W + 20; x += 26) {
+        for (const r of [12, 7]) {
+          g.beginPath();
+          g.arc(x, y, r, Math.PI, 0);
+          g.stroke();
+        }
+      }
+    }
+  };
+  const wall = g.createLinearGradient(0, 0, 0, T.y);
   wall.addColorStop(0, '#7d1119');
   wall.addColorStop(1, '#b32a2a');
   g.fillStyle = wall;
   g.fillRect(0, 0, W, H);
-  g.strokeStyle = 'rgba(255,205,110,.12)';
-  g.lineWidth = 1.4;
-  for (let y = 0; y < 300; y += 26) {
-    for (let x = (y / 26) % 2 ? 13 : 0; x < W + 20; x += 26) {
-      g.beginPath();
-      g.arc(x, y, 12, Math.PI, 0);
-      g.stroke();
-      g.beginPath();
-      g.arc(x, y, 7, Math.PI, 0);
-      g.stroke();
-    }
-  }
-  // 燈籠
-  for (const x of [84, 276]) {
+  waves(0, rail, 'rgba(255,205,110,.11)');
+  for (const x of v.lanterns) {
+    const y = v.lanternY;
     g.strokeStyle = '#5b0b10';
     g.lineWidth = 2;
     g.beginPath();
-    g.moveTo(x, 40);
-    g.lineTo(x, 56);
+    g.moveTo(x, 36);
+    g.lineTo(x, y - 18);
     g.stroke();
     g.shadowColor = '#ffb347';
     g.shadowBlur = 20;
-    oval(g, x, 74, 20, 17, '#ff4b33');
+    oval(g, x, y, 20, 17, '#ff4b33');
     g.shadowBlur = 0;
-    oval(g, x, 74, 11, 17, '#ff6d47');
-    round(g, x - 10, 55, 20, 5, 2, '#ffd763');
-    round(g, x - 10, 88, 20, 5, 2, '#ffd763');
+    oval(g, x, y, 11, 17, '#ff6d47');
+    round(g, x - 10, y - 19, 20, 5, 2, '#ffd763');
+    round(g, x - 10, y + 14, 20, 5, 2, '#ffd763');
     g.fillStyle = '#ffd763';
-    for (const k of [-3, 0, 3]) g.fillRect(x + k - 0.6, 93, 1.3, 12);
+    for (const k of [-3, 0, 3]) g.fillRect(x + k - 0.6, y + 19, 1.3, 12);
   }
   // 桌子：木邊加綠絨布
-  oval(g, W / 2, 300, 218, 196, 'rgba(50,4,6,.45)');
-  oval(g, W / 2, 290, 214, 190, '#8a4a1f');
-  oval(g, W / 2, 288, 208, 184, '#c17a3a');
-  const felt = g.createRadialGradient(W / 2, 230, 20, W / 2, 288, 205);
+  oval(g, T.x, T.y + 10, T.rx + 20, T.ry + 22, 'rgba(50,4,6,.45)');
+  oval(g, T.x, T.y + 2, T.rx + 16, T.ry + 16, '#8a4a1f');
+  oval(g, T.x, T.y, T.rx + 10, T.ry + 10, '#c17a3a');
+  const felt = g.createRadialGradient(T.x, T.y - 50, 20, T.x, T.y, T.rx);
   felt.addColorStop(0, '#2f9468');
   felt.addColorStop(1, '#0f5a40');
-  oval(g, W / 2, 290, 198, 174, felt);
+  oval(g, T.x, T.y, T.rx, T.ry, felt);
   g.strokeStyle = 'rgba(255,225,150,.35)';
   g.lineWidth = 2;
   g.beginPath();
-  g.ellipse(W / 2, 290, 184, 160, 0, 0, 7);
+  g.ellipse(T.x, T.y, T.rx - 14, T.ry - 14, 0, 0, 7);
   g.stroke();
-  // 瓜子
-  for (let i = 0; i < 16; i++) oval(g, 66 + rnd() * 34, 306 + rnd() * 24, 3, 1.5, '#241a16', rnd() * 3);
-  // 橘子和一杯茶
-  for (const [x, y] of [[276, 322], [293, 326], [285, 313]]) {
+  const [sx, sy] = v.seeds;
+  for (let i = 0; i < 14; i++) oval(g, sx + rnd() * 30, sy + rnd() * 20, 3, 1.5, '#241a16', rnd() * 3);
+  const [ox, oy] = v.oranges;
+  for (const [x, y] of [[ox, oy], [ox + 17, oy + 4], [ox + 9, oy - 9]]) {
     oval(g, x + 2, y + 4, 9, 8, 'rgba(0,30,20,.3)');
     oval(g, x, y, 9, 8.4, '#ff9a2e');
     oval(g, x - 3, y - 3, 2.6, 1.7, '#ffd49a');
     oval(g, x + 1, y - 7.6, 2.8, 1.4, '#3a8d3d');
   }
-  // 下半部留給手牌
-  const low = g.createLinearGradient(0, 398, 0, 430);
+  // 手牌放在深色的檯子上
+  const low = g.createLinearGradient(0, rail - 30, 0, rail);
   low.addColorStop(0, 'rgba(70,8,14,0)');
   low.addColorStop(1, 'rgba(70,8,14,.97)');
   g.fillStyle = low;
-  g.fillRect(0, 398, W, 34);
+  g.fillRect(0, rail - 30, W, 31);
   g.fillStyle = '#4b0a10';
-  g.fillRect(0, 431, W, H - 431);
-  g.strokeStyle = 'rgba(255,205,110,.1)';
-  for (let y = 450; y < H + 20; y += 26) {
-    for (let x = (y / 26) % 2 < 1 ? 13 : 0; x < W + 20; x += 26) {
-      g.beginPath();
-      g.arc(x, y, 12, Math.PI, 0);
-      g.stroke();
-    }
-  }
+  g.fillRect(0, rail, W, H - rail);
+  waves(rail + 20, H + 20, 'rgba(255,205,110,.07)');
 }
 
 /** 三位對手：0 表哥、1 阿嬤、2 小表妹。mood：calm / happy / sad / think */
