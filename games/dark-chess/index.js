@@ -71,7 +71,6 @@ export function createDarkChessGame(context) {
   let seen = new Map();
   let ending = null;
   let press = null;
-  let dirty = true;
   let paid = 0;
 
   const cx = (i) => BX + (i % COLS) * CELL + CELL / 2;
@@ -100,7 +99,6 @@ export function createDarkChessGame(context) {
     press = null;
     sel = -1;
     targets = [];
-    dirty = true;
     points = paid = 0;
     onScore(0);
   }
@@ -308,7 +306,6 @@ export function createDarkChessGame(context) {
       } else if (!myTurn && !busy()) rivalTurn(dt);
       else if (myTurn && hint?.job) seek();
     } else if (phase === 'over' && clock > 9) finish();
-    dirty = true;
   }
 
   /** 對手想一想：分段算，畫面不會停住；太快想好也會裝作想一下 */
@@ -743,8 +740,6 @@ export function createDarkChessGame(context) {
   }
 
   function render() {
-    if (!dirty) return;
-    dirty = false;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(table, 0, 0);
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
@@ -776,7 +771,6 @@ export function createDarkChessGame(context) {
       loop.pause();
     },
     resume() {
-      dirty = true;
       loop.resume();
     },
     destroy() {
