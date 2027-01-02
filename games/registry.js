@@ -1,11 +1,29 @@
 /**
  * 遊戲註冊清單 (Game Registry)
+ * released: 第一次上線的時間，首頁照這個排，新的在前面；pinned: 固定排在最前面
  * category: 'retro' (紅白機) | 'casual' (休閒小品) | 'reflex' (反應競速) | 'trivia' (台灣特色)
  */
-export const GAMES = [
+const ALL = [
+  {
+    id: 'xiangqi',
+    title: '大盤象棋',
+    released: '2027-01-02T11:00',
+    category: 'trivia',
+    hot: true,
+    description: '楚河漢界擺開，來一盤完整的象棋！隔壁小弟、廟口阿伯、公園棋王三位對手，越強分數越高，也能兩個人用同一台對下。',
+    icon: '♟️',
+    theme: 'linear-gradient(135deg, #5f2b1c, #e6b46c)',
+    orientation: 'any',
+    controls: 'none',
+    nativeGestures: true,
+    hint: '點自己的棋，再點亮起來的位置就會走，也可以用拖的。把對方的將（帥）將死就贏。可以悔棋和看提示各 3 次，沒用完有加分。一直將軍對方算犯規。（鍵盤：方向鍵移動、空白鍵點、U 悔棋、H 提示）',
+    touchHint: '點自己的棋，再點亮起來的位置就會走，也可以用拖的。把對方的將（帥）將死就贏。可以悔棋和看提示各 3 次，沒用完有加分。一直將軍對方算犯規。',
+    load: () => import('./xiangqi/index.js').then((m) => m.createXiangqiGame)
+  },
   {
     id: 'taiwan-mahjong',
     title: '歡樂台灣麻將',
+    released: '2027-01-02T10:09',
     category: 'trivia',
     hot: true,
     description: '十六張台灣麻將！跟六位街坊牌友單機開打，也能開房間約朋友連線，空位由電腦補。吃碰槓聽、補花算台，打一圈看誰最會贏！',
@@ -21,6 +39,7 @@ export const GAMES = [
   {
     id: 'ns-stairs',
     title: '小朋友上下樓梯',
+    released: '2026-12-15T17:19',
     category: 'retro',
     hot: true,
     description: '精緻懷舊雙模式！經典下樓梯閃尖刺機關，還能一鍵切換上樓梯自動連跳衝上星空！',
@@ -35,6 +54,8 @@ export const GAMES = [
   {
     id: 'happy-aquarium',
     title: '開心水族箱 3D',
+    released: '2026-12-15T14:34',
+    pinned: true,
     category: 'casual',
     hot: true,
     description: '3D 網頁水族箱養成！買魚餵魚、收寶石賺貝幣、布置多座魚缸，還能拜訪好友偷魚、逛魚市場與全服連動愛心一番賞！',
@@ -49,6 +70,7 @@ export const GAMES = [
   {
     id: 'taiwan-racer',
     title: '台灣疾速：環島競飆',
+    released: '2026-12-30T07:54',
     category: 'trivia',
     hot: true,
     description: '用真實台灣道路當賽道的 3D 賽車！北宜九彎十八拐、東北角海岸、信義夜景、武嶺雲海，四台跑車隨你改裝，和五位對手一路飆到終點。',
@@ -64,6 +86,7 @@ export const GAMES = [
   {
     id: 'big-two',
     title: '過年大老二',
+    released: '2026-12-29T06:27',
     category: 'trivia',
     hot: true,
     description: '圍爐吃飽來打牌！跟表哥、阿嬤、小表妹打五局大老二，順子、葫蘆、鐵支、同花順都能出，看誰的錢贏最多！',
@@ -79,6 +102,7 @@ export const GAMES = [
   {
     id: 'mosquito-defense',
     title: '夏夜蚊子大作戰',
+    released: '2026-12-29T06:27',
     category: 'casual',
     hot: true,
     description: '蚊子從紗窗破洞飛進來了！在路邊擺蚊香、電蚊拍、青蛙和捕蚊燈，一波一波守住睡覺的阿公，還有蚊王要來！',
@@ -94,6 +118,7 @@ export const GAMES = [
   {
     id: 'gold-miner',
     title: '九份黃金礦工',
+    released: '2026-12-29T06:27',
     category: 'casual',
     hot: true,
     description: '到九份的礦坑挖寶！鉤子左右擺，看準了就射出去，金塊鑽石拉上來賺錢，再去雜貨店買炸藥和芋圓，一層一層往下挖！',
@@ -109,6 +134,7 @@ export const GAMES = [
   {
     id: 'alishan-train',
     title: '阿里山小火車',
+    released: '2026-12-29T06:27',
     category: 'reflex',
     hot: true,
     description: '小火車一班接一班從隧道開出來，快點切換鐵軌，送到同顏色的車站！從竹崎一路開上祝山看日出，岔路越來越多！',
@@ -124,6 +150,7 @@ export const GAMES = [
   {
     id: 'bowling',
     title: '保齡球 3D',
+    released: '2026-12-29T06:27',
     category: 'casual',
     hot: true,
     description: '霓虹保齡球館開張！手指往前一甩把球丟出去，甩的時候帶點弧度還會轉彎，球瓶像真的一樣互相撞倒，挑戰 300 分滿分！',
@@ -139,6 +166,7 @@ export const GAMES = [
   {
     id: 'dark-chess',
     title: '台灣暗棋',
+    released: '2026-12-29T06:27',
     category: 'trivia',
     hot: true,
     description: '大樹下的石桌擺好了，來一盤暗棋！隔壁小弟、廟口阿伯、公園棋王三位對手，越強的分數越高，小兵也能吃掉將軍！',
@@ -154,6 +182,7 @@ export const GAMES = [
   {
     id: 'shrimp-pond',
     title: '釣蝦達人',
+    released: '2026-12-29T06:27',
     category: 'reflex',
     hot: true,
     description: '兩支釣竿同時顧！浮標抖一抖是蝦子在試吃，整支沉下去才是真的上鉤，馬上拉起來！還有藍色大螯的蝦王等你挑戰！',
@@ -169,6 +198,7 @@ export const GAMES = [
   {
     id: 'alley-cars',
     title: '垃圾車讓一讓',
+    released: '2026-12-29T06:27',
     category: 'casual',
     hot: true,
     description: '巷子停滿了車，垃圾車出不去！把車子前後推開讓路，鄰居都提著垃圾在等，走的步數越少分數越高！',
@@ -184,6 +214,7 @@ export const GAMES = [
   {
     id: 'new-year-fireworks',
     title: '跨年煙火 101',
+    released: '2026-12-27T21:13',
     category: 'trivia',
     hot: true,
     description: '倒數 60 秒就跨年！把同顏色的煙火連成一線，放開就一起炸開，連越多顆越漂亮、分數越高！',
@@ -199,6 +230,7 @@ export const GAMES = [
   {
     id: 'home-run',
     title: '全壘打大賽',
+    released: '2026-12-27T21:13',
     category: 'reflex',
     hot: true,
     description: '台灣黑熊投球，石虎上場打擊！抓準時機把球轟出全壘打牆，打中看板還有大加分！',
@@ -214,6 +246,7 @@ export const GAMES = [
   {
     id: 'billiards',
     title: '撞球高手',
+    released: '2026-12-27T21:13',
     category: 'casual',
     hot: true,
     description: '球會滾、會轉、會走位，就像真的撞球！把 15 顆球一顆顆打進袋，連續進球分數一直往上加！',
@@ -229,6 +262,7 @@ export const GAMES = [
   {
     id: 'snack-link',
     title: '夜市連連看',
+    released: '2026-12-27T21:13',
     category: 'casual',
     hot: true,
     description: '珍奶、雞排、臭豆腐擺滿一桌！找出兩個一樣的小吃連起來，動作越快連擊越多，每一關小吃還會自己移動！',
@@ -244,6 +278,7 @@ export const GAMES = [
   {
     id: 'minesweeper',
     title: '踩地雷 高級版',
+    released: '2026-12-27T08:25',
     category: 'casual',
     hot: true,
     description: '30×16 的大盤面藏了 99 顆地雷！每一盤都推得出來、不用猜，卡住還有提示教你怎麼推，越快過關分數越高！',
@@ -259,6 +294,7 @@ export const GAMES = [
   {
     id: 'fruit-slice',
     title: '水果切切樂',
+    released: '2026-12-26T23:54',
     category: 'reflex',
     hot: true,
     description: '西瓜、芒果、火龍果滿天飛！手指一劃切成兩半，一刀切越多加越多，小心別切到鞭炮！',
@@ -274,6 +310,7 @@ export const GAMES = [
   {
     id: 'mahjong-merge',
     title: '麻將合合樂',
+    released: '2026-12-26T23:54',
     category: 'casual',
     hot: true,
     description: '兩張一樣的牌碰在一起就升一級！從一萬合到九萬、東南西北，看你能不能合出中發白！',
@@ -289,6 +326,7 @@ export const GAMES = [
   {
     id: 'pipe-garden',
     title: '水管接接樂',
+    released: '2026-12-26T23:54',
     category: 'casual',
     hot: true,
     description: '轉一轉水管，把水從水龍頭接到菜園！接通就補時間，格子越來越多，看你能救活幾棵菜！',
@@ -304,6 +342,7 @@ export const GAMES = [
   {
     id: 'temple-drum',
     title: '廟會打鼓',
+    released: '2026-12-26T23:54',
     category: 'trivia',
     hot: true,
     description: '跟著廟會的節奏打鼓敲鑼！敲得越準連擊越高，速度越來越快，別讓現場冷掉！',
@@ -319,6 +358,7 @@ export const GAMES = [
   {
     id: 'chick-home',
     title: '母雞帶小雞',
+    released: '2026-12-25T21:44',
     category: 'reflex',
     hot: true,
     description: '帶著母雞把走散的小雞一隻隻接回家！隊伍越長分數越高，但貓咪和狐狸隨時會衝散隊伍！',
@@ -334,6 +374,7 @@ export const GAMES = [
   {
     id: 'sheep-count',
     title: '睡前數羊',
+    released: '2026-12-25T21:44',
     category: 'casual',
     hot: true,
     description: '一隻羊、兩隻羊…數完選出正確答案！越來越快，山羊會混進來，太睏了眼睛還會閉上！',
@@ -349,6 +390,7 @@ export const GAMES = [
   {
     id: 'rubber-band',
     title: '夜市橡皮筋',
+    released: '2026-12-25T21:44',
     category: 'casual',
     hot: true,
     description: '往後一拉、放手發射！打下攤位架上的瓶罐、氣球和金鈴鐺，一條連中好幾個分數加倍！',
@@ -364,6 +406,7 @@ export const GAMES = [
   {
     id: 'sky-lantern',
     title: '平溪天燈',
+    released: '2026-12-25T21:44',
     category: 'trivia',
     hot: true,
     description: '放一盞天燈飛上夜空！閃過電線、飛鳥和雷雲，撿火苗維持火力，集滿「平安喜樂」大加分！',
@@ -379,6 +422,7 @@ export const GAMES = [
   {
     id: 'coin-pusher',
     title: '夜市推幣機',
+    released: '2026-12-25T21:03',
     category: 'casual',
     hot: true,
     description: '60 秒推幣大挑戰！看準位置投下代幣，讓推板把滿檯硬幣推下來，金幣、寶石、招財貓通通是你的！',
@@ -394,6 +438,7 @@ export const GAMES = [
   {
     id: 'traffic-police',
     title: '路口小交警',
+    released: '2026-12-25T21:03',
     category: 'reflex',
     hot: true,
     description: '當 60 秒的路口指揮官！切換兩個路口的紅綠燈，別讓車子塞住，救護車來了要優先放行！',
@@ -409,6 +454,7 @@ export const GAMES = [
   {
     id: 'bento-rush',
     title: '便當夾菜王',
+    released: '2026-12-25T21:03',
     category: 'trivia',
     hot: true,
     description: '自助餐尖峰 60 秒！記住客人點的菜，快手夾進便當盒。後面點單只給看幾秒，菜檯還會換位置！',
@@ -424,6 +470,7 @@ export const GAMES = [
   {
     id: 'bubble-wrap',
     title: '捏捏泡泡紙',
+    released: '2026-12-25T21:03',
     category: 'casual',
     hot: true,
     description: '紓壓又刺激的 60 秒！泡泡紙一張接一張捏不完，集滿紓壓值分數加倍，小心別捏到仙人掌！',
@@ -439,6 +486,7 @@ export const GAMES = [
   {
     id: 'pendulum-cup',
     title: '擺盪球投杯',
+    released: '2026-12-25T20:48',
     category: 'casual',
     hot: true,
     description: '大粉圓吊在繩子上盪來盪去，60 秒內看準時機放開，投進越多杯越好！杯子越來越窄，還會颳風和移動！',
@@ -454,6 +502,7 @@ export const GAMES = [
   {
     id: 'monkey-swing',
     title: '獼猴盪盪盪',
+    released: '2026-12-25T20:48',
     category: 'reflex',
     hot: true,
     description: '60 秒內抓住一盞盞燈籠盪過夜晚山城！放開的時機決定飛多遠，沿路收集香蕉，掉下去會浪費時間！',
@@ -469,6 +518,7 @@ export const GAMES = [
   {
     id: 'fishball-spin',
     title: '貓咪甩魚丸',
+    released: '2026-12-25T20:48',
     category: 'reflex',
     hot: true,
     description: '貓咪甩著大魚丸轉圈圈！點一下就反轉，打飛飛來的蒼蠅，金龜子加倍得分，千萬別打到辣椒！',
@@ -484,6 +534,7 @@ export const GAMES = [
   {
     id: 'claw-machine',
     title: '夜市夾娃娃機',
+    released: '2026-12-25T20:48',
     category: 'casual',
     hot: true,
     description: '60 秒內看你能夾幾隻！夾子會晃，對準正中間才抓得牢，連續夾到分數加倍，還有 500 分金熊！',
@@ -499,6 +550,7 @@ export const GAMES = [
   {
     id: 'night-change',
     title: '夜市找零王',
+    released: '2026-12-25T20:48',
     category: 'trivia',
     hot: true,
     description: '限時 60 秒顧攤位！算出該找多少錢，用最少張數找開有加分，後面的客人還得自己加總！',
@@ -514,6 +566,7 @@ export const GAMES = [
   {
     id: 'takoyaki-flip',
     title: '章魚燒翻翻',
+    released: '2026-12-25T20:48',
     category: 'reflex',
     hot: true,
     description: '60 秒顧好整盤章魚燒！看準火候翻面，太早會散、太晚會焦，烤盤還會從 4 洞變成 9 洞！',
@@ -529,6 +582,7 @@ export const GAMES = [
   {
     id: 'pancake-cut',
     title: '蔥油餅平分',
+    released: '2026-12-25T20:48',
     category: 'casual',
     hot: true,
     description: '一刀切下去要分得一樣大！60 秒內切越多越好，蔥油餅從圓的到歪七扭八，考驗你的眼力和公平心！',
@@ -544,6 +598,7 @@ export const GAMES = [
   {
     id: 'xinhai-tunnel',
     title: '辛亥隧道：無盡的出口',
+    released: '2026-12-27T19:49',
     category: 'trivia',
     hot: true,
     description: '3D 恐怖解謎！深夜騎車進隧道，車子拋錨、路走不完，靠後照鏡和積水裡的倒影找出真正的出口，共有 3 種結局。',
@@ -559,6 +614,7 @@ export const GAMES = [
   {
     id: 'night-elevator',
     title: '深夜電梯守則',
+    released: '2026-12-20T10:47',
     category: 'trivia',
     hot: true,
     description: '恐怖辨識遊戲！農曆七月值電梯夜班，用手電筒照清楚每位乘客，依守則找出誰不是人，撐到天亮！',
@@ -573,6 +629,7 @@ export const GAMES = [
   {
     id: 'boba-merge',
     title: '珍奶合成杯',
+    released: '2026-12-19T23:09',
     category: 'casual',
     hot: true,
     description: '相同配料碰在一起就會合成變大！完成客人點單、善用搖一搖，挑戰做出珍奶王！',
@@ -587,6 +644,7 @@ export const GAMES = [
   {
     id: 'night-mouse',
     title: '夜市抓偷吃鼠',
+    released: '2026-12-19T23:09',
     category: 'reflex',
     hot: true,
     description: '45 秒敲打蒸籠裡的偷吃鼠！鍋蓋鼠要敲兩下，黃金鼠跑得快，千萬別打到店貓！',
@@ -601,6 +659,7 @@ export const GAMES = [
   {
     id: 'goldfish-scoop',
     title: '夜市撈金魚',
+    released: '2026-12-19T19:57',
     category: 'trivia',
     hot: true,
     description: '限時 60 秒夜市撈魚攤！紙網泡水會變薄，看準時機一次撈起多隻金魚！',
@@ -615,6 +674,7 @@ export const GAMES = [
   {
     id: 'soft-serve',
     title: '擠冰淇淋大師',
+    released: '2026-11-30T11:19',
     category: 'casual',
     hot: true,
     description: '按住畫圈圈，把霜淇淋一圈圈往上疊！會歪、會彎、會倒，看誰擠得最高又最漂亮。',
@@ -630,6 +690,7 @@ export const GAMES = [
   {
     id: 'candy-crush',
     title: '貓咪消消樂',
+    released: '2026-11-30T00:26',
     category: 'casual',
     hot: true,
     description: '森林裡的貓咪三消！10 大關卡、融化冰塊、收集貓咪，還有直線貓、炸彈貓與彩虹貓連擊！',
@@ -644,6 +705,7 @@ export const GAMES = [
   {
     id: 'taipei-street',
     title: '台北街頭 3D',
+    released: '2026-12-21T07:22',
     category: 'trivia',
     hot: true,
     description: '第一人稱自由城市！在真實台北、永和、中和路網上走路、騎車、開各種廠牌的車接任務，小心違規引來警察。',
@@ -659,6 +721,7 @@ export const GAMES = [
   {
     id: 'taipei-commute',
     title: '台北通勤機車',
+    released: '2026-12-20T23:46',
     category: 'trivia',
     hot: true,
     description: '真實台北路網的早晨通勤！兩段式左轉、閃公車、鑽車縫，趕在 09:00 前打卡。',
@@ -673,6 +736,7 @@ export const GAMES = [
   {
     id: 'arcade-hoops',
     title: '夜市投籃機',
+    released: '2026-11-30T11:19',
     category: 'casual',
     hot: true,
     description: '立體街機投籃！四顆球連續出手，達成目標分數就加時，連進 3 球雙倍得分！',
@@ -687,6 +751,7 @@ export const GAMES = [
   {
     id: 'burger-stack',
     title: '疊疊漢堡塔',
+    released: '2026-11-30T11:19',
     category: 'casual',
     hot: true,
     description: '抓準時機放下擺盪食材，PERFECT 完美對齊連擊疊出世界最高巨無霸漢堡！',
@@ -701,6 +766,7 @@ export const GAMES = [
   {
     id: 'snack-hole',
     title: '吞噬黑洞',
+    released: '2026-11-30T11:19',
     category: 'casual',
     hot: true,
     description: '限時 60 秒大亂鬥！從糖果珍奶吃到汽車房子，黑洞越吞越大超紓壓！',
@@ -715,6 +781,7 @@ export const GAMES = [
   {
     id: 'tetris',
     title: '經典俄羅斯方塊',
+    released: '2026-11-28T20:04',
     category: 'retro',
     hot: true,
     description: '7-Bag 公平隨機、幽靈落點預覽、Hold 暫存與消行加速挑戰！',
@@ -729,6 +796,7 @@ export const GAMES = [
   {
     id: 'fc-bubble-bobble',
     title: 'FC 泡泡龍大冒險',
+    released: '2026-11-28T19:50',
     category: 'retro',
     description: '經典紅白機 8-bit 橫向平台動作！吐泡困敵、踩泡高跳與連鎖爆破 8 大關卡。',
     icon: '🐲',
@@ -741,6 +809,7 @@ export const GAMES = [
   {
     id: 'bubble-bobble',
     title: '泡泡龍',
+    released: '2026-11-28T17:58',
     category: 'retro',
     description: '海島沙灘上的泡泡三消！6 大特製關卡、炸彈/光束/彩虹泡泡，可切換海島與復古風。',
     icon: '🫧',
@@ -753,6 +822,7 @@ export const GAMES = [
   {
     id: 'retro-pinball',
     title: '紅白機彈珠檯',
+    released: '2026-11-28T17:58',
     category: 'retro',
     description: '星際主題立體彈珠檯！雙層擋板、ORBIT 點燈、反應爐轉輪護盾，還有蟲洞太空救援關！',
     icon: '📍',
@@ -765,6 +835,7 @@ export const GAMES = [
   {
     id: 'battle-city',
     title: '坦克大戰',
+    released: '2026-11-28T17:58',
     category: 'retro',
     description: '磚牆、鋼板、河流與樹叢地形戰！擊退一波波敵坦，守住底部的老鷹基地。',
     icon: '🎖️',
@@ -777,6 +848,7 @@ export const GAMES = [
   {
     id: 'pac-maze',
     title: '小精靈迷宮',
+    released: '2026-11-28T17:58',
     category: 'retro',
     description: '經典點陣迷宮吃豆，吞下大力丸反擊巡邏幽靈連擊加分。',
     icon: '🟡',
@@ -789,6 +861,7 @@ export const GAMES = [
   {
     id: 'space-invaders',
     title: '太空侵略者',
+    released: '2026-11-28T17:58',
     category: 'retro',
     description: '外星編隊推進與俯衝射擊、可損毀像素掩體與神祕飛碟。',
     icon: '👾',
@@ -801,6 +874,7 @@ export const GAMES = [
   {
     id: 'reflex-duel',
     title: '極速反應王',
+    released: '2026-11-28T17:58',
     category: 'reflex',
     description: '綠燈搶拍、閃現目標點擊與假動作防誤觸，測驗神經反應毫秒！',
     icon: '⚡',
@@ -813,6 +887,7 @@ export const GAMES = [
   {
     id: 'speed-mash',
     title: '手速極限衝刺賽',
+    released: '2026-11-28T17:58',
     category: 'reflex',
     description: '限時 20 秒極限連打與左右交替衝刺，挑戰超越電腦跑者！',
     icon: '🏃',
@@ -826,6 +901,7 @@ export const GAMES = [
   {
     id: 'road-fighter',
     title: '公路賽車競速',
+    released: '2026-11-28T17:58',
     category: 'reflex',
     description: '俯視角高速閃避車流與油漬，搶吃燃料罐挑戰最遠行駛距離。',
     icon: '🏎️',
@@ -838,6 +914,7 @@ export const GAMES = [
   {
     id: 'taiwan-trivia',
     title: '台灣小知識大挑戰',
+    released: '2026-11-28T17:58',
     category: 'trivia',
     description: '跟黑熊騎機車環島 12 站，每站答一題！150 多題圖片題、地圖題，還有刪兩個、換一題可以求救。',
     icon: '🧋',
@@ -850,6 +927,7 @@ export const GAMES = [
   {
     id: 'taiwan-shop-guess',
     title: '看圖猜台灣店家',
+    released: '2026-11-28T19:50',
     category: 'trivia',
     description: '鐵捲門慢慢拉開，看店裡賣什麼猜店名！連鎖店加巷口老店共 54 家，還要幫老闆找回招牌。',
     icon: '🏪',
@@ -862,6 +940,7 @@ export const GAMES = [
   {
     id: 'snake',
     title: '霓虹貪食蛇',
+    released: '2026-11-28T17:58',
     category: 'retro',
     description: '彩虹蛇吃水果闖六關：果園、沙灘、夜市、雪地到銀河！三顆心，連吃越多分數越高。',
     icon: '🐍',
@@ -874,6 +953,7 @@ export const GAMES = [
   {
     id: 'brick-breaker',
     title: '霓虹打磚塊',
+    released: '2026-11-28T17:58',
     category: 'retro',
     description: '接住光球擊碎所有磚塊，支援直接手指拖曳與左右鍵。',
     icon: '🧱',
@@ -884,3 +964,5 @@ export const GAMES = [
     load: () => import('./brick-breaker/index.js').then((m) => m.createBrickBreakerGame)
   }
 ];
+
+export const GAMES = ALL.sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || b.released.localeCompare(a.released));

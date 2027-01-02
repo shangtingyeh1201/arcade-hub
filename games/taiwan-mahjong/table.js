@@ -1,6 +1,6 @@
 import { decide, rankDiscards } from './brain.js';
 import { createMatch } from './match.js';
-import { CAST } from './art.js';
+import { CAST } from './people.js';
 
 /**
  * 牌桌管理：電腦什麼時候出牌、真人超過時間怎麼辦、一局打完什麼時候換下一局。

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'arcade-hub-v190';
+const CACHE_NAME = 'arcade-hub-v191';
 
 const CORE_ASSETS = [
   './',
@@ -24,12 +24,19 @@ const CORE_ASSETS = [
   './games/_shared/sheet.js',
   './games/registry.js',
   './games/ns-stairs/index.js',
+  './games/xiangqi/index.js',
+  './games/xiangqi/art.js',
+  './games/xiangqi/brain.js',
+  './games/xiangqi/rules.js',
+  './games/xiangqi/worker.js',
   './games/taiwan-mahjong/index.js',
   './games/taiwan-mahjong/art.js',
   './games/taiwan-mahjong/brain.js',
   './games/taiwan-mahjong/match.js',
   './games/taiwan-mahjong/net.js',
+  './games/taiwan-mahjong/people.js',
   './games/taiwan-mahjong/rules.js',
+  './games/taiwan-mahjong/scene.js',
   './games/taiwan-mahjong/table.js',
   './games/big-two/index.js',
   './games/big-two/art.js',

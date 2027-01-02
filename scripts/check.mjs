@@ -72,6 +72,7 @@ globalThis.localStorage = {
   setItem: noop,
   removeItem: noop
 };
+globalThis.Path2D = class {};
 globalThis.requestAnimationFrame = () => 1;
 globalThis.cancelAnimationFrame = noop;
 
